@@ -9,10 +9,27 @@
 <body>
   <!-- Home: choose workspace -->
   <section id="home" hidden>
-    <div class="home-inner">
-      <div class="home-brand"><img src="../assets/icon.png" alt=""><div><h1>ClearStage</h1><p>Choose a workspace to start</p></div></div>
-      <div id="campusButtons" class="campus-buttons"></div>
-      <div class="home-foot"><span id="homeVersion"></span><button class="link" id="homeSettings">Settings</button></div>
+    <header class="home-top">
+      <div class="home-brand"><img src="../assets/icon.png" alt=""><h1>ClearStage</h1></div>
+      <div class="home-when"><span id="homeDate"></span><span id="homeClock"></span></div>
+      <div class="home-actions">
+        <button class="btn ghost" id="homeGuide">Guide</button>
+        <button class="btn ghost" id="homeKeys">Shortcuts</button>
+        <button class="btn" id="homeSettings">Settings</button>
+      </div>
+    </header>
+    <div class="home-body">
+      <main class="home-main">
+        <div id="homeContinue"></div>
+        <div class="home-head">
+          <h2>Workspaces</h2><p id="homeSub">Choose where you’re presenting</p>
+        </div>
+        <div id="campusButtons" class="campus-buttons"></div>
+      </main>
+      <aside class="home-side">
+        <section class="hs-card"><h3>Recent playlists</h3><div id="homeRecent" class="hs-list"></div></section>
+        <section class="hs-card"><h3>This PC</h3><div id="homeStatus" class="hs-list"></div></section>
+      </aside>
     </div>
   </section>
 

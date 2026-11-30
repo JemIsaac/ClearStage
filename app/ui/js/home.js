@@ -2,6 +2,8 @@
 // the Library is shared. Workspaces can be added, renamed, recoloured, given a logo or deleted.
 (function () {
   const { h, $, $$, menu, ask, confirmBox, toast } = UI;
+  const when = t => { if (!t) return ''; const d = new Date(t), now = new Date(), days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
+    return days === 0 ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : days === 1 ? 'yesterday' : days < 7 ? d.toLocaleDateString('en-AU', { weekday: 'long' }) : d.toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }); };
   const COLORS = ['#4c7dff', '#1d8a4f', '#e0457b', '#f5a623', '#9b5de5', '#20b2aa', '#c4322b', '#6c7a89'];
   const Home = window.Home = {
     show() {
@@ -12,27 +14,28 @@
       const wrap = $('#campusButtons'); wrap.innerHTML = '';
       const oldBanner = $('#home .setup-banner'); if (oldBanner) oldBanner.remove();
       const banner = window.Setup && Setup.banner(); if (banner) wrap.parentNode.insertBefore(banner, wrap);
-      const first = S.library.campuses[0] && S.library.campuses[0].id;
       // Local workspaces and shared ones are shown separately (only once something is shared).
       const isSh = c => window.SharedUI && SharedUI.isShared(c.id);
       const local = S.library.campuses.filter(c => !isSh(c)), sharedWs = S.library.campuses.filter(isSh);
       const grouped = sharedWs.length > 0;
       const order = grouped ? [['On this PC', local], ['Shared', sharedWs]] : [[null, S.library.campuses]];
+      const plsOf = id => Object.values(S.playlists).filter(p => S.wsOf(p) === id).sort((a, b) => (b.modified || 0) - (a.modified || 0));
       for (const [label, list] of order) {
-      if (label && list.length) wrap.appendChild(h('div.campus-group', null, h('span', null, label), label === 'Shared' ? h('small', null, 'Kept the same on every PC that has them') : h('small', null, 'Only on this PC')));
-      for (const c of list) {
-        const pls = Object.values(S.playlists).filter(p => S.wsOf(p) === c.id).sort((a, b) => (b.modified || 0) - (a.modified || 0));
-        const last = pls[0];
-        const btn = h('button.campus-btn', { 'data-ws': c.id, style: { '--c': c.color || '#4c7dff' }, onclick: () => Home.enter(c.id), title: 'Open ' + c.name + ' (right-click for options)' },
-          h('div.campus-logo', null, c.logo ? h('img', { src: S.mediaUrl(c.logo), alt: '' }) : h('span', null, (c.name || '?')[0].toUpperCase())),
-          h('div.campus-name', null, c.name),
-          c.subtitle ? h('div.campus-sub', null, c.subtitle) : null,
-          h('div.campus-meta', null, pls.length ? pls.length + ' playlist' + (pls.length === 1 ? '' : 's') + (last ? ' · last: ' + last.name : '') : 'No playlists yet'),
-          h('span.campus-more', { title: 'Options', onclick: e => { e.stopPropagation(); const r = e.target.getBoundingClientRect(); wsMenu(c, r.left, r.bottom); } }, '⋯'));
-        btn.addEventListener('contextmenu', e => { e.preventDefault(); wsMenu(c, e.clientX, e.clientY); });
-        if (isSh(c)) btn.appendChild(h('span.campus-shared', { title: window.SharedUI ? SharedUI.othersText(c.id) : '' }, UI.icon('sync', 12), ' Shared'));
-        wrap.appendChild(btn);
-      }
+        if (label && list.length) wrap.appendChild(h('div.campus-group', null, h('span', null, label), h('small', null, label === 'Shared' ? 'Kept the same on every PC that has them' : 'Only on this PC')));
+        for (const c of list) {
+          const pls = plsOf(c.id), last = pls[0];
+          // Each card is a small screen showing what the audience sees when nothing is up: the workspace logo
+          const btn = h('button.campus-btn', { 'data-ws': c.id, style: { '--c': c.color || '#4c7dff' }, onclick: () => Home.enter(c.id), title: 'Open ' + c.name + ' (right-click for options)' },
+            h('div.campus-screen', null, c.logo ? h('img', { src: S.mediaUrl(c.logo), alt: '' }) : h('span.campus-initial', null, (c.name || '?')[0].toUpperCase()),
+              isSh(c) ? h('span.campus-shared', { title: window.SharedUI ? SharedUI.othersText(c.id) : '' }, UI.icon('sync', 12), 'Shared') : null),
+            h('div.campus-info', null,
+              h('div.campus-name', null, h('span.campus-dot'), c.name),
+              h('div.campus-sub', null, c.subtitle || (pls.length ? pls.length + ' playlist' + (pls.length === 1 ? '' : 's') : 'No playlists yet')),
+              h('div.campus-meta', null, last ? 'Last used ' + when(last.modified) + ' · ' + last.name : c.subtitle ? 'No playlists yet' : '')),
+            h('span.campus-more', { title: 'Options', 'aria-label': 'Options', onclick: e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); wsMenu(c, r.left, r.bottom); } }, UI.icon('settings', 15)));
+          btn.addEventListener('contextmenu', e => { e.preventDefault(); wsMenu(c, e.clientX, e.clientY); });
+          wrap.appendChild(btn);
+        }
       }
       // Shared workspaces on other PCs that this PC hasn't added yet
       const paintAvail = av => {
@@ -40,19 +43,91 @@
         wrap.querySelectorAll('.campus-group.add-shared').forEach(x => x.remove());
         if (!add.length || $('#home').hidden) return;
         const row = h('div.campus-group.add-shared', null, h('span', null, 'Shared from other PCs'), h('small', null, 'Add one to use it here too'),
-          h('div.campus-add-list', null, ...add.map(a => h('button.btn', { style: { '--c': a.color || '#4c7dff' }, onclick: async () => { if (await SharedUI.join(a)) Home.show(); } }, h('span.share-dot'), a.name, h('span.muted', null, '· ' + (a.sharedBy || 'another PC')), UI.icon('plus', 13)))));
+          h('div.campus-add-list', null, ...add.map(a => h('button.btn', { style: { '--c': a.color || '#4c7dff' }, onclick: async () => { if (await SharedUI.join(a)) Home.show(); } }, h('span.share-dot'), a.name))));
         wrap.appendChild(row);
       };
       const none = !S.library.campuses.length;
       wrap.classList.toggle('empty', none);
-      const sub = $('#home .home-brand p'); if (sub) sub.textContent = none ? 'Welcome! Create a workspace to get started' : 'Choose a workspace to start';
-      wrap.appendChild(h('button.campus-btn.add' + (none ? '.first' : ''), { onclick: () => Home.add() }, h('div.add-plus', null, '＋'), h('div.campus-sub', null, none ? 'Create your first workspace' : 'New workspace'),
-        none ? h('div.campus-hint', null, 'A workspace is a place you present from — a hall, chapel or campus. Each has its own playlists, logo and screen.') : null));
-      // New workspaces start local, so the ＋ card sits with the local ones.
+      $('#homeSub').textContent = none ? 'A workspace is a place you present from, like a hall, chapel or room. Each has its own playlists, logo and screen.' : 'Choose where you’re presenting';
+      wrap.appendChild(h('button.campus-btn.add' + (none ? '.first' : ''), { onclick: () => Home.add() },
+        h('div.campus-screen', null, UI.icon('plus', 28)),
+        h('div.campus-info', null, h('div.campus-name', null, none ? 'Create your first workspace' : 'New workspace'), h('div.campus-sub', null, 'Or drop a logo picture here'))));
+      // New workspaces start local, so the + card sits with the local ones.
       if (grouped) { const addCard = wrap.querySelector('.campus-btn.add'), shHead = [...wrap.querySelectorAll('.campus-group')].find(g => g.textContent.startsWith('Shared') && !g.classList.contains('add-shared')); if (addCard && shHead) wrap.insertBefore(addCard, shHead); }
-      // Draw what we knew last time straight away (no pop-in), then update quietly
       if (window.SharedUI) { if (SharedUI.available) paintAvail(SharedUI.available); SharedUI.refresh().then(paintAvail); }
-      $('#homeVersion').textContent = 'Version ' + (S.version || '');
+      Home.paintContinue();
+      Home.paintSide();
+      Home.tick(); clearInterval(Home.clock); Home.clock = setInterval(() => { if ($('#home').hidden) clearInterval(Home.clock); else Home.tick(); }, 15000);
+    },
+    tick() {
+      const d = new Date();
+      $('#homeDate').textContent = d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+      $('#homeClock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    },
+    // Right-hand column: recent playlists from every workspace, and how this PC is set up.
+    paintSide() {
+      const rec = $('#homeRecent'); rec.innerHTML = '';
+      const wsById = Object.fromEntries(S.library.campuses.map(c => [c.id, c]));
+      const recent = Object.values(S.playlists).filter(p => wsById[S.wsOf(p)]).sort((a, b) => (b.modified || 0) - (a.modified || 0)).slice(0, 7);
+      if (!recent.length) rec.appendChild(h('p.hs-empty', null, 'Playlists you work on show up here, so you can jump straight back in.'));
+      for (const p of recent) {
+        const c = wsById[S.wsOf(p)], n = (p.entries || []).filter(e => e.type !== 'header').length;
+        rec.appendChild(h('button.hs-row.hs-pl', { style: { '--c': c.color || '#4c7dff' }, title: 'Open ' + p.name + ' in ' + c.name, onclick: () => Home.openPlaylist(c.id, p.id) },
+          h('span.campus-dot'),
+          h('span.hs-main', null, h('span.hs-title', null, p.name), h('span.hs-sub', null, c.name + ' · ' + n + ' item' + (n === 1 ? '' : 's'))),
+          h('span.hs-when', null, when(p.modified))));
+      }
+      const st = $('#homeStatus'); st.innerHTML = '';
+      const row = (icon, title, sub, action) => st.appendChild(h('div.hs-row', null, h('span.hs-ico', null, UI.icon(icon, 16)), h('span.hs-main', null, h('span.hs-title', null, title), sub ? h('span.hs-sub', null, sub) : null), action || null));
+      const ds = S.displays || [];
+      row('monitor', ds.length === 1 ? 'One screen connected' : ds.length + ' screens connected', ds.length > 1 ? ds.map(d => String(d.label || '').replace(/ — .*$/, '')).join(' · ') : 'Connect a projector or TV for the audience screen');
+      const r = S.remote || {};
+      const url = (r.urls && r.urls[0]) || r.url;
+      row('phone', 'Phone remote', S.settings.remote && S.settings.remote.enabled === false ? 'Turned off in Settings' : url ? url : 'Not running', h('button.btn.small.ghost', { onclick: () => Settings.open('remote') }, 'Set up'));
+      const sh = (S.settings.shared || {}).root;
+      row('sync', 'Shared workspaces', sh ? 'On · ' + String(sh).split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') : 'Not set up', h('button.btn.small.ghost', { onclick: () => Settings.open('sync') }, sh ? 'Manage' : 'Set up'));
+      const up = window.SharedUI && SharedUI.update;
+      const ready = up && up.available && up.ready;
+      row('download', 'Version ' + (S.version || ''), ready ? 'Version ' + up.version + ' is ready to install' : up && up.downloading ? 'Downloading version ' + up.version + '…' : 'Updates install by themselves',
+        ready ? h('button.btn.small.primary', { onclick: () => SharedUI.updateNow() }, 'Update') : h('button.btn.small.ghost', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…'; await SharedUI.checkUpdates(); Home.paintSide(); } }, 'Check'));
+    },
+    // "Continue" card: the playlist used most recently, with a preview of its first slide and its run sheet.
+    paintContinue() {
+      const box = $('#homeContinue'); box.innerHTML = '';
+      const wsById = Object.fromEntries(S.library.campuses.map(c => [c.id, c]));
+      const p = Object.values(S.playlists).filter(x => wsById[S.wsOf(x)]).sort((a, b) => (b.modified || 0) - (a.modified || 0))[0];
+      if (!p) return;
+      const c = wsById[S.wsOf(p)], entries = p.entries || [];
+      const items = entries.filter(e => e.type !== 'header'), first = items.map(e => S.docs[e.docId]).find(Boolean);
+      const screen = h('div.hc-screen');
+      if (first && window.BPRender) {
+        const slide = first.type === 'media' ? null : S.slidesOf(first)[0];
+        requestAnimationFrame(() => { try { BPRender.render(screen, { slide, doc: first.type === 'media' ? first : null }, { mediaUrl: S.mediaUrl, thumbUrl: S.thumbUrl }); } catch (e) {} });
+      }
+      // Run sheet: sections with what's in them
+      const run = h('ol.hc-run');
+      let shown = 0;
+      for (const e of entries) {
+        if (shown >= 6) break;
+        if (e.type === 'header') { run.appendChild(h('li.hc-sec', null, e.name || 'Section')); shown++; continue; }
+        const d = S.docs[e.docId]; if (!d) continue;
+        run.appendChild(h('li', null, h('span.hc-ico', null, Playlist.iconFor ? Playlist.iconFor(d) : null), d.name)); shown++;
+      }
+      if (entries.length > shown) run.appendChild(h('li.hc-more', null, 'and ' + (entries.length - shown) + ' more'));
+      box.appendChild(h('div.home-continue', { style: { '--c': c.color || '#4c7dff' } },
+        h('button.hc-preview', { title: 'Open ' + p.name, onclick: () => Home.openPlaylist(c.id, p.id) }, screen),
+        h('div.hc-info', null,
+          h('div.hc-label', null, 'Continue where you left off'),
+          h('div.hc-title', null, p.name),
+          h('div.hc-sub', null, h('span.campus-dot'), c.name + ' · ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' · edited ' + when(p.modified)),
+          h('div.hc-actions', null,
+            h('button.btn.primary', { onclick: () => Home.openPlaylist(c.id, p.id) }, 'Open playlist'),
+            h('button.btn', { onclick: () => Home.enter(c.id) }, 'Open ' + c.name))),
+        entries.length ? h('div.hc-runbox', null, h('div.hc-label', null, 'Run sheet'), run) : null));
+    },
+    async openPlaylist(wsId, plId) {
+      await Home.enter(wsId);
+      if (S.campus === wsId && S.playlists[plId]) Playlist.open(plId);
     },
     // A picture becomes a new workspace's logo (its file name is the suggested name).
     async fromPicture(file) {
@@ -290,6 +365,8 @@
   }
   document.addEventListener('DOMContentLoaded', () => {
     const home = $('#home');
+    $('#homeKeys').addEventListener('click', () => App.shortcuts());
+    $('#homeGuide').addEventListener('click', () => bp.call('open:url', 'https://github.com/JemIsaac/ClearStage/blob/main/How%20to%20use%20ClearStage.md'));
     home.addEventListener('contextmenu', e => { if (e.target.closest('.campus-btn:not(.add)')) return; e.preventDefault(); Home.menu(e.clientX, e.clientY); });
     // Drag a picture onto a workspace to make it the logo, or onto empty space to make a new workspace.
     const isImg = p => BPModel.MEDIA_EXT.image.includes(String(p).split('.').pop().toLowerCase());
