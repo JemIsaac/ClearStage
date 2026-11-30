@@ -25,7 +25,7 @@ function readJSON(file, fallback) {
 
 // The Backgrounds folder that comes with ClearStage: made once, then it's a normal folder
 // (rename it, lock it or delete it - it isn't forced back).
-const BG_FOLDER = 'folder-backgrounds', BG_NAME = 'BACKGROUNDS';
+const BG_FOLDER = 'folder-backgrounds', BG_NAME = 'Backgrounds';
 
 const DEFAULT_LIBRARY = () => ({
   folders: [],   // a fresh install starts with an empty library
@@ -77,7 +77,6 @@ const DEFAULT_SETTINGS = () => ({
   importDefaults: { pptxMode: 'exact', imageSeconds: 0, videoLoop: false, scale: 'fit', audioEnd: 'stop' },
   keymap: null,            // null = defaults (see shared/keys.js)
   remote: { enabled: true, port: 8765, pin: '' },
-  sync: { folder: '', enabled: false, intervalSec: 30 },
   bible: { translation: 'KJV', esvKey: '', apiBibleKey: '', apiBibleIds: {} },
   mask: { top: 0, right: 0, bottom: 0, left: 0, radius: 0 },
   advanced: false,

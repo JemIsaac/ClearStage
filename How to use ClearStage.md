@@ -96,7 +96,7 @@ Settings → Backups & data → **Reset to factory settings** restarts ClearStag
 
 - **Double-click** an item or section name to rename it.
 - **Save as template** (⋯ menu) asks whether to keep the media or only the sections. Manage or delete templates from *New from template → Manage templates…*.
-- The **⋯** menu next to the playlist name has: new playlist, start from a template (Chapel, Assembly or Speech Night), import a run sheet, save the current playlist as a template.
+- The **⋯** menu next to the playlist name has: new playlist, start from one of your templates, import a run sheet, save the current playlist as a template.
 - **Run sheets:** paste the organiser's email, or drop their Word document onto the playlist name bar. Each line becomes a section header, and existing sections are moved into the same order.
 - **Right-click a section header** to rename it, change its colour, add an operator note, or **link it to a folder**. A linked section updates itself when files are added to or removed from that folder (handy for weekly notices).
 - **Right-click an item** to edit it, loop it, set auto-advance, save it to the Library, or re-import a PowerPoint the other way (Exact or Editable).

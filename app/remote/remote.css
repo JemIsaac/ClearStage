@@ -22,7 +22,7 @@ button:disabled { opacity: .35; }
 .pv { aspect-ratio: 16/9; background: #000; border-radius: 9px; overflow: hidden; position: relative; box-shadow: 0 0 0 1px var(--line); }
 .scr:first-child .pv { box-shadow: 0 0 0 2px var(--live); }
 .scr.next .pv { opacity: .85; }
-.pv-msg { position: absolute; inset: 0; display: grid; place-items: center; color: #6d7487; font-weight: 700; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; }
+.pv-msg { position: absolute; inset: 0; display: grid; place-items: center; color: #6d7487; font-weight: 500; font-size: 12px; }
 .tag { position: absolute; top: 5px; left: 5px; font-size: 9px; font-weight: 800; letter-spacing: .1em; padding: 2px 5px; border-radius: 4px; background: rgba(0,0,0,.65); color: #cdd3e0; }
 .tag.live { background: var(--live); color: #fff; }
 .nxname { font-size: 11px; color: var(--muted); margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -36,7 +36,7 @@ button:disabled { opacity: .35; }
 
 /* Body */
 .body { padding: 6px 12px calc(128px + env(safe-area-inset-bottom)); max-width: 900px; }
-.sec { margin: 14px 0 6px; font-size: 11px; font-weight: 750; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 7px; }
+.sec { margin: 14px 0 6px; font-size: 12px; font-weight: 500; color: var(--muted); display: flex; align-items: center; gap: 7px; }
 .sec i { width: 3px; height: 12px; border-radius: 2px; background: var(--hc, var(--accent)); }
 .docname { font-weight: 650; margin: 12px 0 6px; font-size: 13px; }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; }
@@ -65,7 +65,7 @@ textarea.in { resize: none; }
 
 /* Cards & buttons */
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 11px; margin-bottom: 10px; }
-.card h4 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.card h4 { margin: 0 0 8px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; } .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; } .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .btn { display: flex; align-items: center; justify-content: center; gap: 6px; width: 100%; min-height: 40px; padding: 8px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel2); font-weight: 600; }
 .btn.big { min-height: 48px; font-size: 15px; }

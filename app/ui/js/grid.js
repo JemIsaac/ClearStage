@@ -3,7 +3,6 @@
   const { h, $, menu, toast } = UI;
   const G = window.Grid = { previewDoc: null };
   const stageCache = new Map(); let renderGen = 0;
-  G.clearThumbCache = () => stageCache.clear();
   const io = new IntersectionObserver(entries => {
     for (const en of entries) if (en.isIntersecting) { const el = en.target; io.unobserve(el); el.__draw && el.__draw(); }
   }, { root: null, rootMargin: '300px' });
@@ -224,7 +223,7 @@
       h('div.lib-open-head', null, h('span.lt-ico', null, Playlist.iconFor(doc)), h('strong', null, doc.name), h('span.muted', null, doc.type === 'media' ? doc.kind : slides.length + ' slide' + (slides.length === 1 ? '' : 's')), h('span.flex'),
         h('button.btn.small', { onclick: () => Editor.open(doc.id) }, UI.icon('pencil', 12), ' Edit'),
         h('button.btn.small', { onclick: () => { S.insertDocs([doc]); UI.toast('Added “' + doc.name + '” to the playlist'); } }, '＋ Playlist'),
-        h('button.btn.small.ghost', { title: 'Close', onclick: () => { G.openTiles.delete(doc.id); G.render(); } }, '✕')));
+        h('button.btn.small.ghost', { title: 'Close', 'aria-label': 'Close', onclick: () => { G.openTiles.delete(doc.id); G.render(); } }, UI.icon('x', 14))));
     const grid = h('div.thumbs');
     slides.forEach((sl, i) => { addMarkers(grid, doc, sl, i); grid.appendChild(thumb(doc, null, sl, i, slides)); });
     if (doc.type !== 'media' && !slides.length) grid.appendChild(h('div.thumb.add', { onclick: () => Editor.open(doc.id, { addSlide: true }) }, '＋ Add slide'));
@@ -547,30 +546,6 @@
     return { index: last.classList.contains('grid-sec-empty') ? idxOf(last) : idxOf(last) + 1, y: toY(r.bottom + 6) };
   };
 
-  // Which playlist entry is the drop point closest to? Uses the item blocks in the slide area.
-  G.entryNear = (x, y) => {
-    const blocks = [...document.querySelectorAll('#grid .doc-block[data-entry]')];
-    if (!blocks.length) return null;
-    const pl = S.playlist(); if (!pl) return null;
-    let best = null;
-    for (const b of blocks) {
-      const r = b.getBoundingClientRect();
-      if (y >= r.top - 8 && y <= r.bottom + 8) { best = { b, before: false }; break; }
-      if (y < r.top && (!best || r.top - y < best.dist)) best = { b, before: true, dist: r.top - y };
-      if (y > r.bottom && (!best || y - r.bottom < best.dist)) best = { b, before: false, dist: y - r.bottom };
-    }
-    if (!best) return null;
-    const entryId = best.b.dataset.entry;
-    // Dropping into a block: before the first thumb row half means 'before', else after.
-    if (!best.dist) {
-      const thumbs = [...best.b.querySelectorAll('.thumb')];
-      const first = thumbs[0] && thumbs[0].getBoundingClientRect();
-      if (first && y < first.top) best.before = true;
-    }
-    const index = pl.entries.findIndex(en => en.id === entryId);
-    if (index < 0) return null;
-    return { entryId, index, before: best.before };
-  };
 
   document.addEventListener('DOMContentLoaded', () => {
     $('#zoomIn').addEventListener('click', () => G.zoom(1));

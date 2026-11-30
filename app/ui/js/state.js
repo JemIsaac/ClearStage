@@ -9,7 +9,7 @@
     live: null,                // { entryId, docId, slideIndex }
     layers: { slide: null, media: null, audio: null, logo: false, black: false, test: null },
     status: {},                // playback info from the output
-    outputOpen: false, displays: [], remote: {}, sync: {},
+    outputOpen: false, displays: [], remote: {},
     on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
     // While something is being dragged, list re-draws wait until the drop - redrawing the list a drag
     // started from cancels the drag in Chromium (sync, remote and media status can all trigger redraws).
@@ -73,14 +73,6 @@
     if (!S.library.campuses) S.library.campuses = [];
     History.reset();
   };
-  function defaultTemplates() {
-    const hd = names => names.map(n => ({ type: 'header', name: n }));
-    return [
-      { id: 'tpl-chapel', name: 'Chapel', entries: hd(['Walk-in', 'Welcome', 'Song', 'Reading', 'Talk', 'Prayer', 'Song', 'Notices', 'Dismissal']) },
-      { id: 'tpl-assembly', name: 'Assembly', entries: hd(['Walk-in', 'Welcome', 'National Anthem', 'Notices', 'Awards', 'Guest speaker', 'School Song', 'Dismissal']) },
-      { id: 'tpl-speech', name: 'Speech Night', entries: hd(['Walk-in', 'Welcome', 'Acknowledgement of Country', 'National Anthem', "Principal's Address", 'Awards', 'Guest Speaker', 'School Song', 'Close']) }
-    ];
-  }
 
   // ---- Lookups ----
   S.mediaUrl = f => !f ? '' : /^(https?|file|data|blob):/.test(f) ? f : S.mediaBase + encodeURIComponent(f);

@@ -88,7 +88,7 @@
     const back = h('div.modal-back');
     const box = h('div.modal' + (opts.wide ? '.wide' : '') + (opts.full ? '.full' : ''));
     if (opts.width) box.style.width = 'min(' + opts.width + 'px, calc(100vw - 32px))';
-    const head = h('div.modal-head', null, h('div.modal-title', null, title), h('button.icon-btn', { title: 'Close (Esc)', onclick: () => close() }, '✕'));
+    const head = h('div.modal-head', null, h('div.modal-title', null, title), h('button.icon-btn', { title: 'Close (Esc)', 'aria-label': 'Close', onclick: () => close() }, UI.icon('x', 16)));
     const body = h('div.modal-body');
     const foot = h('div.modal-foot');
     box.append(head, body);

@@ -54,7 +54,7 @@
       last ? h('button.btn.primary', { onclick: finish }, S.library.campuses.length ? 'Finish' : 'Finish — make my first workspace')
         : h('button.btn.primary', { onclick: () => { step++; paint(); } }, step === 0 ? 'Get started' : 'Next'));
     const card = h('div.setup-card', null,
-      h('button.setup-x', { title: 'Close (Esc) — you can finish setting up later', 'aria-label': 'Close', onclick: () => Setup.close(true) }, '✕'),
+      h('button.setup-x', { title: 'Close (Esc) — you can finish setting up later', 'aria-label': 'Close', onclick: () => Setup.close(true) }, UI.icon('x', 16)),
       rail, h('div.setup-main', null, body, foot));
     back.innerHTML = ''; back.appendChild(card);
     const first = body.querySelector('input:not([type=range]):not([type=checkbox]), select'); if (first && step > 0) setTimeout(() => first.focus(), 50);

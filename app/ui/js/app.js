@@ -61,12 +61,6 @@
     }, { wide: false });
   };
 
-  function startClock() {
-    const el = $('#clock'); if (!el) return;
-    const tick = () => { el.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); };
-    tick(); setInterval(tick, 5000);
-  }
-
   // Problems get written to the log file (Settings → Backups & data → Open folder → logs).
   const logLine = msg => { try { bp.call('log:renderer', msg).catch(() => {}); } catch (e) {} };
   window.addEventListener('error', e => logLine('error: ' + (e.error && e.error.stack || e.message) + ' @' + e.filename + ':' + e.lineno));

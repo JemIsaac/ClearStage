@@ -417,7 +417,6 @@ function ipc() {
   h('save:library', l => { store.saveLibrary(l); sendOut('library', l); kick(); kickLib(); });
   // The Library as real folders (Data\Library) - open it, check it, or catch up now
   h('libfolder:open', async () => { fs.mkdirSync(mirror.root(), { recursive: true }); await mirror.run(); return shell.openPath(mirror.root()); });
-  h('libfolder:status', () => mirror.status());
   h('libfolder:reveal', async (kind, id) => {
     if (store.settings.libraryFolder === false) return 'The Library folder is turned off (Settings → Backups & data)';
     await mirror.run();
@@ -426,7 +425,6 @@ function ipc() {
     if (kind === 'folder') { const err = await shell.openPath(p); return err || null; }
     shell.showItemInFolder(p); return null;
   });
-  h('libfolder:now', async () => { await mirror.run(); return mirror.status(); });
   h('save:settings', async s => {
     const wasLib = store.settings.libraryFolder;
     const moved = store.saveSettings(s);
@@ -442,7 +440,6 @@ function ipc() {
   h('media:copyIn', p => importer.copyIn(p));
   h('save:thumb', (id, dataUrl) => { const b64 = String(dataUrl).split(',')[1] || ''; fs.writeFileSync(store.p('thumbs', id + '.png'), Buffer.from(b64, 'base64')); return id + '.png'; });
   h('read:file', p => fs.readFileSync(p).toString('base64'));
-  h('read:text', p => fs.readFileSync(p, 'utf8'));
   h('dialog:open', async opts => (await dialog.showOpenDialog(operatorWin, Object.assign({ properties: ['openFile', 'multiSelections'] }, opts || {}))).filePaths);
   h('dialog:folder', async () => (await dialog.showOpenDialog(operatorWin, { properties: ['openDirectory', 'createDirectory'] })).filePaths[0] || null);
   h('bible:passage', (ref, tr) => bible.passage(ref, tr));
@@ -603,7 +600,6 @@ function ipc() {
   });
   h('csv:parse', p => T.parseCsvList(fs.readFileSync(p, 'utf8')));
   h('song:parseText', text => importer.textToDoc(text, 'Song', store.loadAll().library, { scope: 'playlist' }, false));
-  h('open:external', url => { if (/^https?:/i.test(url)) shell.openExternal(url); return true; });
   h('open:dataFolder', () => shell.openPath(store.dataDir));
   h('session:clean', () => { recovered = null; return true; });
   h('bin:put', (kind, data, label) => store.binPut(kind, data, label));
@@ -612,7 +608,6 @@ function ipc() {
   h('bin:delete', id => store.binDelete(id));
   h('bin:empty', () => store.binEmpty());
   h('delete:playlistWithDocs', (id, docs) => { store.deletePlaylist(id, docs); kick(); });
-  h('backup:now', () => store.backup('manual'));
   // Clipboard: what is on it, and save a copied picture into the media store.
   h('clipboard:info', () => {
     const img = clipboard.readImage();
@@ -637,7 +632,6 @@ function ipc() {
   // User backups + share setup
   h('ub:list', () => ({ dir: ub.dir, list: ub.list() }));
   h('ub:make', label => ub.make(label || 'manual'));
-  h('ub:size', name => ub.size(name));
   h('ub:delete', name => ub.remove(name));
   h('ub:open', () => shell.openPath(ub.dir));
   h('ub:chooseDir', async () => { const r = await dialog.showOpenDialog(operatorWin, { title: 'Choose where backups are kept', properties: ['openDirectory', 'createDirectory'] }); const f = r.filePaths[0]; if (!f) return null; store.saveSettings({ backupDir: f }); return ub.dir; });
@@ -659,7 +653,6 @@ function ipc() {
     return ub.readSetup(f);
   });
   h('setup:writeMedia', media => ub.writeSetupMedia(media));
-  h('open:backups', () => shell.openPath(path.join(store.dataDir, 'backups')));
   h('ui:zoom', f => { const z = Math.max(0.6, Math.min(1.6, +f || 1)); if (operatorWin) operatorWin.webContents.setZoomFactor(z); return z; });
   h('log:renderer', msg => { log('renderer', String(msg).slice(0, 2000)); return true; });
 

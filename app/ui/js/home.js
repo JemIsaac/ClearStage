@@ -105,7 +105,7 @@
           const pcs = (a.pcs || []).map(p => p.name);
           list.append(h('div.nw-join-row', { style: { '--c': a.color || '#4c7dff' } },
             h('div.campus-logo.small', null, h('span', null, (a.name || '?')[0].toUpperCase())),
-            h('div.grow', null, h('div.nw-join-name', null, a.name, a.hasPin ? h('span.nw-lock', { title: 'Needs a PIN' }, '🔒') : null), h('div.nw-join-meta', null, 'Shared by ' + (a.sharedBy || 'another PC') + (pcs.length ? ' · also on ' + pcs.slice(0, 2).join(', ') + (pcs.length > 2 ? ' +' + (pcs.length - 2) : '') : ''))),
+            h('div.grow', null, h('div.nw-join-name', null, a.name, a.hasPin ? h('span.nw-lock', { title: 'Needs a PIN' }, UI.icon('lock', 13)) : null), h('div.nw-join-meta', null, 'Shared by ' + (a.sharedBy || 'another PC') + (pcs.length ? ' · also on ' + pcs.slice(0, 2).join(', ') + (pcs.length > 2 ? ' +' + (pcs.length - 2) : '') : ''))),
             h('button.btn.small', { onclick: async e => { const b = e.currentTarget; b.disabled = true; if (await SharedUI.join(a)) done(); else b.disabled = false; } }, UI.icon('plus', 12), ' Add')));
         }
       };
