@@ -1,0 +1,115 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' file: data: blob:; img-src 'self' file: data: blob: https: http:; media-src 'self' file: data: blob: mediastream:; style-src 'self' 'unsafe-inline'; script-src 'self' file:; worker-src 'self' file: blob:; frame-src https: http:; connect-src 'self' file: data: blob:">
+<title>ClearStage</title>
+<link rel="stylesheet" href="operator.css">
+</head>
+<body>
+  <!-- Home: choose workspace -->
+  <section id="home" hidden>
+    <div class="home-inner">
+      <div class="home-brand"><img src="../assets/icon.png" alt=""><div><h1>ClearStage</h1><p>Choose a workspace to start</p></div></div>
+      <div id="campusButtons" class="campus-buttons"></div>
+      <div class="home-foot"><span id="homeVersion"></span><button class="link" id="homeSettings">Settings</button></div>
+    </div>
+  </section>
+
+  <!-- Operator -->
+  <section id="app" hidden>
+    <header class="top">
+      <button id="campusBtn" class="campus-pill" title="Switch workspace"></button>
+      <div class="top-search" id="searchOpen"><span class="ico" data-icon="search"></span><span>Search, Bible reference or command</span><kbd>Ctrl F</kbd></div>
+      <div class="top-right">
+        <span id="syncDot" class="status-dot" title="Sync"></span>
+        <button id="outputBtn" class="btn small" title="Show or hide the output window">Output</button>
+        <button id="helpBtn" class="icon-btn" title="Keyboard shortcuts (?)">?</button>
+        <button id="settingsBtn" class="icon-btn" title="Settings" data-icon="settings"></button>
+      </div>
+    </header>
+
+    <main class="cols">
+      <aside class="left">
+        <div class="pane playlist-pane">
+          <div class="pane-head">
+            <button id="playlistPick" class="pl-pick" title="Click to switch playlist · double-click to rename"><span class="pl-name"></span><span class="pl-caret">▾</span></button>
+            <button id="playlistMenuBtn" class="icon-btn" title="Playlist options">⋯</button>
+          </div>
+          <div id="playlist" class="list"></div>
+          <div class="pane-foot"><button id="addBtn" class="btn small wide">＋ Add</button></div>
+        </div>
+        <div class="splitter" id="leftSplit"></div>
+        <div class="pane library-pane">
+          <div class="pane-head">
+            <div class="lib-tabs"><button class="lib-tab on" data-tab="library">Library</button><button class="lib-tab" data-tab="plugins">Plugins</button></div>
+            <span class="flex"></span>
+            <button id="libMenuBtn" class="icon-btn" title="Library options">⋯</button>
+          </div>
+          <div id="library" class="list"></div>
+          <div id="pluginList" class="list" hidden></div>
+        </div>
+      </aside>
+      <div class="vsplit" id="splitL" title="Drag to resize · drag to the edge to tuck away"></div>
+
+      <section class="center">
+        <div class="center-head"><div id="sectionTitle" class="section-title"></div><div class="center-tools zoomer" title="Slide size (Ctrl − / Ctrl +)"><button id="zoomOut" class="icon-btn" aria-label="Smaller slides">−</button><span id="zoomLabel" class="zoom-label">100%</span><button id="zoomIn" class="icon-btn" aria-label="Bigger slides">＋</button></div></div>
+        <div id="grid" class="grid"></div>
+      </section>
+      <div class="vsplit" id="splitR" title="Drag to resize · drag to the edge to tuck away"></div>
+
+      <aside class="right">
+        <div class="preview-wrap"><div class="preview-label"><span class="live-dot"></span>Live</div><div class="preview-box"><div id="livePreview" class="preview"></div><video id="liveMirror" class="preview-mirror" muted playsinline hidden></video></div></div>
+        <div class="clears">
+          <button class="btn clear-all" data-act="clearAll" title="Clear everything to the logo (F1)">Clear all</button>
+          <div class="clear-row">
+            <button class="btn" data-act="clearSlide" title="F2">Slide</button>
+            <button class="btn" data-act="clearMedia" title="F3">Media</button>
+            <button class="btn" data-act="clearAudio" title="F4">Audio</button>
+          </div>
+          <div class="clear-row">
+            <button class="btn toggle" id="logoBtn" data-act="logo" title="Show the logo over everything (F5)">Logo</button>
+            <button class="btn toggle" id="blackBtn" data-act="black" title="Fade to black (B)">Fade to black</button>
+          </div>
+        </div>
+        <div class="next-wrap"><div class="preview-label">Next</div><div id="nextPreview" class="preview small"></div></div>
+        <div class="notes-wrap"><div id="notes" class="notes"></div></div>
+        <div class="live-controls"><div id="transport" class="transport"></div><div id="liveExtras" class="live-extras"></div></div>
+      </aside>
+    </main>
+  </section>
+
+  <div id="dropHint" hidden><div>Drop to add</div></div>
+
+  <script src="../shared/model.js"></script>
+  <script src="../shared/bibleref.js"></script>
+  <script src="../shared/games.js"></script>
+  <script src="../shared/render.js"></script>
+  <script src="../shared/tempo.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/home.js"></script>
+  <script src="js/importer.js"></script>
+  <script src="js/playlist.js"></script>
+  <script src="js/library.js"></script>
+  <script src="js/grid.js"></script>
+  <script src="js/live.js"></script>
+  <script src="js/search.js"></script>
+  <script src="js/editor.js"></script>
+  <script src="js/insert.js"></script>
+  <script src="js/plugins.js"></script>
+  <script src="js/music.js"></script>
+  <script src="js/dragscroll.js"></script>
+  <script src="js/select.js"></script>
+  <script src="js/panels.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/shared-ui.js"></script>
+  <script src="js/setup.js"></script>
+  <script src="js/universal.js"></script>
+  <script src="js/backgrounds.js"></script>
+  <script src="js/context.js"></script>
+  <script src="js/remote-bridge.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

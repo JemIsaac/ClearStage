@@ -1,0 +1,193 @@
+// Small UI helpers: element builder, modals, toasts, context menus, inline prompts.
+(function () {
+  function h(tag, attrs, ...kids) {
+    const [t0, ...cls] = tag.split('.');
+    const [t, id] = t0.split('#');
+    const el = document.createElement(t || 'div');
+    if (id) el.id = id;
+    if (cls.length) el.className = cls.join(' ');
+    if (attrs) for (const k in attrs) {
+      const v = attrs[k];
+      if (v === undefined || v === null || v === false) continue;
+      if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
+      else if (k === 'style' && typeof v === 'object') { for (const sk in v) { if (sk.startsWith('--')) el.style.setProperty(sk, v[sk]); else el.style[sk] = v[sk]; } }
+      else if (k === 'class') el.className += (el.className ? ' ' : '') + v;
+      else if (k === 'html') el.innerHTML = v;
+      else if (k === 'dataset') Object.assign(el.dataset, v);
+      else if (k in el && typeof v !== 'string') el[k] = v;
+      else el.setAttribute(k, v === true ? '' : v);
+    }
+    for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+    return el;
+  }
+  const $ = (s, r) => (r || document).querySelector(s);
+  const $$ = (s, r) => [...(r || document).querySelectorAll(s)];
+
+  let toastTimer;
+  function toast(msg, kind, action) {
+    let t = $('#toast');
+    if (!t) { t = h('div#toast'); document.body.appendChild(t); }
+    t.textContent = msg; t.className = 'show ' + (kind || '');
+    // Optional action button, e.g. toast('Removed 3 items', '', { label: 'Undo', fn: History.doUndo })
+    if (action && action.label) { const b = h('button.toast-act', { onclick: () => { t.className = ''; action.fn(); } }, action.label); t.append(' ', b); }
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, kind === 'error' ? 6000 : action ? 5000 : 2600);
+  }
+
+  // Smoothness helpers.
+  // coalesce(fn): many calls in one moment -> one call (the list/grid redraws listen to several events).
+  function coalesce(fn) {
+    let queued = false;
+    const run = () => { queued = false; fn(); };
+    const wrapped = () => { if (queued) return; queued = true; queueMicrotask(() => { if (queued) run(); }); };
+    wrapped.now = () => { queued = false; fn(); };
+    wrapped.cancel = () => { queued = false; };
+    return wrapped;
+  }
+  // keepScroll(el, fn): redraw a list without it jumping back to the top.
+  function keepScroll(el, fn) { const t = el ? el.scrollTop : 0, l = el ? el.scrollLeft : 0; fn(); if (el) { el.scrollTop = t; el.scrollLeft = l; } }
+
+  // Progress bar shown for as long as a job runs (imports). Several jobs stack.
+  //   const p = progress('Importing'); p.set(0.4, '3 of 7', 'Sermon.pptx · Slide 4 of 20'); p.done('Added 7 items');
+  function progress(title) {
+    let wrap = $('#progressStack'); if (!wrap) { wrap = h('div#progressStack'); document.body.appendChild(wrap); }
+    const pct = h('span.pg-pct', null, ''), count = h('span.pg-count', null, ''), sub = h('div.pg-sub', null, '\u00a0'), fill = h('div.pg-fill');
+    const el = h('div.pg', { role: 'progressbar', 'aria-label': title }, h('div.pg-top', null, h('strong.pg-title', null, title), count, h('span.grow'), pct), sub, h('div.pg-bar', null, fill));
+    wrap.appendChild(el); requestAnimationFrame(() => el.classList.add('show'));
+    let cur = 0, finished = false, stall;
+    const api = {
+      set(frac, countText, subText) {
+        if (finished) return;
+        frac = Math.max(cur, Math.min(1, +frac || 0)); cur = frac;     // never goes backwards
+        fill.style.width = (frac * 100).toFixed(1) + '%'; pct.textContent = Math.floor(frac * 100) + '%';
+        el.setAttribute('aria-valuenow', Math.round(frac * 100));
+        if (countText !== undefined) count.textContent = countText;
+        if (subText !== undefined) sub.textContent = subText || '\u00a0';
+        // No news for a while (e.g. PowerPoint opening a big file): show it's still working
+        el.classList.remove('busy'); clearTimeout(stall); stall = setTimeout(() => el.classList.add('busy'), 1500);
+      },
+      done(msg, kind) {
+        if (finished) return; finished = true; clearTimeout(stall);
+        el.classList.remove('busy'); fill.style.width = '100%'; pct.textContent = kind === 'error' ? '' : '100%';
+        el.classList.add(kind === 'error' ? 'failed' : 'finished');
+        if (msg) sub.textContent = msg;
+        setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, kind === 'error' ? 4000 : 1400);
+      }
+    };
+    api.set(0);
+    return api;
+  }
+
+  // Modal: returns { el, close }. content may be a Node or function(body, close).
+  const stack = [];
+  // While a phone/iPad command runs, nothing may pop up on the PC (students may be using it).
+  // Dialogs are skipped: questions answer themselves (the phone already confirmed), windows don't open.
+  let quiet = 0;
+  async function quietly(fn) { quiet++; try { return await fn(); } finally { quiet--; } }
+  function modal(title, content, opts = {}) {
+    if (quiet) { const dummy = h('div'); const api = { el: dummy, body: dummy, foot: dummy, close() {} }; setTimeout(() => { if (opts.onClose) opts.onClose(undefined); }); return api; }
+    const back = h('div.modal-back');
+    const box = h('div.modal' + (opts.wide ? '.wide' : '') + (opts.full ? '.full' : ''));
+    if (opts.width) box.style.width = 'min(' + opts.width + 'px, calc(100vw - 32px))';
+    const head = h('div.modal-head', null, h('div.modal-title', null, title), h('button.icon-btn', { title: 'Close (Esc)', onclick: () => close() }, '✕'));
+    const body = h('div.modal-body');
+    const foot = h('div.modal-foot');
+    box.append(head, body);
+    if (opts.buttons) { for (const b of opts.buttons) foot.appendChild(h('button.btn' + (b.primary ? '.primary' : '') + (b.danger ? '.danger' : ''), { onclick: () => b.onClick(close) }, b.label)); box.appendChild(foot); }
+    back.appendChild(box);
+    back.addEventListener('mousedown', e => { if (e.target === back && !opts.sticky) close(); });
+    document.body.appendChild(back);
+    const api = { el: box, body, foot, close };
+    function close(v) { back.remove(); const i = stack.indexOf(api); if (i >= 0) stack.splice(i, 1); if (opts.onClose) opts.onClose(v); }
+    stack.push(api);
+    if (typeof content === 'function') content(body, close, api); else if (content) body.appendChild(content);
+    setTimeout(() => { const f = box.querySelector('[autofocus], input, textarea, select'); if (f && !opts.noFocus) f.focus(); }, 30);
+    return api;
+  }
+  function closeTopModal() { const m = stack[stack.length - 1]; if (m) { m.close(); return true; } return false; }
+  function modalOpen() { return stack.length > 0; }
+
+  function ask(title, value, opts = {}) {
+    return new Promise(resolve => {
+      let input;
+      const m = modal(title, body => {
+        if (opts.message) body.appendChild(h('p.muted', null, opts.message));
+        input = opts.multiline ? h('textarea.input', { rows: opts.rows || 8, placeholder: opts.placeholder || '' }) : h('input.input', { type: 'text', placeholder: opts.placeholder || '' });
+        input.value = value || '';
+        input.addEventListener('keydown', e => { if (e.key === 'Enter' && (!opts.multiline || e.ctrlKey)) { e.preventDefault(); done(input.value); } });
+        body.appendChild(input);
+      }, { buttons: [{ label: 'Cancel', onClick: c => c(null) }, { label: opts.ok || 'OK', primary: true, onClick: () => done(input.value) }], onClose: v => resolve(v === undefined ? null : v) });
+      function done(v) { m.close(v); }
+    });
+  }
+  function confirmBox(title, message, okLabel, danger) {
+    if (quiet) return Promise.resolve(true);
+    return new Promise(resolve => {
+      modal(title, h('p', null, message), { buttons: [{ label: 'Cancel', onClick: c => c(false) }, { label: okLabel || 'OK', primary: !danger, danger, onClick: c => c(true) }], onClose: v => resolve(!!v) });
+    });
+  }
+
+  // Context menu: items [{label, onClick, danger, sub:[...], disabled, sep}]
+  let menuEl = null;
+  function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+  function menu(x, y, items) {
+    closeMenu();
+    menuEl = h('div.ctx');
+    const build = (list, parent) => {
+      for (const it of list) {
+        if (!it) continue;
+        if (it.sep) { parent.appendChild(h('div.ctx-sep')); continue; }
+        const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : ''), null, it.icon && UI.icon ? UI.icon(it.icon, 14) : null, (it.swatch || it.swatchBg) ? h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || '')) : null, h('span', null, it.label), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
+        if (it.sub) {
+          const sub = h('div.ctx.sub'); build(it.sub, sub); row.appendChild(sub);
+          // Open to the left / move up when there's no room (menus near the screen edge)
+          // Stays open for a moment when the mouse cuts across other items on its way into it
+          let shut;
+          row.addEventListener('mouseenter', () => { clearTimeout(shut); parent.querySelectorAll(':scope > .ctx-item.open').forEach(x => x !== row && x.classList.remove('open')); row.classList.add('open'); });
+          row.addEventListener('mouseleave', () => { shut = setTimeout(() => row.classList.remove('open'), 350); });
+          sub.addEventListener('mouseenter', () => clearTimeout(shut));
+          row.addEventListener('mouseenter', () => requestAnimationFrame(() => {
+            sub.classList.remove('flip'); sub.style.top = '';
+            const r = sub.getBoundingClientRect();
+            if (r.right > innerWidth - 4) sub.classList.add('flip');
+            if (r.bottom > innerHeight - 4) sub.style.top = Math.min(-5, innerHeight - 4 - r.bottom - 5) + 'px';
+          }));
+        } else if (!it.disabled) row.addEventListener('click', e => { e.stopPropagation(); closeMenu(); it.onClick && it.onClick(e); });
+        parent.appendChild(row);
+      }
+    };
+    build(items, menuEl);
+    document.body.appendChild(menuEl);
+    const r = menuEl.getBoundingClientRect();
+    menuEl.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
+    menuEl.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
+  }
+  document.addEventListener('mousedown', e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); });
+  window.addEventListener('blur', closeMenu);
+
+  function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }
+  function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+  function field(label, input, hint) { return h('label.field', null, h('span.field-label', null, label), input, hint ? h('span.field-hint', null, hint) : null); }
+  function select(options, value, onChange) {
+    const s = h('select.input', { onchange: () => onChange && onChange(s.value) });
+    for (const o of options) { const [v, l] = Array.isArray(o) ? o : [o, o]; s.appendChild(h('option', { value: v, selected: String(v) === String(value) }, l)); }
+    return s;
+  }
+  function seg(options, value, onChange) {
+    const wrap = h('div.seg');
+    for (const [v, l] of options) {
+      const b = h('button' + (v === value ? '.on' : ''), { type: 'button', onclick: () => { $$('button', wrap).forEach(x => x.classList.remove('on')); b.classList.add('on'); onChange(v); } }, l);
+      wrap.appendChild(b);
+    }
+    return wrap;
+  }
+  function fmtTime(s) { if (!isFinite(s)) return '0:00'; s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
+
+  // Colour picker menu: swatches with friendly names (no hex codes), plus a custom colour.
+  const NAMED = [['#4c7dff', 'Blue'], ['#1d8a4f', 'Green'], ['#20b2aa', 'Teal'], ['#9b5de5', 'Purple'], ['#e0457b', 'Pink'], ['#c4322b', 'Red'], ['#f5a623', 'Orange'], ['#6c7a89', 'Grey']];
+  function colourItems(current, apply, opts = {}) {
+    const items = NAMED.map(([c, n]) => ({ label: n, swatch: opts.logo ? '' : c, swatchImg: opts.logo, swatchBg: c, swatchText: opts.logo ? '' : (opts.letter || ''), swatchRound: !!opts.round, checked: (current || '').toLowerCase() === c, onClick: () => apply(c) }));
+    items.push({ sep: true }, { label: 'Custom colour…', onClick: () => { const inp = h('input', { type: 'color', value: current || '#4c7dff' }); inp.style.cssText = 'position:fixed;opacity:0;pointer-events:none'; document.body.appendChild(inp); inp.addEventListener('change', () => { apply(inp.value); inp.remove(); }); inp.addEventListener('blur', () => setTimeout(() => inp.remove(), 300)); inp.click(); } });
+    return items;
+  }
+  window.UI = { h, $, $$, colourItems, toast, progress, coalesce, keepScroll, modal, closeTopModal, modalOpen, ask, confirmBox, quietly, isQuiet: () => quiet > 0, menu, closeMenu, debounce, esc, field, select, seg, fmtTime };
+})();

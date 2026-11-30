@@ -1,0 +1,9 @@
+node_modules/
+dist/
+app/docs/
+app/setup/install-log*.txt
+app/setup/install-errors.txt
+Install ClearStage.exe
+Library backups/
+Shared workspaces/
+*.log

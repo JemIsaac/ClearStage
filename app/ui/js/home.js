@@ -1,0 +1,318 @@
+// Home screen: choose a workspace. Each workspace has its own playlists, logo and output screen;
+// the Library is shared. Workspaces can be added, renamed, recoloured, given a logo or deleted.
+(function () {
+  const { h, $, $$, menu, ask, confirmBox, toast } = UI;
+  const COLORS = ['#4c7dff', '#1d8a4f', '#e0457b', '#f5a623', '#9b5de5', '#20b2aa', '#c4322b', '#6c7a89'];
+  const Home = window.Home = {
+    show() {
+      $('#app').hidden = true; $('#home').hidden = false;
+      // Nothing on the audience screens while choosing a workspace.
+      if (Home.wasEntered && Home.showing()) Live.act('clearAll'); // leaving takes everything off, so it doesn't reappear on return
+      if (S.outputOpen || Home.wasEntered) { bp.call('output:close').catch(() => {}); S.outputOpen = false; if (window.App && App.paintOutputBtn) App.paintOutputBtn(); }
+      const wrap = $('#campusButtons'); wrap.innerHTML = '';
+      const oldBanner = $('#home .setup-banner'); if (oldBanner) oldBanner.remove();
+      const banner = window.Setup && Setup.banner(); if (banner) wrap.parentNode.insertBefore(banner, wrap);
+      const first = S.library.campuses[0] && S.library.campuses[0].id;
+      // Local workspaces and shared ones are shown separately (only once something is shared).
+      const isSh = c => window.SharedUI && SharedUI.isShared(c.id);
+      const local = S.library.campuses.filter(c => !isSh(c)), sharedWs = S.library.campuses.filter(isSh);
+      const grouped = sharedWs.length > 0;
+      const order = grouped ? [['On this PC', local], ['Shared', sharedWs]] : [[null, S.library.campuses]];
+      for (const [label, list] of order) {
+      if (label && list.length) wrap.appendChild(h('div.campus-group', null, h('span', null, label), label === 'Shared' ? h('small', null, 'Kept the same on every PC that has them') : h('small', null, 'Only on this PC')));
+      for (const c of list) {
+        const pls = Object.values(S.playlists).filter(p => S.wsOf(p) === c.id).sort((a, b) => (b.modified || 0) - (a.modified || 0));
+        const last = pls[0];
+        const btn = h('button.campus-btn', { 'data-ws': c.id, style: { '--c': c.color || '#4c7dff' }, onclick: () => Home.enter(c.id), title: 'Open ' + c.name + ' (right-click for options)' },
+          h('div.campus-logo', null, c.logo ? h('img', { src: S.mediaUrl(c.logo), alt: '' }) : h('span', null, (c.name || '?')[0].toUpperCase())),
+          h('div.campus-name', null, c.name),
+          c.subtitle ? h('div.campus-sub', null, c.subtitle) : null,
+          h('div.campus-meta', null, pls.length ? pls.length + ' playlist' + (pls.length === 1 ? '' : 's') + (last ? ' · last: ' + last.name : '') : 'No playlists yet'),
+          h('span.campus-more', { title: 'Options', onclick: e => { e.stopPropagation(); const r = e.target.getBoundingClientRect(); wsMenu(c, r.left, r.bottom); } }, '⋯'));
+        btn.addEventListener('contextmenu', e => { e.preventDefault(); wsMenu(c, e.clientX, e.clientY); });
+        if (isSh(c)) btn.appendChild(h('span.campus-shared', { title: window.SharedUI ? SharedUI.othersText(c.id) : '' }, UI.icon('sync', 12), ' Shared'));
+        wrap.appendChild(btn);
+      }
+      }
+      // Shared workspaces on other PCs that this PC hasn't added yet
+      const paintAvail = av => {
+        const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id));
+        wrap.querySelectorAll('.campus-group.add-shared').forEach(x => x.remove());
+        if (!add.length || $('#home').hidden) return;
+        const row = h('div.campus-group.add-shared', null, h('span', null, 'Shared from other PCs'), h('small', null, 'Add one to use it here too'),
+          h('div.campus-add-list', null, ...add.map(a => h('button.btn', { style: { '--c': a.color || '#4c7dff' }, onclick: async () => { if (await SharedUI.join(a)) Home.show(); } }, h('span.share-dot'), a.name, h('span.muted', null, '· ' + (a.sharedBy || 'another PC')), UI.icon('plus', 13)))));
+        wrap.appendChild(row);
+      };
+      const none = !S.library.campuses.length;
+      wrap.classList.toggle('empty', none);
+      const sub = $('#home .home-brand p'); if (sub) sub.textContent = none ? 'Welcome! Create a workspace to get started' : 'Choose a workspace to start';
+      wrap.appendChild(h('button.campus-btn.add' + (none ? '.first' : ''), { onclick: () => Home.add() }, h('div.add-plus', null, '＋'), h('div.campus-sub', null, none ? 'Create your first workspace' : 'New workspace'),
+        none ? h('div.campus-hint', null, 'A workspace is a place you present from — a hall, chapel or campus. Each has its own playlists, logo and screen.') : null));
+      // New workspaces start local, so the ＋ card sits with the local ones.
+      if (grouped) { const addCard = wrap.querySelector('.campus-btn.add'), shHead = [...wrap.querySelectorAll('.campus-group')].find(g => g.textContent.startsWith('Shared') && !g.classList.contains('add-shared')); if (addCard && shHead) wrap.insertBefore(addCard, shHead); }
+      // Draw what we knew last time straight away (no pop-in), then update quietly
+      if (window.SharedUI) { if (SharedUI.available) paintAvail(SharedUI.available); SharedUI.refresh().then(paintAvail); }
+      $('#homeVersion').textContent = 'Version ' + (S.version || '');
+    },
+    // A picture becomes a new workspace's logo (its file name is the suggested name).
+    async fromPicture(file) {
+      const base = String(file).split(/[\\/]/).pop().replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+      const name = await ask('New workspace', base.slice(0, 40), { placeholder: 'Workspace name', ok: 'Create' }); if (!name || !name.trim()) return;
+      const logo = await bp.call('media:copyIn', file);
+      const used = S.library.campuses.map(c => c.color);
+      S.library.campuses.push({ id: BPModel.uid('ws'), name: name.trim(), subtitle: '', color: COLORS.find(c => !used.includes(c)) || COLORS[0], logo });
+      S.saveLibrary(); Home.show(); toast('Made “' + name.trim() + '”');
+    },
+    // New workspace: make one here, or add a shared one from another PC (that section can be folded away).
+    add(after) {
+      const used = S.library.campuses.map(c => c.color);
+      let color = COLORS.find(c => !used.includes(c)) || COLORS[0], logo = null, busy = false;
+      const done = () => { m.close(); if (typeof after === 'function') after(); else Home.show(); };
+      const name = h('input.input.nw-name', { placeholder: 'e.g. Main Hall, Studio, Room 2', maxlength: 40 });
+      const sub = h('input.input', { placeholder: 'Optional', maxlength: 60 });
+      const preview = h('div.campus-logo.nw-logo');
+      const paintPreview = () => { preview.style.setProperty('--c', color); preview.innerHTML = ''; preview.appendChild(logo ? h('img', { src: S.mediaUrl(logo), alt: '' }) : h('span', null, ((name.value.trim() || '?')[0] || '?').toUpperCase())); };
+      const swatches = h('div.nw-swatches', null, ...COLORS.map(c => { const b = h('button.nw-sw' + (c === color ? '.on' : ''), { style: { '--c': c }, title: c, 'aria-label': 'Colour ' + c, onclick: () => { color = c; swatches.querySelectorAll('.nw-sw').forEach(x => x.classList.toggle('on', x === b)); paintPreview(); } }); return b; }));
+      const logoBtn = h('button.btn.small', { onclick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Pictures', extensions: BPModel.MEDIA_EXT.image }] }); if (!f) return; logo = await bp.call('media:copyIn', f); logoBtn.textContent = 'Change logo…'; clearLogo.hidden = false; paintPreview(); } }, 'Add a logo…');
+      const clearLogo = h('button.btn.small.ghost', { hidden: true, onclick: () => { logo = null; logoBtn.textContent = 'Add a logo…'; clearLogo.hidden = true; paintPreview(); } }, 'Remove');
+      name.addEventListener('input', paintPreview);
+      const create = async () => {
+        const n = name.value.trim(); if (!n) { name.focus(); name.classList.add('shake'); setTimeout(() => name.classList.remove('shake'), 400); return; }
+        if (busy) return; busy = true;
+        S.library.campuses.push({ id: BPModel.uid('ws'), name: n, subtitle: sub.value.trim(), color, logo });
+        S.saveLibrary(); toast('Made “' + n + '”'); done();
+      };
+      name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
+      sub.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
+
+      // ---- Shared workspaces from other PCs ----
+      const open = !(S.settings.ui && S.settings.ui.hideJoinShared);
+      const list = h('div.nw-join-list', null, h('div.nw-join-empty', null, h('span.spin'), 'Looking for shared workspaces…'));
+      const count = h('span.nw-count');
+      const join = h('details.nw-join', { open }, h('summary', null, h('span.nw-caret', null, '▸'), h('strong', null, 'Add a shared workspace'), count, h('span.grow'), h('small', null, 'From another PC')), list);
+      join.addEventListener('toggle', () => S.saveSettings({ ui: Object.assign({}, S.settings.ui, { hideJoinShared: !join.open }) }));
+      const fill = av => {
+        list.innerHTML = '';
+        const root = (S.settings.shared || {}).root;
+        if (!root) {
+          list.append(h('div.nw-join-empty', null, 'Sharing isn’t set up on this PC yet.'), SharedUI.box({ compact: true, onChange: async r => { if (r) { list.innerHTML = ''; list.append(h('div.nw-join-empty', null, h('span.spin'), 'Looking…')); fill(await SharedUI.refresh()); } } }));
+          count.textContent = ''; return;
+        }
+        const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id));
+        count.textContent = add.length ? String(add.length) : '';
+        if (!add.length) { list.append(h('div.nw-join-empty', null, 'No shared workspaces to add right now. Share one from another PC (Settings → Workspaces → Share…) and it appears here.')); return; }
+        for (const a of add) {
+          const pcs = (a.pcs || []).map(p => p.name);
+          list.append(h('div.nw-join-row', { style: { '--c': a.color || '#4c7dff' } },
+            h('div.campus-logo.small', null, h('span', null, (a.name || '?')[0].toUpperCase())),
+            h('div.grow', null, h('div.nw-join-name', null, a.name, a.hasPin ? h('span.nw-lock', { title: 'Needs a PIN' }, '🔒') : null), h('div.nw-join-meta', null, 'Shared by ' + (a.sharedBy || 'another PC') + (pcs.length ? ' · also on ' + pcs.slice(0, 2).join(', ') + (pcs.length > 2 ? ' +' + (pcs.length - 2) : '') : ''))),
+            h('button.btn.small', { onclick: async e => { const b = e.currentTarget; b.disabled = true; if (await SharedUI.join(a)) done(); else b.disabled = false; } }, UI.icon('plus', 12), ' Add')));
+        }
+      };
+      if (window.SharedUI) { if (SharedUI.available) fill(SharedUI.available); SharedUI.refresh().then(av => { if (document.body.contains(list)) fill(av); }); } else fill([]);
+
+      const m = UI.modal('New workspace', body => {
+        body.classList.add('nw-body');
+        body.append(
+          h('p.muted.nw-intro', null, 'A place you present from, like a room or venue. Each has its own playlists, logo and output screen.'),
+          h('div.nw-make', null,
+            preview,
+            h('div.nw-fields', null,
+              h('label.nw-field', null, h('span', null, 'Name'), name),
+              h('label.nw-field', null, h('span', null, 'Subtitle'), sub),
+              h('div.nw-field', null, h('span', null, 'Colour'), swatches),
+              h('div.nw-field', null, h('span', null, 'Logo'), h('div.row-flex', null, logoBtn, clearLogo))
+            )),
+          join);
+      }, { width: 640, buttons: [{ label: 'Cancel', onClick: c => c() }, { label: 'Create workspace', primary: true, onClick: create }] });
+      paintPreview();
+      setTimeout(() => name.focus(), 30);
+      return m;
+    },
+    // Is anything up on the audience screens right now (other than the logo or black)?
+    showing() {
+      if (!S.outputOpen) return false;
+      const l = S.layers || {};
+      return !!(l.slide || l.media || l.audio || l.test);
+    },
+    // Safety net for leaving a workspace while something is showing: the workspace button needs a
+    // second click within 3 seconds; other routes (search command) ask first.
+    async leave(fromButton) {
+      if (!Home.showing()) return Home.show();
+      if (fromButton) {
+        const b = $('#campusBtn');
+        if (b.classList.contains('armed')) { clearTimeout(Home._arm); b.classList.remove('armed'); App.paintCampus(); return Home.show(); }
+        b.classList.add('armed'); b.textContent = 'Click again to leave';
+        toast('Something is on the screens. Click the button again to leave this workspace and take it off.', 'warn');
+        Home._arm = setTimeout(() => { b.classList.remove('armed'); App.paintCampus(); }, 3000);
+        return;
+      }
+      if (await UI.confirmBox('Leave this workspace?', 'Something is showing on the screens. Leaving takes it off.', 'Leave and clear screens', true)) Home.show();
+    },
+    duplicate(id) {
+      const src = S.library.campuses.find(c => c.id === id); if (!src) return toast('That workspace no longer exists', 'warn');
+      const copy = Object.assign(JSON.parse(JSON.stringify(src)), { id: BPModel.uid('ws'), name: src.name + ' copy' });
+      S.library.campuses.push(copy);
+      let n = 0;
+      for (const pl of Object.values(S.playlists).filter(p => S.wsOf(p) === id)) {
+        const np = JSON.parse(JSON.stringify(pl)); np.id = BPModel.uid('pl'); np.campus = copy.id;
+        for (const e of np.entries) {
+          e.id = BPModel.uid('pe');
+          const d = e.docId && S.docs[e.docId];
+          if (d && d.scope !== 'library') { const cd = S.cloneDoc(d); S.saveDoc(cd); e.docId = cd.id; }
+        }
+        S.savePlaylist(np); n++;
+      }
+      S.saveLibrary(); Home.show(); toast('Made “' + copy.name + '”' + (n ? ' with ' + n + ' playlist(s)' : ''));
+    },
+    async paste() {
+      if (Home.copied) return Home.duplicate(Home.copied);
+      let info = {}; try { info = await bp.call('clipboard:info'); } catch (e) {}
+      if (info.hasImage) {
+        const name = await ask('New workspace from the copied picture', '', { placeholder: 'Workspace name', ok: 'Create' }); if (!name || !name.trim()) return;
+        const logo = await bp.call('clipboard:imageToMedia');
+        S.library.campuses.push({ id: BPModel.uid('ws'), name: name.trim(), subtitle: '', color: COLORS[S.library.campuses.length % COLORS.length], logo });
+        S.saveLibrary(); Home.show(); return;
+      }
+      const text = (info.text || '').trim();
+      if (text && text.length < 60 && !text.includes('\n')) {
+        S.library.campuses.push({ id: BPModel.uid('ws'), name: text, subtitle: '', color: COLORS[S.library.campuses.length % COLORS.length], logo: null });
+        S.saveLibrary(); Home.show(); toast('Made workspace “' + text + '”'); return;
+      }
+      toast('Nothing to paste. Copy a workspace, a picture or a name first.', 'warn');
+    },
+    menu(x, y) {
+      menu(x, y, [
+        { label: 'New workspace…', onClick: () => Home.add() },
+        { label: Home.copied ? 'Paste (duplicate copied workspace)' : 'Paste', hint: 'Ctrl V', onClick: () => Home.paste() },
+        { label: 'New workspace from a picture…', onClick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images', extensions: BPModel.MEDIA_EXT.image }] }); if (f) Home.fromPicture(f); } },
+        (() => { const av = (window.SharedUI && SharedUI.available || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id));
+          return { label: 'Add a shared workspace', icon: 'sync', disabled: !av.length, sub: av.length ? av.map(a => ({ label: a.name + ' (from ' + (a.sharedBy || 'another PC') + ')', onClick: async () => { if (await SharedUI.join(a)) Home.show(); } })) : null }; })(),
+        { label: 'Shared workspaces…', onClick: () => Settings.open('sync') },
+        { sep: true },
+        { label: 'Settings', onClick: () => Settings.open() },
+        { label: 'Workspaces & logos…', onClick: () => Settings.open('workspaces') },
+        { label: 'Recycle bin…', onClick: () => Settings.open('bin') },
+        { label: 'Backups & data…', onClick: () => Settings.open('backups') },
+        { label: 'Keyboard shortcuts', onClick: () => App.shortcuts() },
+        { sep: true },
+        { label: 'Open data folder', onClick: () => bp.call('open:dataFolder') }
+      ]);
+    },
+    // Ask where the output should go (unless the user ticked "remember").
+    chooseScreen(ws) {
+      return new Promise(async resolve => {
+        let displays = S.displays || [];
+        try { displays = await bp.call('displays'); } catch (e) {}
+        let opId = null; try { opId = await bp.call('display:operator'); } catch (e) {}
+        const cs = (S.settings.campusSettings || {})[ws.id] || {};
+        let remember = false, done = false;
+        const pick = v => { done = true; m.close(); resolve({ choice: v, remember }); };
+        const m = UI.modal('Where should the slides show?', body => {
+          body.appendChild(h('p.muted', null, 'Choose the screen the audience sees for “' + ws.name + '”.'));
+          const list = h('div.screen-pick');
+          const wide = Math.max(...displays.map(d => d.bounds.x + d.bounds.width)) - Math.min(...displays.map(d => d.bounds.x)) || 1;
+          for (const d of displays) {
+            const same = d.id === opId;
+            const last = cs.outputDisplayId === d.id || (!cs.outputDisplayId && S.settings.outputDisplayId === d.id);
+            list.appendChild(h('button.screen-opt' + (last ? '.last' : ''), { onclick: () => pick(d.id) },
+              h('div.screen-shape', { style: { aspectRatio: d.bounds.width + ' / ' + d.bounds.height } }, UI.icon('monitor', 22)),
+              h('div.screen-text', null, h('strong', null, d.label.replace(/ — .*/, '')), h('span', null, d.bounds.width + ' × ' + d.bounds.height + (same ? ' · this screen (shows in a window)' : d.primary ? ' · main screen' : '')), last ? h('span.screen-last', null, 'Last used') : null)));
+          }
+          list.appendChild(h('button.screen-opt', { onclick: () => pick('window') }, h('div.screen-shape', null, UI.icon('window', 22)), h('div.screen-text', null, h('strong', null, 'In a window'), h('span', null, 'Good for testing or sharing into Teams / Zoom'))));
+          list.appendChild(h('button.screen-opt', { onclick: () => pick('none') }, h('div.screen-shape', null, UI.icon('mute', 22)), h('div.screen-text', null, h('strong', null, 'Not now'), h('span', null, 'Keep the screens dark. Turn the output on later with the Output button.'))));
+          body.appendChild(list);
+          const cb = h('input', { type: 'checkbox' }); cb.addEventListener('change', () => { remember = cb.checked; });
+          body.appendChild(h('label.check.screen-remember', null, cb, h('span', null, 'Remember this and don’t ask again', h('span.field-hint', null, 'You can change it any time in Settings → Screens & output.'))));
+        }, { onClose: () => { if (!done) resolve(null); } });
+      });
+    },
+    async enter(id, opts = {}) {
+      const ws = S.library.campuses.find(c => c.id === id) || { id, name: 'Workspace' };
+      const all = Object.assign({}, S.settings.campusSettings || {});
+      let cs = all[id] || {};
+      let choice = null;
+      const drivingOther = window.Universal && !Universal.state.ended && (Universal.state.connected || Universal.state.problem);
+      if (drivingOther) choice = 'none';   // showing on another PC's screens: don't ask about this PC's
+      else if (opts.remote && !cs.rememberScreen) choice = S.outputOpen ? null : 'none'; // from the phone: never ask, keep the screens as they are
+      else if (!opts.noAsk && S.settings.askOutputScreen !== false && !cs.rememberScreen) {
+        const r = await Home.chooseScreen(ws);
+        if (!r) return; // closed the question: stay on the home screen
+        choice = r.choice;
+        cs = Object.assign({}, cs, choice === 'none' ? {} : choice === 'window' ? { outputWindowed: true } : { outputDisplayId: choice, outputWindowed: false }, r.remember ? { rememberScreen: true, rememberChoice: choice } : {});
+        all[id] = cs;
+      } else if (cs.rememberScreen) choice = cs.rememberChoice;
+      S.campus = id;
+      const patch = { campus: id, campusSettings: all };
+      if (cs.outputDisplayId !== undefined && cs.outputDisplayId !== S.settings.outputDisplayId) patch.outputDisplayId = cs.outputDisplayId;
+      if (choice === 'window' || (choice && choice !== 'none')) patch.outputWindowed = choice === 'window';
+      await S.saveSettings(patch);
+      if (choice === 'none') { S.outputOpen = false; }
+      else { await bp.call('output:reopen'); S.outputOpen = true; }
+      Home.wasEntered = true; if (window.App && App.paintOutputBtn) App.paintOutputBtn();
+      const pls = S.campusPlaylists();
+      S.playlistId = pls[0] ? pls[0].id : null;
+      S.selEntryId = null;
+      $('#home').hidden = true; $('#app').hidden = false;
+      S.emit('campus');
+      Live.push();
+    }
+  };
+
+  function wsMenu(c, x, y) {
+    menu(x, y, [
+      { label: 'Open', onClick: () => Home.enter(c.id) },
+      { label: 'Rename…', onClick: async () => { const v = await ask('Rename workspace', c.name); if (v && v.trim()) { c.name = v.trim(); S.saveLibrary(); Home.show(); } } },
+      { label: 'Description…', onClick: async () => { const v = await ask('Description (optional)', c.subtitle || ''); if (v !== null) { c.subtitle = v.trim(); S.saveLibrary(); Home.show(); } } },
+      { label: 'Colour', sub: UI.colourItems(c.color, col => { c.color = col; S.saveLibrary(); Home.show(); }, { letter: (c.name || '?')[0].toUpperCase(), logo: c.logo ? S.mediaUrl(c.logo) : null }) },
+      { label: c.logo ? 'Change logo…' : 'Set logo…', onClick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images', extensions: BPModel.MEDIA_EXT.image }] }); if (!f) return; c.logo = await bp.call('media:copyIn', f); S.saveLibrary(); Home.show(); } },
+      c.logo ? { label: 'Remove logo', onClick: () => { c.logo = null; S.saveLibrary(); Home.show(); } } : null,
+      { sep: true },
+      { label: 'Copy', onClick: () => { Home.copied = c.id; toast('Copied “' + c.name + '” — right-click the home screen and Paste to duplicate it'); } },
+      { label: 'Duplicate (with its playlists)', onClick: () => Home.duplicate(c.id) },
+      { sep: true },
+      window.SharedUI && SharedUI.isShared(c.id)
+        ? { label: 'Stop sharing on this PC…', onClick: async () => { if (await SharedUI.leave(c, false)) Home.show(); } }
+        : { label: 'Share this workspace…', onClick: async () => { if (await SharedUI.share(c)) Home.show(); } },
+      { label: 'Paste picture as logo', onClick: async () => { const f = await bp.call('clipboard:imageToMedia'); if (!f) return toast('Copy a picture first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Home.show(); toast('Logo updated'); } },
+      { sep: true },
+      { label: 'Delete workspace…', danger: true, onClick: async () => {
+        const pls = Object.values(S.playlists).filter(p => S.wsOf(p) === c.id);
+        if (!(await confirmBox('Delete “' + c.name + '”?', (pls.length ? 'Its ' + pls.length + ' playlist(s) will move to the Recycle bin too. ' : '') + 'You can restore it from Settings → Recycle bin for 30 days.', 'Move to Recycle bin', true))) return;
+        // A shared workspace is only removed from this PC; other PCs keep it.
+        if (window.SharedUI && SharedUI.isShared(c.id)) { await bp.call('shared:leave', c.id); const w = Object.assign({}, S.settings.shared.workspaces); delete w[c.id]; S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: w }); }
+        for (const p of pls) S.deletePlaylist(p.id);
+        await S.binPut('workspace', c, c.name);
+        S.library.campuses = S.library.campuses.filter(x => x !== c);
+        S.saveLibrary(); Home.show(); toast('Workspace moved to the Recycle bin');
+      } }
+    ]);
+  }
+  document.addEventListener('DOMContentLoaded', () => {
+    const home = $('#home');
+    home.addEventListener('contextmenu', e => { if (e.target.closest('.campus-btn:not(.add)')) return; e.preventDefault(); Home.menu(e.clientX, e.clientY); });
+    // Drag a picture onto a workspace to make it the logo, or onto empty space to make a new workspace.
+    const isImg = p => BPModel.MEDIA_EXT.image.includes(String(p).split('.').pop().toLowerCase());
+    home.addEventListener('dragover', e => {
+      if (![...e.dataTransfer.types].includes('Files')) return;
+      e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+      $$('#home .campus-btn.drop').forEach(b => b.classList.remove('drop'));
+      const b = e.target.closest('.campus-btn'); if (b) b.classList.add('drop'); else home.classList.add('drop-new');
+      if (b) home.classList.remove('drop-new');
+    });
+    home.addEventListener('dragleave', e => { if (!home.contains(e.relatedTarget)) { home.classList.remove('drop-new'); $$('#home .campus-btn.drop').forEach(b => b.classList.remove('drop')); } });
+    home.addEventListener('drop', async e => {
+      e.preventDefault(); home.classList.remove('drop-new'); $$('#home .campus-btn.drop').forEach(b => b.classList.remove('drop'));
+      const paths = Importer.pathsFromDrop(e).filter(isImg);
+      if (!paths.length) return toast('Drop a picture to use as a workspace logo', 'warn');
+      const btn = e.target.closest('.campus-btn:not(.add)'), id = btn && btn.dataset.ws, c = id && S.library.campuses.find(x => x.id === id);
+      if (c) { c.logo = await bp.call('media:copyIn', paths[0]); S.saveLibrary(); Home.show(); toast('Logo updated for “' + c.name + '”'); }
+      else Home.fromPicture(paths[0]);
+    });
+    document.addEventListener('keydown', e => {
+      if (home.hidden || UI.modalOpen() || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      if (e.ctrlKey && e.key.toLowerCase() === 'v') { e.preventDefault(); Home.paste(); }
+      if (e.ctrlKey && e.key.toLowerCase() === 'n') { e.preventDefault(); Home.add(); }
+    });
+  });
+})();

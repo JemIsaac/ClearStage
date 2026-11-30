@@ -1,0 +1,345 @@
+// Library: reusable content only, sorted into folders. Drag items into a playlist.
+(function () {
+  const { h, $, $$, menu, ask, confirmBox, toast } = UI;
+  const M = window.BPModel;
+  const L = window.Library = { filter: 'all', text: '', open: {} };
+
+  function matches(d) {
+    if (L.filter === 'slides' && (d.type !== 'presentation' || d.isSong)) return false;
+    if (L.filter === 'song' && !d.isSong) return false;
+    if (['image', 'video', 'audio'].includes(L.filter) && !(d.type === 'media' && d.kind === L.filter)) return false;
+    if (L.text) {
+      const t = L.text.toLowerCase();
+      if (!d.name.toLowerCase().includes(t) && !(d.slides || []).some(s => (s.elements || []).some(e => e.text && e.text.toLowerCase().includes(t)))) return false;
+    }
+    return true;
+  }
+
+  L.render = () => { L.schedule.cancel(); UI.keepScroll($('#library'), L.renderInner); };
+  L.renderInner = () => {
+    const box = $('#library'); box.innerHTML = '';
+    const libDocs = Object.values(S.docs).filter(d => d.scope === 'library' && S.docVisible(d));
+    const folders = S.library.folders.filter(S.folderVisible);
+    for (const f of S.library.folders) {
+      // Headings and dividers organise the list (hidden while searching)
+      if (f.type) { if (!L.text && S.inWs(f.workspaces)) box.appendChild(f.type === 'divider' ? dividerRow(f) : headingRow(f)); continue; }
+      if (!S.folderVisible(f)) continue;
+      const items = libDocs.filter(d => d.folderId === f.id && matches(d)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const open = L.open[f.id] || (L.text && items.length);
+      const isSel = L.sel && L.sel.kind === 'folder' && L.sel.id === f.id;
+      const fixed = f.locked;
+      const row = h('div.row.folder' + (open ? '.open' : '') + (isSel ? '.sel' : '') + (f.builtin ? '.builtin' : '') + (f.locked ? '.locked' : ''), { 'data-fid': f.id, title: f.locked ? 'Locked: you can add to it, but it and its items can’t be renamed or removed · right-click to unlock' : f.builtin ? 'Backgrounds · drop files in to add your own (shared with your other PCs)' : 'Click to open · double-click or F2 to rename · right-click for more' },
+        h('span.caret', null, open ? '▾' : '▸'), h('span.fico', { style: { color: f.color || '' } }, UI.icon(open ? 'folderOpen' : 'folder', 15)), h('span.name', null, f.name),
+        fixed ? h('span.lib-lock', { title: f.locked ? 'Locked — click to unlock' : 'Always here: can’t be renamed or deleted', onclick: f.locked ? ev => { ev.stopPropagation(); L.setLock(f, false); } : null }, UI.icon('lock', 12)) : shareBadge(f.workspaces),
+        h('span.count', null, items.length || ''));
+      // One click opens/closes it; a quick second click (double-click) renames it right there
+      row.addEventListener('click', () => {
+        const now = Date.now(), lc = L._lastClick;
+        L.sel = { kind: 'folder', id: f.id };
+        if (lc && lc.id === f.id && now - lc.t < 420) { L._lastClick = null; L.open[f.id] = !L.open[f.id]; L.render(); L.renameFolder(f); return; }
+        L._lastClick = { id: f.id, t: now };
+        L.open[f.id] = !L.open[f.id]; L.render();
+        Grid.previewFolder(f.id);      // all its items in the slide area
+      });
+      row.addEventListener('contextmenu', e => { e.preventDefault(); folderMenu(f, e.clientX, e.clientY); });
+      folderDrop(row, f);
+      box.appendChild(row);
+      if (open) {
+        if (!items.length) { const ph = h('div.row.lib-item.muted.lib-drop', null, L.text ? 'Nothing matches' : 'Drop files here'); folderDrop(ph, f, row); box.appendChild(ph); }
+        for (const d of items) { const ir = itemRow(d); folderDrop(ir, f, row); box.appendChild(ir); }
+      }
+    }
+    const loose = libDocs.filter(d => !folders.some(f => f.id === d.folderId) && matches(d));
+    for (const d of loose) box.appendChild(itemRow(d));
+    if (!folders.length && !loose.length) box.appendChild(h('div.empty.lib-empty', null, UI.icon('folder', 22), h('div', null, 'Your library is empty'), h('div.muted.small', null, 'Drop files here, or use ⋯ to make a folder')));
+  };
+
+  // ---- Headings and dividers in the Library list ----
+  const COLOURS = [['', 'Automatic'], ['#e0b04a', 'Gold'], ['#e0457b', 'Pink'], ['#f05a3c', 'Red'], ['#f5a623', 'Orange'], ['#22c55e', 'Green'], ['#20b2aa', 'Teal'], ['#3d7bfd', 'Blue'], ['#9b5de5', 'Purple'], ['#8a93a6', 'Grey']];
+  const colourSub = (o, after) => COLOURS.map(([c, n]) => ({ label: n, swatch: c || null, checked: (o.color || '') === c, onClick: () => { if (c) o.color = c; else delete o.color; S.saveLibrary(); L.render(); after && after(); } }));
+  function headingRow(f) {
+    const row = h('div.row.lib-heading', { 'data-fid': f.id, style: { '--hc': f.color || '#5b6b8c' }, title: 'Heading · double-click to rename · right-click for more' }, h('span.name', null, f.name));
+    let last = 0;
+    row.addEventListener('click', () => { const now = Date.now(); if (now - last < 420) { last = 0; inlineEdit(row, f.name, v => { f.name = v; S.saveLibrary(); L.render(); }); } else last = now; });
+    row.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [
+      { label: 'Rename', icon: 'pencil', onClick: () => inlineEdit(row, f.name, v => { f.name = v; S.saveLibrary(); L.render(); }) },
+      { label: 'Colour', sub: colourSub(f) },
+      { label: 'Move up', onClick: () => move(f, -1) }, { label: 'Move down', onClick: () => move(f, 1) },
+      { sep: true }, { label: 'Remove heading', icon: 'trash', danger: true, onClick: () => removeMark(f) }]); });
+    return row;
+  }
+  function dividerRow(f) {
+    const row = h('div.row.lib-divider', { 'data-fid': f.id, title: 'Divider · right-click for more' }, h('span.sepline'));
+    row.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [
+      { label: 'Move up', onClick: () => move(f, -1) }, { label: 'Move down', onClick: () => move(f, 1) },
+      { sep: true }, { label: 'Remove divider', icon: 'trash', danger: true, onClick: () => removeMark(f) }]); });
+    return row;
+  }
+  function removeMark(f) { S.library.folders = S.library.folders.filter(x => x !== f); S.saveLibrary(); L.render(); }
+  L.addMark = type => {
+    const f = { id: M.uid('f'), type, name: type === 'heading' ? 'Heading' : '' };
+    // goes just below the folder you last clicked, or at the end
+    const at = L.sel && L.sel.kind === 'folder' ? S.library.folders.findIndex(x => x.id === L.sel.id) : -1;
+    if (at >= 0) S.library.folders.splice(at + 1, 0, f); else S.library.folders.push(f);
+    S.saveLibrary(); L.render();
+    if (type === 'heading') requestAnimationFrame(() => { const row = document.querySelector('#library .row.lib-heading[data-fid="' + f.id + '"]'); inlineEdit(row, f.name, v => { f.name = v; S.saveLibrary(); L.render(); }); });
+  };
+
+  function itemRow(d) {
+    const row = h('div.row.lib-item' + (d.folderId && S.library.folders.some(f => f.id === d.folderId && S.folderVisible(f)) ? '.in-folder' : '.loose') + (L.sel && L.sel.kind === 'item' && L.sel.id === d.id ? '.sel' : ''), { 'data-did': d.id, draggable: true, title: 'Drag into the playlist · double-click to add · F2 rename · Delete key removes' }, h('span.ico', null, Playlist.iconFor(d)), h('span.name', null, d.name), d.workspaces !== undefined ? shareBadge(d.workspaces) : null);
+    row.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-doc', d.id); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: [d.id] }; });
+    row.addEventListener('dblclick', () => S.insertDocs([d]));
+    row.addEventListener('click', () => { L.sel = { kind: 'item', id: d.id }; $$('#library .row.sel').forEach(r => r.classList.remove('sel')); row.classList.add('sel'); if (d.folderId && S.library.folders.some(f => f.id === d.folderId)) Grid.previewFolder(d.folderId, d.id); else Grid.preview(d); });
+    row.addEventListener('contextmenu', e => { e.preventDefault(); itemMenu(d, e.clientX, e.clientY); });
+    return row;
+  }
+
+  // Anything dropped on a folder, or on a row inside it, goes into that folder (the folder row lights up).
+  function folderDrop(row, f, headRow) {
+    const mark = headRow || row;
+    row.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); $$('#library .drop-into').forEach(x => x !== mark && x.classList.remove('drop-into')); mark.classList.add('drop-into'); });
+    row.addEventListener('dragleave', () => mark.classList.remove('drop-into'));
+    row.addEventListener('drop', async e => {
+      e.preventDefault(); e.stopPropagation(); mark.classList.remove('drop-into'); L.lastFolder = f.id;
+      const entryId = e.dataTransfer.getData('application/x-bp-entry');
+      const docId = e.dataTransfer.getData('application/x-bp-doc');
+      if (entryId) { const en = S.entry(entryId); const d = en && S.docs[en.docId]; if (d) { d.scope = 'library'; d.folderId = f.id; S.saveDoc(d); toast('Saved to ' + f.name); L.open[f.id] = true; L.render(); S.emit('playlist'); } return; }
+      if (docId && S.docs[docId]) { if (S.docs[docId].folderId !== f.id && L.lockedMsg(S.docs[docId])) return; S.docs[docId].folderId = f.id; S.saveDoc(S.docs[docId]); L.render(); return; }
+      const paths = Importer.pathsFromDrop(e);
+      if (!paths.length) return;
+      await L.importDropped(paths, f);
+      L.open[f.id] = true; L.render();
+    });
+  }
+
+  L.deleteDoc = async d => {
+    if (L.lockedMsg(d)) return;
+    const used = Object.values(S.playlists).filter(p => p.entries.some(e => e.docId === d.id));
+    if (used.length) { if (!(await confirmBox('Used in playlists', `“${d.name}” is used in ${used.length} playlist(s). Keep it there but remove it from the Library?`, 'Remove from Library'))) return; d.scope = 'playlist'; S.saveDoc(d); }
+    else { if (!(await confirmBox('Delete “' + d.name + '”?', 'It goes to the Recycle bin (Settings → Recycle bin) for 30 days, and leaves the Library folder in File Explorer.', 'Move to Recycle bin', true))) return; S.deleteDoc(d.id); }
+    if (L.sel && L.sel.id === d.id) L.sel = null;
+    if (Grid.previewDoc && Grid.previewDoc.id === d.id) Grid.closePreview();
+    L.render();
+  };
+
+  // Dropping on empty space in the Library: into the last folder used (or the first one).
+  document.addEventListener('DOMContentLoaded', () => {
+    const box = $('#library');
+    const target = () => { const fs = S.realFolders(); return fs.find(f => f.id === L.lastFolder) || fs.find(f => L.open[f.id]) || fs[0]; };
+    box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('drop-zone'); });
+    box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop-zone'); });
+    box.addEventListener('drop', async e => {
+      box.classList.remove('drop-zone');
+      const f = target() || null; // no folders yet: items sit loose in the library
+      e.preventDefault();
+      const entryId = e.dataTransfer.getData('application/x-bp-entry');
+      const docId = e.dataTransfer.getData('application/x-bp-doc');
+      const fid = f ? f.id : null;
+      if (entryId) { const en = S.entry(entryId); const d = en && S.docs[en.docId]; if (d) { d.scope = 'library'; d.folderId = fid; if (!fid && d.workspaces === undefined) d.workspaces = [S.campus]; S.saveDoc(d); toast('Saved to ' + (f ? f.name : 'the Library')); } }
+      else if (docId && S.docs[docId]) { S.docs[docId].folderId = fid; S.saveDoc(S.docs[docId]); }
+      else { const paths = Importer.pathsFromDrop(e); if (!paths.length) return; await L.importDropped(paths, f, { area: true }); }
+      if (f) L.open[f.id] = true; L.render(); S.emit('playlist');
+    });
+  });
+
+  // ---- Files and whole folders dropped in from File Explorer (always copied in; the originals are never touched) ----
+  // A dropped folder becomes a new Library folder with everything in it. Dropped onto an existing folder,
+  // you choose: keep it as its own folder, or put what's inside into the folder you dropped it on.
+  const askFolderDrop = (dir, into) => new Promise(resolve => {
+    let picked = null;
+    UI.modal('Add “' + dir.name + '”', body => {
+      body.append(h('p', null, dir.files.length + ' file' + (dir.files.length === 1 ? '' : 's') + ' inside. Copies are made — nothing in File Explorer is moved or changed.'));
+    }, { width: 460, onClose: () => resolve(picked), buttons: [
+      { label: 'Cancel', onClick: close => close() },
+      { label: 'Put them in “' + into.name + '”', onClick: close => { picked = 'spill'; close(); } },
+      { label: 'Keep as its own folder', primary: true, onClick: close => { picked = 'own'; close(); } }] });
+  });
+  L.newFolderNamed = name => {
+    const base = String(name || 'NEW FOLDER').trim().toUpperCase() || 'NEW FOLDER';
+    let n = 1, nm; do { nm = base + (n > 1 ? ' ' + n : ''); n++; } while (S.library.folders.some(x => x.name === nm));
+    const f = { id: M.uid('f'), name: nm }; S.library.folders.push(f); S.saveLibrary(); return f;
+  };
+  // Files let go on empty Library space: into a new folder, or one you already have (picked from a list)
+  const askFileDrop = files => new Promise(resolve => {
+    const folders = S.realFolders().filter(S.folderVisible);
+    const first = files[0].split(/[\\/]/).pop().replace(/\.[^.]+$/, '');
+    const last = folders.find(f => f.id === L.lastFolder) || folders[0];
+    let mode = folders.length ? 'existing' : 'new', picked = null;
+    const sel = h('select.input', null, ...folders.map(f => h('option', { value: f.id, selected: last && f.id === last.id }, f.name)), h('option', { value: '' }, '— Not in a folder —'));
+    const name = h('input.input', { value: files.length === 1 ? first.toUpperCase() : 'NEW FOLDER', maxlength: 60 });
+    const r1 = h('input', { type: 'radio', name: 'fdrop', checked: mode === 'existing', disabled: !folders.length });
+    const r2 = h('input', { type: 'radio', name: 'fdrop', checked: mode === 'new' });
+    const sync = () => { mode = r2.checked ? 'new' : 'existing'; sel.disabled = mode !== 'existing'; name.disabled = mode !== 'new'; };
+    r1.onchange = sync; r2.onchange = sync; sel.onfocus = () => { r1.checked = true; sync(); }; name.onfocus = () => { r2.checked = true; sync(); };
+    const go = close => { picked = mode === 'new' ? { name: name.value.trim() || 'NEW FOLDER' } : { folderId: sel.value || null }; close(); };
+    UI.modal('Add ' + (files.length === 1 ? '“' + first + '”' : files.length + ' files') + ' to the Library', (body, close) => {
+      body.append(
+        h('label.drop-opt', null, r1, h('span', null, 'Add to a folder'), sel),
+        h('label.drop-opt', null, r2, h('span', null, 'Make a new folder'), name),
+        h('p.hint', null, 'Copies are made — the original files aren’t moved or changed.'));
+      name.addEventListener('keydown', e => { if (e.key === 'Enter') go(close); });
+      sync();
+    }, { width: 480, noFocus: true, onClose: () => resolve(picked), buttons: [{ label: 'Cancel', onClick: c => c() }, { label: 'Add', primary: true, onClick: c => go(c) }] });
+  });
+  L.importDropped = async (paths, target, opts = {}) => {
+    let list = []; try { list = await bp.call('paths:expand', paths); } catch (e) {}
+    if (!list.length) list = paths.map(p => ({ dir: false, path: p }));
+    const files = list.filter(x => !x.dir).map(x => x.path), dirs = list.filter(x => x.dir);
+    if (files.length && opts.area) {
+      const c = await askFileDrop(files);
+      if (c) {
+        let fid = c.folderId || null;
+        if (c.name) { const nf = L.newFolderNamed(c.name); fid = nf.id; }
+        if (fid) { L.open[fid] = true; L.lastFolder = fid; }
+        L.render();
+        await Importer.importPaths(files, { scope: 'library', folderId: fid });
+        if (fid) Grid.previewFolder(fid);
+      }
+    } else if (files.length) await Importer.importPaths(files, { scope: 'library', folderId: target ? target.id : null });
+    for (const d of dirs) {
+      let into;
+      if (target && !opts.area) { const c = await askFolderDrop(d, target); if (!c) continue; into = c === 'spill' ? target : null; }
+      if (!into) { into = L.newFolderNamed(d.name); L.open[into.id] = true; L.render(); }
+      if (d.files.length) await Importer.importPaths(d.files, { scope: 'library', folderId: into.id, progressTitle: 'Adding “' + d.name + '”' });
+      toast(d.files.length ? 'Added “' + d.name + '” (' + d.files.length + ' file' + (d.files.length === 1 ? '' : 's') + ')' : '“' + into.name + '” made (the folder was empty)');
+    }
+    L.render();
+  };
+
+  // Small icon showing something is shared with other workspaces.
+  function shareBadge(w) {
+    if (S.library.campuses.length < 2 || w === undefined || w === null) return null; // older content (shared everywhere) gets no badge
+    const names = w === '*' || w === undefined || w === null ? 'every workspace' : S.library.campuses.filter(c => w.includes(c.id)).map(c => c.name).join(', ');
+    if (Array.isArray(w) && w.length < 2) return null;
+    return h('span.share-badge', { title: 'Shared with ' + names }, UI.icon('layers', 12));
+  }
+  // Choose which workspaces can see a library item or folder.
+  L.share = (obj, kind) => {
+    const cs = S.library.campuses;
+    const all = obj.workspaces === '*' || obj.workspaces === undefined || obj.workspaces === null;
+    const sel = new Set(Array.isArray(obj.workspaces) ? obj.workspaces : cs.map(c => c.id));
+    let every = all;
+    UI.modal('Share “' + obj.name + '”', body => {
+      body.appendChild(h('p.muted', null, kind === 'folder' ? 'Choose which workspaces can see this folder and everything in it.' : 'Choose which workspaces can see this in their Library.'));
+      const boxes = [];
+      for (const c of cs) {
+        const cb = h('input', { type: 'checkbox', checked: every || sel.has(c.id) });
+        cb.addEventListener('change', () => { cb.checked ? sel.add(c.id) : sel.delete(c.id); });
+        boxes.push(cb);
+        body.appendChild(h('label.check.share-ws', null, cb, h('span.ctx-swatch', { style: { background: c.color || '#4c7dff' } }, (c.name || '?')[0].toUpperCase()), h('span', null, c.name + (c.id === S.campus ? ' (this one)' : ''))));
+      }
+      const ev = h('input', { type: 'checkbox', checked: every });
+      ev.addEventListener('change', () => { every = ev.checked; boxes.forEach(b => { b.disabled = every; if (every) b.checked = true; }); });
+      boxes.forEach(b => b.disabled = every);
+      body.appendChild(h('label.check', null, ev, h('span', null, 'Every workspace', h('span.field-hint', null, 'Including any you make later'))));
+      body.appendChild(h('div.row-flex', null, h('span.grow'), h('button.btn', { onclick: () => UI.closeTopModal() }, 'Cancel'), h('button.btn.primary', { onclick: () => {
+        if (!every && !sel.size) return toast('Pick at least one workspace', 'warn');
+        obj.workspaces = every ? '*' : cs.filter(c => sel.has(c.id)).map(c => c.id);
+        if (kind === 'folder') {
+          // items inside now follow the folder
+          for (const d of Object.values(S.docs)) if (d.scope === 'library' && d.folderId === obj.id && d.workspaces !== undefined) { delete d.workspaces; S.saveDoc(d); }
+          S.saveLibrary();
+        } else S.saveDoc(obj);
+        UI.closeTopModal(); L.render();
+        const n = every ? 'every workspace' : obj.workspaces.length + ' workspace' + (obj.workspaces.length === 1 ? '' : 's');
+        toast('Shared with ' + n);
+      } }, 'Save')));
+    });
+  };
+
+  // ---- Full control of folders and items (also mirrored in the Library folder in File Explorer) ----
+  // ---- Locks: a locked folder (and everything in it) can't be renamed or removed; adding still works ----
+  L.folderOf = d => d && d.scope === 'library' && d.folderId ? S.library.folders.find(f => f.id === d.folderId) : null;
+  L.lockedMsg = d => { const f = L.folderOf(d); if (f && f.locked) { toast('“' + f.name + '” is locked — unlock it to change what’s inside', 'warn'); return true; } return false; };
+  L.setLock = (f, on) => { f.locked = !!on; S.saveLibrary(); L.render(); toast(on ? '“' + f.name + '” is locked' : '“' + f.name + '” is unlocked'); };
+
+  // Rename right there in the list (no pop-up): type, Enter to keep, Esc to cancel
+  function inlineEdit(row, value, save) {
+    const nameEl = row && row.querySelector('.name'); if (!nameEl) return;
+    const input = h('input.inline-rename', { value });
+    nameEl.replaceWith(input); row.draggable = false;
+    input.focus(); input.select();
+    let done = false;
+    const finish = keep => { if (done) return; done = true; const v = input.value.trim(); if (keep && v && v !== value) save(v); else L.render(); };
+    input.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
+    input.addEventListener('blur', () => finish(true));
+    for (const t of ['click', 'dblclick', 'mousedown']) input.addEventListener(t, ev => ev.stopPropagation());
+  }
+  L.renameFolder = f => {
+    if (f.locked) return toast('“' + f.name + '” is locked — unlock it to rename it', 'warn');
+    inlineEdit(document.querySelector('#library .row.folder[data-fid="' + f.id + '"]'), f.name, v => { f.name = v.toUpperCase(); S.saveLibrary(); L.render(); });
+  };
+  L.renameDoc = d => {
+    if (L.lockedMsg(d)) return;
+    const row = document.querySelector('#library .row.lib-item[data-did="' + d.id + '"]');
+    const save = v => { d.name = v; S.saveDoc(d); L.render(); S.emit('playlist'); S.emit('grid'); };
+    if (row) inlineEdit(row, d.name, save); else ask('Rename', d.name, { ok: 'Rename' }).then(v => { if (v && v.trim()) save(v.trim()); });
+  };
+  L.deleteFolder = async f => {
+    if (f.locked) return toast('“' + f.name + '” is locked — unlock it to delete it', 'warn');
+    const items = Object.values(S.docs).filter(d => d.scope === 'library' && d.folderId === f.id);
+    const used = items.filter(d => Object.values(S.playlists).some(p => p.entries.some(e => e.docId === d.id)));
+    const msg = (items.length ? `Its ${items.length} item${items.length === 1 ? '' : 's'} go to the Recycle bin with it` + (used.length ? ` (${used.length} used in a playlist stay in that playlist)` : '') + '. ' : '') + 'The folder also leaves the Library folder in File Explorer. You can restore it from Settings → Recycle bin for 30 days.';
+    if (!(await confirmBox('Delete “' + f.name + '”?', msg, 'Move to Recycle bin', true))) return;
+    const binned = [];
+    for (const d of items) { if (used.includes(d)) { d.scope = 'playlist'; delete d.folderId; S.saveDoc(d); } else { binned.push(d); S.deleteDoc(d.id, true); } }
+    await S.binPut('folder', Object.assign({}, f, { __docs: binned }), f.name);
+    S.library.folders = S.library.folders.filter(x => x !== f); delete L.open[f.id]; if (L.sel && L.sel.id === f.id) L.sel = null;
+    S.saveLibrary(); L.render(); toast('“' + f.name + '” moved to the Recycle bin');
+  };
+  L.reveal = async (kind, id) => { const r = await bp.call('libfolder:reveal', kind, id); if (r) toast(r, 'warn'); };
+  // Delete / F2 act on the Library row you last clicked
+  document.addEventListener('keydown', e => {
+    if (Select.panel !== 'library' || !L.sel || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target.closest && e.target.closest('input, textarea, [contenteditable], .modal-back')) return;
+    if (e.key !== 'Delete' && e.key !== 'F2') return;
+    const f = L.sel.kind === 'folder' && S.library.folders.find(x => x.id === L.sel.id), d = L.sel.kind === 'item' && S.docs[L.sel.id];
+    if (!f && !d) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    if (e.key === 'F2') f ? L.renameFolder(f) : L.renameDoc(d);
+    else f ? L.deleteFolder(f) : L.deleteDoc(d);
+  }, true);
+
+  function folderMenu(f, x, y) {
+    menu(x, y, [
+      ...ContextMenus.libraryItems(f.id),
+      { sep: true },
+      S.library.campuses.length > 1 ? { label: 'Share with workspaces…', icon: 'layers', onClick: () => L.share(f, 'folder') } : null,
+      f.builtin ? { label: 'Add a collection background to the playlist…', icon: 'image', onClick: () => Backgrounds.addToPlaylist() } : null,
+      f.locked ? null : { label: 'Rename', icon: 'pencil', hint: 'F2', onClick: () => L.renameFolder(f) },
+      { label: 'Colour', sub: colourSub(f) },
+      { label: f.locked ? 'Unlock folder' : 'Lock folder', icon: 'lock', hint: f.locked ? '' : 'stops changes', onClick: () => L.setLock(f, !f.locked) },
+      { label: 'Move up', onClick: () => move(f, -1) }, { label: 'Move down', onClick: () => move(f, 1) },
+      { label: 'Show in File Explorer', icon: 'folder', onClick: () => L.reveal('folder', f.id) },
+      f.locked ? null : { sep: true },
+      f.locked ? null : { label: 'Delete folder…', icon: 'trash', danger: true, hint: 'Del', onClick: () => L.deleteFolder(f) }
+    ]);
+  }
+  function move(f, dir) { const a = S.library.folders; const i = a.indexOf(f); const j = i + dir; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; S.saveLibrary(); L.render(); }
+
+  L.itemMenu = (d, x, y) => itemMenu(d, x, y);
+  function itemMenu(d, x, y) {
+    const lk = !!(L.folderOf(d) && L.folderOf(d).locked);
+    menu(x, y, [
+      { label: 'Add to playlist', onClick: () => S.insertDocs([d]) },
+      { label: 'Edit', onClick: () => Editor.open(d.id) },
+      S.library.campuses.length > 1 ? { label: 'Share with workspaces…', icon: 'layers', onClick: () => L.share(d, 'item') } : null,
+      lk ? { label: 'In a locked folder', icon: 'lock', disabled: true } : null,
+      lk ? null : { label: 'Rename', icon: 'pencil', hint: 'F2', onClick: () => L.renameDoc(d) },
+      lk ? null : { label: 'Move to folder', sub: [...S.library.folders.filter(S.folderVisible).map(f => ({ label: f.name, checked: d.folderId === f.id, onClick: () => { d.folderId = f.id; delete d.workspaces; S.saveDoc(d); L.open[f.id] = true; L.render(); } })), { sep: true }, { label: 'Not in a folder', checked: !d.folderId, onClick: () => { d.folderId = null; if (S.campus && d.workspaces === undefined) d.workspaces = [S.campus]; S.saveDoc(d); L.render(); } }] },
+      { label: 'Show in File Explorer', icon: 'folder', onClick: () => L.reveal('item', d.id) },
+      { label: 'Copy', hint: 'paste into a playlist or folder', onClick: () => Select.copyDocs([d]) },
+      { label: 'Duplicate', onClick: () => { S.saveDoc(S.cloneDoc(d, { name: d.name + ' copy' })); L.render(); } },
+      lk ? null : { sep: true },
+      lk ? null : { label: 'Delete from Library…', icon: 'trash', danger: true, hint: 'Del', onClick: () => L.deleteDoc(d) }
+    ].filter(Boolean));
+  }
+
+  L.menu = (x, y) => ContextMenus.libraryArea(x, y);
+
+  L.schedule = UI.coalesce(() => L.render());
+  S.on('library', L.schedule); S.on('campus', L.schedule); S.on('reload', L.schedule);
+  document.addEventListener('DOMContentLoaded', () => {
+    $('#libMenuBtn').addEventListener('click', e => { const r = e.target.getBoundingClientRect(); L.menu(r.left, r.bottom + 4); });
+  });
+})();

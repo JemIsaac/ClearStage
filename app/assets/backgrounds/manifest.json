@@ -1,0 +1,279 @@
+{
+ "version": 1,
+ "note": "Original backgrounds made for ClearStage. Free to use anywhere.",
+ "items": [
+  {
+   "id": "bokeh-drift",
+   "kind": "video",
+   "title": "Bokeh drift",
+   "tags": [
+    "bokeh",
+    "blue",
+    "calm"
+   ],
+   "file": "videos/bokeh-drift.mp4",
+   "thumb": "thumbs/bokeh-drift.jpg",
+   "seconds": 10,
+   "loop": true
+  },
+  {
+   "id": "golden-drift",
+   "kind": "video",
+   "title": "Golden drift",
+   "tags": [
+    "bokeh",
+    "gold",
+    "warm"
+   ],
+   "file": "videos/golden-drift.mp4",
+   "thumb": "thumbs/golden-drift.jpg",
+   "seconds": 10,
+   "loop": true
+  },
+  {
+   "id": "aurora-flow",
+   "kind": "video",
+   "title": "Aurora flow",
+   "tags": [
+    "aurora",
+    "green",
+    "night"
+   ],
+   "file": "videos/aurora-flow.mp4",
+   "thumb": "thumbs/aurora-flow.jpg",
+   "seconds": 10,
+   "loop": true
+  },
+  {
+   "id": "light-rays",
+   "kind": "video",
+   "title": "Light rays",
+   "tags": [
+    "light",
+    "warm",
+    "rays",
+    "worship"
+   ],
+   "file": "videos/light-rays.mp4",
+   "thumb": "thumbs/light-rays.jpg",
+   "seconds": 10,
+   "loop": true
+  },
+  {
+   "id": "colour-flow",
+   "kind": "video",
+   "title": "Colour flow",
+   "tags": [
+    "gradient",
+    "purple",
+    "colourful"
+   ],
+   "file": "videos/colour-flow.mp4",
+   "thumb": "thumbs/colour-flow.jpg",
+   "seconds": 10,
+   "loop": true
+  },
+  {
+   "id": "gentle-snow",
+   "kind": "video",
+   "title": "Gentle snow",
+   "tags": [
+    "snow",
+    "christmas",
+    "winter"
+   ],
+   "file": "videos/gentle-snow.mp4",
+   "thumb": "thumbs/gentle-snow.jpg",
+   "seconds": 10,
+   "loop": true
+  },
+  {
+   "id": "rising-embers",
+   "kind": "video",
+   "title": "Rising embers",
+   "tags": [
+    "warm",
+    "fire",
+    "particles"
+   ],
+   "file": "videos/rising-embers.mp4",
+   "thumb": "thumbs/rising-embers.jpg",
+   "seconds": 10,
+   "loop": true
+  },
+  {
+   "id": "twinkling-stars",
+   "kind": "video",
+   "title": "Twinkling stars",
+   "tags": [
+    "stars",
+    "night",
+    "calm"
+   ],
+   "file": "videos/twinkling-stars.mp4",
+   "thumb": "thumbs/twinkling-stars.jpg",
+   "seconds": 10,
+   "loop": true
+  },
+  {
+   "id": "midnight-bokeh",
+   "kind": "image",
+   "title": "Midnight bokeh",
+   "tags": [
+    "bokeh",
+    "blue",
+    "dark"
+   ],
+   "file": "photos/midnight-bokeh.jpg",
+   "thumb": "thumbs/midnight-bokeh.jpg"
+  },
+  {
+   "id": "golden-bokeh",
+   "kind": "image",
+   "title": "Golden bokeh",
+   "tags": [
+    "bokeh",
+    "gold",
+    "warm"
+   ],
+   "file": "photos/golden-bokeh.jpg",
+   "thumb": "thumbs/golden-bokeh.jpg"
+  },
+  {
+   "id": "christmas-lights",
+   "kind": "image",
+   "title": "Christmas lights",
+   "tags": [
+    "christmas",
+    "bokeh",
+    "red",
+    "green"
+   ],
+   "file": "photos/christmas-lights.jpg",
+   "thumb": "thumbs/christmas-lights.jpg"
+  },
+  {
+   "id": "aurora",
+   "kind": "image",
+   "title": "Aurora",
+   "tags": [
+    "aurora",
+    "green",
+    "night"
+   ],
+   "file": "photos/aurora.jpg",
+   "thumb": "thumbs/aurora.jpg"
+  },
+  {
+   "id": "sunrise-rays",
+   "kind": "image",
+   "title": "Sunrise rays",
+   "tags": [
+    "light",
+    "warm",
+    "rays",
+    "easter"
+   ],
+   "file": "photos/sunrise-rays.jpg",
+   "thumb": "thumbs/sunrise-rays.jpg"
+  },
+  {
+   "id": "morning-rays",
+   "kind": "image",
+   "title": "Morning light",
+   "tags": [
+    "light",
+    "blue",
+    "rays",
+    "easter"
+   ],
+   "file": "photos/morning-rays.jpg",
+   "thumb": "thumbs/morning-rays.jpg"
+  },
+  {
+   "id": "colour-wash",
+   "kind": "image",
+   "title": "Colour wash",
+   "tags": [
+    "gradient",
+    "purple",
+    "colourful"
+   ],
+   "file": "photos/colour-wash.jpg",
+   "thumb": "thumbs/colour-wash.jpg"
+  },
+  {
+   "id": "ocean-wash",
+   "kind": "image",
+   "title": "Deep ocean",
+   "tags": [
+    "gradient",
+    "blue",
+    "teal"
+   ],
+   "file": "photos/ocean-wash.jpg",
+   "thumb": "thumbs/ocean-wash.jpg"
+  },
+  {
+   "id": "starry-night",
+   "kind": "image",
+   "title": "Starry night",
+   "tags": [
+    "stars",
+    "night",
+    "dark"
+   ],
+   "file": "photos/starry-night.jpg",
+   "thumb": "thumbs/starry-night.jpg"
+  },
+  {
+   "id": "winter-night",
+   "kind": "image",
+   "title": "Winter night",
+   "tags": [
+    "snow",
+    "christmas",
+    "blue"
+   ],
+   "file": "photos/winter-night.jpg",
+   "thumb": "thumbs/winter-night.jpg"
+  },
+  {
+   "id": "embers",
+   "kind": "image",
+   "title": "Embers",
+   "tags": [
+    "warm",
+    "fire",
+    "dark"
+   ],
+   "file": "photos/embers.jpg",
+   "thumb": "thumbs/embers.jpg"
+  },
+  {
+   "id": "slate",
+   "kind": "image",
+   "title": "Slate (plain)",
+   "tags": [
+    "plain",
+    "grey",
+    "dark",
+    "text"
+   ],
+   "file": "photos/slate.jpg",
+   "thumb": "thumbs/slate.jpg"
+  },
+  {
+   "id": "navy",
+   "kind": "image",
+   "title": "Navy (plain)",
+   "tags": [
+    "plain",
+    "blue",
+    "text"
+   ],
+   "file": "photos/navy.jpg",
+   "thumb": "thumbs/navy.jpg"
+  }
+ ]
+}

@@ -1,0 +1,264 @@
+// App state + persistence. Everything the operator shows comes from S.
+(function () {
+  const M = window.BPModel;
+  const listeners = {};
+  const DEFER = ['playlist', 'library', 'grid', 'reload'];
+  const S = window.S = {
+    library: null, docs: {}, playlists: {}, settings: {}, dataDir: '', mediaBase: '', thumbsBase: '',
+    campus: null, playlistId: null, selEntryId: null,
+    live: null,                // { entryId, docId, slideIndex }
+    layers: { slide: null, media: null, audio: null, logo: false, black: false, test: null },
+    status: {},                // playback info from the output
+    outputOpen: false, displays: [], remote: {}, sync: {},
+    on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
+    // While something is being dragged, list re-draws wait until the drop - redrawing the list a drag
+    // started from cancels the drag in Chromium (sync, remote and media status can all trigger redraws).
+    emit(ev, d) {
+      if (S.dragging && DEFER.includes(ev)) { if (!S.pending.includes(ev)) S.pending.push(ev); return; }
+      for (const fn of listeners[ev] || []) try { fn(d); } catch (e) { console.error(e); if (window.bp) bp.call('log:renderer', 'emit ' + ev + ': ' + (e.stack || e.message)).catch(() => {}); }
+    },
+    dragging: false, pending: [],
+  };
+
+  // ---- Persistence (debounced per object) ----
+  const timers = {};
+  const pendingFns = {};
+  function later(key, fn) { clearTimeout(timers[key]); pendingFns[key] = fn; timers[key] = setTimeout(() => { delete timers[key]; delete pendingFns[key]; fn(); }, 350); }
+  S.saveDoc = (doc, opt) => { if (!S.docs[doc.id]) S.stampWorkspace(doc); doc.modified = Date.now(); S.docs[doc.id] = doc; History.track('d', doc.id, doc, opt && opt.quiet); later('d' + doc.id, () => bp.call('save:doc', doc).catch(e => UI.toast('Could not save: ' + e.message, 'error'))); };
+  S.savePlaylist = (pl, opt) => { pl.modified = Date.now(); S.playlists[pl.id] = pl; History.track('p', pl.id, pl, opt && opt.quiet); later('p' + pl.id, () => bp.call('save:playlist', pl).catch(e => UI.toast('Could not save: ' + e.message, 'error'))); };
+  S.saveLibrary = opt => { S.library.modified = Date.now(); History.track('lib', 'lib', S.library, opt && opt.quiet); later('lib', () => bp.call('save:library', S.library)); };
+  S.saveSettings = async patch => {
+    Object.assign(S.settings, patch);
+    const r = await bp.call('save:settings', patch);
+    if (r && r.remote) { S.remote = r.remote; S.emit('remote'); }
+    if (r && r.moved && r.data) { S.load(r.data); S.emit('reload'); }
+    return r;
+  };
+  // Save anything still waiting (used before the app closes).
+  S.flush = async () => { const jobs = []; for (const k in timers) { clearTimeout(timers[k]); delete timers[k]; const fn = pendingFns[k]; delete pendingFns[k]; if (fn) jobs.push(Promise.resolve().then(fn).catch(() => {})); } await Promise.all(jobs); return true; };
+  S.deleteDoc = (id, noBin) => { History.track('d', id, null); delete S.docs[id]; bp.call('delete:doc', id, !!noBin); };
+  // ---- Each workspace has its own library; items and folders can be shared with others ----
+  // workspaces: undefined (older content: everywhere) | '*' (every workspace, incl. new ones) | [ids]
+  S.inWs = (w, ws = S.campus) => w === undefined || w === null || w === '*' || (Array.isArray(w) && w.includes(ws));
+  S.folderVisible = f => !f.type && S.inWs(f.workspaces);          // real folders only (not headings / dividers)
+  S.realFolders = () => S.library.folders.filter(f => !f.type);
+  S.docVisible = d => {
+    if (d.workspaces !== undefined && d.workspaces !== null) return S.inWs(d.workspaces);
+    const f = d.folderId && S.library.folders.find(x => x.id === d.folderId);
+    return f ? S.inWs(f.workspaces) : true;
+  };
+  // New library things belong to the workspace you're in (items in a folder follow the folder).
+  S.stampWorkspace = obj => {
+    if (!S.campus || obj.workspaces !== undefined) return;
+    if (obj.scope === 'library' && !obj.folderId) obj.workspaces = [S.campus];
+  };
+  S.binPut = (kind, data, label) => bp.call('bin:put', kind, data, label);
+  S.deletePlaylist = id => {
+    const pl = S.playlists[id]; if (!pl) return;
+    // Items that only live in this playlist go into the recycle bin together with it.
+    const own = pl.entries.filter(e => e.type === 'doc').map(e => S.docs[e.docId]).filter(d => d && d.scope !== 'library' && !Object.values(S.playlists).some(p => p.id !== id && p.entries.some(x => x.docId === d.id)));
+    bp.call('delete:playlistWithDocs', id, own);
+    for (const d of own) S.deleteDoc(d.id, true);
+    History.track('p', id, null);
+    delete S.playlists[id];
+  };
+
+  S.load = data => {
+    S.library = data.library; S.docs = data.docs || {}; S.playlists = data.playlists || {};
+    S.settings = data.settings || S.settings; S.dataDir = data.dataDir || S.dataDir;
+    if (data.mediaBase) S.mediaBase = data.mediaBase;
+    if (data.thumbsBase) S.thumbsBase = data.thumbsBase;
+    // Defaults added in later versions
+    if (!S.library.templates) S.library.templates = [];
+    if (!S.library.campuses) S.library.campuses = [];
+    History.reset();
+  };
+  function defaultTemplates() {
+    const hd = names => names.map(n => ({ type: 'header', name: n }));
+    return [
+      { id: 'tpl-chapel', name: 'Chapel', entries: hd(['Walk-in', 'Welcome', 'Song', 'Reading', 'Talk', 'Prayer', 'Song', 'Notices', 'Dismissal']) },
+      { id: 'tpl-assembly', name: 'Assembly', entries: hd(['Walk-in', 'Welcome', 'National Anthem', 'Notices', 'Awards', 'Guest speaker', 'School Song', 'Dismissal']) },
+      { id: 'tpl-speech', name: 'Speech Night', entries: hd(['Walk-in', 'Welcome', 'Acknowledgement of Country', 'National Anthem', "Principal's Address", 'Awards', 'Guest Speaker', 'School Song', 'Close']) }
+    ];
+  }
+
+  // ---- Lookups ----
+  S.mediaUrl = f => !f ? '' : /^(https?|file|data|blob):/.test(f) ? f : S.mediaBase + encodeURIComponent(f);
+  S.thumbUrl = f => S.thumbsBase + encodeURIComponent(f);
+  S.playlist = () => S.playlists[S.playlistId] || null;
+  S.campusObj = () => (S.library.campuses || []).find(c => c.id === S.campus) || { id: S.campus, name: S.campus };
+  S.theme = id => (S.library.themes || []).find(t => t.id === id) || null;
+  S.defaultTheme = which => S.theme(S.library[which || 'defaultThemeId']) || S.library.themes[0];
+  S.entry = id => { const pl = S.playlist(); return pl ? pl.entries.find(e => e.id === id) : null; };
+  S.slidesOf = doc => M.orderedSlides(doc);
+  S.wsOf = p => { const cs = S.library.campuses || []; return cs.some(c => c.id === p.campus) ? p.campus : (cs[0] && cs[0].id); }; // unknown workspace -> first one
+  S.campusPlaylists = () => Object.values(S.playlists).filter(p => S.wsOf(p) === S.campus).sort((a, b) => (b.modified || 0) - (a.modified || 0));
+
+  // Flattened cue list for the current playlist: every slide of every item, in order.
+  S.cues = () => {
+    const pl = S.playlist(); if (!pl) return [];
+    const out = [];
+    for (const e of pl.entries) {
+      if (e.type !== 'doc') continue;
+      const d = S.docs[e.docId]; if (!d) continue;
+      S.slidesOf(d).forEach((s, i) => out.push({ entryId: e.id, docId: d.id, index: i }));
+    }
+    return out;
+  };
+  // Entries in the same section (between headers) as the given entry.
+  S.sectionOf = entryId => {
+    const pl = S.playlist(); if (!pl) return { header: null, entries: [] };
+    const idx = pl.entries.findIndex(e => e.id === entryId);
+    let start = 0;
+    for (let i = Math.min(Math.max(0, idx), pl.entries.length - 1); i >= 0; i--) if (pl.entries[i] && pl.entries[i].type === 'header') { start = i; break; }
+    const header = pl.entries[start] && pl.entries[start].type === 'header' ? pl.entries[start] : null;
+    const entries = [];
+    for (let i = header ? start + 1 : 0; i < pl.entries.length; i++) { const e = pl.entries[i]; if (e.type === 'header') break; entries.push(e); }
+    return { header, entries, startIndex: header ? start : -1 };
+  };
+  S.newEntry = (type, extra) => Object.assign({ id: M.uid('pe'), type }, extra || {});
+  S.newPlaylist = (name, entries) => {
+    const pl = { id: M.uid('pl'), name, campus: S.campus, entries: entries || [], created: Date.now(), modified: Date.now() };
+    S.savePlaylist(pl); return pl;
+  };
+
+  // Insert docs into the current playlist. where: { afterEntryId } | { intoHeaderId } | { index }
+  S.insertDocs = (docs, where) => {
+    let pl = S.playlist();
+    if (!pl) { pl = S.newPlaylist(defaultPlaylistName()); S.playlistId = pl.id; }
+    // Library items go in as independent copies (so changing one never changes the other), unless linked on purpose.
+    if (!(where && where.linked)) docs = docs.map(d => d.scope === 'library' ? S.cloneDoc(d, { scope: 'playlist', folderId: null, fromLibrary: d.id }) : d);
+    for (const d of docs) if (!S.docs[d.id] || d.scope !== 'library') S.saveDoc(d);
+    const entries = docs.map(d => S.newEntry('doc', { docId: d.id }));
+    let at = pl.entries.length;
+    where = where || (S.selEntryId ? { afterSection: S.selEntryId } : {});
+    if (where.index !== undefined) at = where.index;
+    else if (where.afterEntryId) { const i = pl.entries.findIndex(e => e.id === where.afterEntryId); if (i >= 0) at = i + 1; }
+    else if (where.intoHeaderId || where.afterSection) {
+      const id = where.intoHeaderId || where.afterSection;
+      const i = pl.entries.findIndex(e => e.id === id);
+      if (i >= 0) {
+        let j = pl.entries[i].type === 'header' ? i + 1 : i;
+        while (j < pl.entries.length && pl.entries[j].type !== 'header') j++;
+        at = j;
+      }
+    }
+    pl.entries.splice(at, 0, ...entries);
+    S.savePlaylist(pl);
+    if (entries[0]) S.selEntryId = entries[0].id;
+    S.emit('playlist'); S.emit('grid');
+    return entries;
+  };
+  function defaultPlaylistName() {
+    const d = new Date();
+    return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) + ' – ' + (S.campusObj().name || 'Event');
+  }
+  S.defaultPlaylistName = defaultPlaylistName;
+
+  // Docs that only live in a playlist get deleted with it (library items never do).
+  S.removeEntry = id => {
+    const pl = S.playlist(); if (!pl) return;
+    const i = pl.entries.findIndex(e => e.id === id); if (i < 0) return;
+    const [e] = pl.entries.splice(i, 1);
+    if (e.type === 'doc') {
+      const d = S.docs[e.docId];
+      const stillUsed = Object.values(S.playlists).some(p => p.entries.some(x => x.docId === e.docId));
+      if (d && d.scope !== 'library' && !stillUsed) S.deleteDoc(d.id);
+    }
+    if (S.selEntryId === id) S.selEntryId = (pl.entries[i] || pl.entries[i - 1] || {}).id || null;
+    S.savePlaylist(pl);
+    S.emit('playlist'); S.emit('grid');
+  };
+  S.cloneDoc = (doc, overrides) => {
+    const c = JSON.parse(JSON.stringify(doc));
+    c.id = M.uid('d');
+    for (const s of c.slides || []) { s.id = M.uid('s'); for (const e of s.elements || []) e.id = M.uid('e'); }
+    return Object.assign(c, overrides || {});
+  };
+})();
+
+// Track drags across the whole window so redraws can wait (see S.emit).
+(function () {
+document.addEventListener('dragstart', () => { S.dragging = true; }, true);
+const endDrag = () => { if (!S.dragging) return; S.dragging = false; const evs = S.pending.splice(0); setTimeout(() => evs.forEach(ev => S.emit(ev)), 0); };
+document.addEventListener('dragend', endDrag, true);
+document.addEventListener('drop', () => setTimeout(endDrag, 0), true);
+})();
+
+// ---- Undo / redo (Ctrl+Z / Ctrl+Shift+Z) for edits: anything saved or deleted. Not slide changes on screen. ----
+// Every save is compared with the last saved copy; changes made close together become one step.
+window.History = (function () {
+  const H = { undo: [], redo: [], step: null, timer: null, quiet: 0, shadow: { d: {}, p: {}, lib: {} } };
+  const MAX = 100;
+  const key = (k, id) => k + ':' + id;
+  H.reset = () => {
+    H.undo = []; H.redo = []; H.step = null;
+    H.shadow = { d: {}, p: {}, lib: {} };
+    for (const id in S.docs) H.shadow.d[id] = JSON.stringify(S.docs[id]);
+    for (const id in S.playlists) H.shadow.p[id] = JSON.stringify(S.playlists[id]);
+    H.shadow.lib.lib = JSON.stringify(S.library);
+  };
+  H.track = (k, id, obj, quiet) => {
+    const after = obj ? JSON.stringify(obj) : null;
+    const before = H.shadow[k][id] !== undefined ? H.shadow[k][id] : null;
+    if (after === null) delete H.shadow[k][id]; else H.shadow[k][id] = after;
+    if (quiet || H.quiet || before === after) return;
+    if (!H.step) H.step = new Map();
+    const kk = key(k, id), prev = H.step.get(kk);
+    H.step.set(kk, { k, id, before: prev ? prev.before : before, after });
+    H.redo = [];
+    clearTimeout(H.timer); H.timer = setTimeout(close, 450);
+  };
+  function close() {
+    if (!H.step) return;
+    const ops = [...H.step.values()].filter(o => o.before !== o.after);
+    H.step = null;
+    if (ops.length) { H.undo.push(ops); if (H.undo.length > MAX) H.undo.shift(); }
+  }
+  function apply(ops, useBefore) {
+    H.quiet++;
+    try {
+      for (const o of ops.slice().reverse()) {
+        const v = useBefore ? o.before : o.after;
+        if (o.k === 'd') {
+          if (v === null) { delete S.docs[o.id]; bp.call('delete:doc', o.id, true); delete H.shadow.d[o.id]; }
+          else { const d = JSON.parse(v); S.docs[o.id] = d; bp.call('save:doc', d); H.shadow.d[o.id] = v; }
+        } else if (o.k === 'p') {
+          if (v === null) { delete S.playlists[o.id]; bp.call('delete:playlist', o.id); delete H.shadow.p[o.id]; if (S.playlistId === o.id) S.playlistId = (S.campusPlaylists()[0] || {}).id || null; }
+          else { const pl = JSON.parse(v); S.playlists[o.id] = pl; bp.call('save:playlist', pl); H.shadow.p[o.id] = v; if (!S.playlistId) S.playlistId = pl.id; }
+        } else if (o.k === 'lib' && v !== null) {
+          const lib = JSON.parse(v);
+          for (const k in S.library) delete S.library[k];
+          Object.assign(S.library, lib);
+          bp.call('save:library', S.library); H.shadow.lib.lib = v;
+        }
+      }
+    } finally { H.quiet--; }
+    if (S.selEntryId && !S.entry(S.selEntryId)) S.selEntryId = null;
+    ['playlist', 'grid', 'library', 'campus'].forEach(e => S.emit(e));
+    if (window.Live) Live.renderPanel();
+  }
+  H.doUndo = () => {
+    close();
+    const ops = H.undo.pop(); if (!ops) { UI.toast('Nothing to undo'); return false; }
+    apply(ops, true); H.redo.push(ops);
+    UI.toast('Undone' + describe(ops));
+    return true;
+  };
+  H.doRedo = () => {
+    close();
+    const ops = H.redo.pop(); if (!ops) { UI.toast('Nothing to redo'); return false; }
+    apply(ops, false); H.undo.push(ops);
+    UI.toast('Redone' + describe(ops));
+    return true;
+  };
+  function describe(ops) {
+    const o = ops[0]; const v = o.before || o.after;
+    try { const obj = JSON.parse(v); return obj && obj.name ? ' — ' + obj.name + (ops.length > 1 ? ' and ' + (ops.length - 1) + ' more' : '') : ''; } catch (e) { return ''; }
+  }
+  // Each click or key press starts a new undo step (so separate actions undo separately).
+  document.addEventListener('mousedown', close, true);
+  document.addEventListener('keydown', e => { if (!(e.ctrlKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y'))) close(); }, true);
+  H.close = close;
+  return H;
+})();

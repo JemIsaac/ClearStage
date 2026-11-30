@@ -1,0 +1,60 @@
+# ClearStage
+
+Free, simple presentation software for Windows, made for schools, churches and events.
+
+ClearStage puts slides, songs, Bible readings, photos, videos and music on a second screen, with a tidy screen for the person running it. Drag files in, click a slide, and it's on screen.
+
+It's free and always will be.
+
+## Features
+
+- **Drag and drop:** PowerPoint, PDF, Word, photos, videos, music and SongSelect lyric files
+- **Playlists** with sections, so a whole event runs top to bottom
+- **Library** of things you reuse (logos, title slides, songs), kept as real folders you can also manage in File Explorer
+- **Clear layers:** clear slides, media or audio on their own, show a logo, or fade to black
+- **Bible readings:** KJV, BSB, WEB and many other free translations with no key needed; ESV, NIV and others with your own free API key
+- **Phone remote:** run the show from any phone on the same Wi-Fi
+- **Workspaces:** separate playlists, logo and output screen for each room or campus
+- **Shared workspaces:** two or more PCs share playlists and the Library through OneDrive or a network drive
+- **Built-in backgrounds** (photos and looping videos), themes, and classroom games such as a spinning wheel
+- **Automatic updates** from this GitHub page
+
+## Install
+
+1. Go to **[Releases](../../releases/latest)** and download `ClearStage-<version>.zip`.
+2. Unzip it, open the `ClearStage` folder and double-click **`Install ClearStage`**.
+
+It installs just for you, so it doesn't need admin rights. The first install downloads the app runtime (about 110 MB). After that, ClearStage updates itself: new versions download in the background and install when you close it.
+
+Windows may say "Windows protected your PC" the first time, because the installer isn't signed yet. Choose **More info → Run anyway**.
+
+See [How to use ClearStage](How%20to%20use%20ClearStage.md) for the full guide.
+
+## Requirements
+
+- Windows 10 or 11 (64-bit)
+- A second screen or projector for the output (it also runs on one screen for practice)
+
+## For developers
+
+ClearStage is an [Electron](https://www.electronjs.org/) app with no build step.
+
+```
+cd app
+npm install
+npm start
+```
+
+### Making a release
+
+1. Raise `version` in `app/package.json`.
+2. Run `node tools/make-release.js "What's new"`. It makes `dist/ClearStage-<version>.zip` and `dist/latest.json`.
+3. Create a GitHub release tagged `v<version>` and attach **both** files.
+
+Every installed copy reads `latest.json` from the newest release, downloads the zip, checks it against the SHA-256 in `latest.json`, and installs it when ClearStage closes. The repository it checks is `updateRepo` in `app/package.json`.
+
+## Licence
+
+ClearStage is free software under the [GNU General Public License v3.0](LICENSE). You can use, share and change it, but anything you share that's based on it must also be free and open under the same licence.
+
+ClearStage isn't affiliated with or endorsed by any other presentation software maker. Song lyrics and Bible translations you add are covered by their own licences (for example CCLI for church songs).

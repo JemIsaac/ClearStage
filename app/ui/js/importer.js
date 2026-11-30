@@ -1,0 +1,207 @@
+// Drag & drop + importing. Files are copied into ClearStage by the main process.
+// PDFs are rendered here (pdf.js), video thumbnails are grabbed here too.
+(function () {
+  const M = BPModel;
+  const Importer = window.Importer = {};
+
+  Importer.pathsFromDrop = e => [...(e.dataTransfer.files || [])].map(f => bp.pathForFile(f)).filter(Boolean);
+
+  // ---- Photos & videos become slides of one presentation ----
+  const isVisual = d => d && d.type === 'media' && (d.kind === 'image' || d.kind === 'video');
+  Importer.slideFromMedia = d => ({
+    id: M.uid('s'), background: { color: '#000000' }, notes: '', label: d.name,
+    elements: [d.kind === 'video'
+      ? { id: M.uid('e'), kind: 'video', x: 0, y: 0, w: 1920, h: 1080, src: d.file, fit: d.scale || 'fit', loop: !!d.loop, muted: false }
+      : { id: M.uid('e'), kind: 'image', x: 0, y: 0, w: 1920, h: 1080, src: d.file, fit: d.scale || 'fit' }],
+    autoAdvance: d.kind === 'image' && d.seconds ? d.seconds : 0,
+    advanceOnVideoEnd: d.kind === 'video' && d.end === 'next' ? true : undefined
+  });
+  // Several dropped files -> one presentation for all the photos/videos; anything else stays separate.
+  Importer.combine = (docs, opts = {}) => {
+    const vis = docs.filter(isVisual);
+    if (!vis.length) return docs;
+    const name = vis.length === 1 ? vis[0].name : vis[0].name + ' + ' + (vis.length - 1) + ' more';
+    const pres = M.newPresentation(name, { subtype: 'media', scope: opts.scope || 'playlist', folderId: opts.folderId || null });
+    pres.slides = vis.map(Importer.slideFromMedia);
+    const out = []; let placed = false;
+    for (const d of docs) { if (isVisual(d)) { if (!placed) { out.push(pres); placed = true; } } else out.push(d); }
+    return out;
+  };
+  // Which items can take extra slides dropped on them.
+  const NO_DROP = ['wheel', 'picker', 'ticker', 'clock', 'stopwatch', 'countdown', 'web', 'capture', 'camera'];
+  Importer.canTakeSlides = d => !!d && d.type === 'presentation' && !d.isSong && !NO_DROP.includes(d.subtype);
+  // What's being dragged right now (dataTransfer can't be read until the drop).
+  Importer.drag = null;
+  document.addEventListener('dragend', () => { Importer.drag = null; }, true);
+  document.addEventListener('drop', () => setTimeout(() => { Importer.drag = null; }, 0), true);
+  // Would this drag add slides to a presentation?
+  Importer.dragAddsSlides = (ev, target) => {
+    if (!Importer.canTakeSlides(target)) return false;
+    const types = [...ev.dataTransfer.types];
+    if (types.includes('Files')) return true;
+    const g = Importer.drag; if (!g) return false;
+    if (g.kind === 'slide') return g.docId !== target.id;
+    if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]) && id !== target.id);
+    return false;
+  };
+  // Drop onto a presentation: files, Library photos/videos, playlist photos/videos (moved in) or slides.
+  Importer.dropOnPresentation = async (target, ev) => {
+    const add = slides => { if (!slides.length) return 0; target.slides.push(...slides); S.saveDoc(target); return slides.length; };
+    let n = 0;
+    const slide = ev.dataTransfer.getData('application/x-bp-slide');
+    const entryIds = (ev.dataTransfer.getData('application/x-bp-entries') || ev.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
+    const docIds = (ev.dataTransfer.getData('application/x-bp-docs') || ev.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(Boolean);
+    if (slide) {
+      const [did, si] = slide.split(':'); const src = S.docs[did];
+      if (src && src.id !== target.id && src.slides[+si]) {
+        const [sl] = src.slides.splice(+si, 1);
+        n = add([sl]); S.saveDoc(src);
+        if (!src.slides.length) { const en = Object.values(S.playlists).flatMap(p => p.entries).find(e => e.docId === src.id); if (en) S.removeEntry && S.removeEntry(en.id); }
+      }
+    } else if (entryIds.length) {
+      const pl = S.playlist();
+      for (const id of entryIds) {
+        const en = S.entry(id); const d = en && S.docs[en.docId];
+        if (!isVisual(d) || d.id === target.id) continue;
+        n += add([Importer.slideFromMedia(d)]);
+        pl.entries = pl.entries.filter(x => x.id !== id); // moved into the presentation
+      }
+      S.savePlaylist(pl);
+    } else if (docIds.length) {
+      for (const id of docIds) { const d = S.docs[id]; if (isVisual(d)) n += add([Importer.slideFromMedia(d)]); }
+    } else {
+      const paths = Importer.pathsFromDrop(ev);
+      if (!paths.length) return;
+      const docs = await Importer.importPaths(paths, { scope: 'playlist', noSave: true });
+      n = add(docs.filter(isVisual).map(Importer.slideFromMedia));
+      const rest = docs.filter(d => !isVisual(d));
+      if (rest.length) { rest.forEach(d => S.saveDoc(d)); S.insertDocs(rest); }
+    }
+    if (n) { UI.toast('Added ' + n + ' slide' + (n === 1 ? '' : 's') + ' to “' + target.name + '”'); S.emit('playlist'); S.emit('grid'); }
+  };
+
+  // Files dropped into the playlist or slide area: photos/videos are combined into one presentation.
+  Importer.importCombined = async (paths, opts = {}) => {
+    const docs = Importer.combine(await Importer.importPaths(paths, Object.assign({}, opts, { noSave: true })), opts);
+    for (const d of docs) { S.saveDoc(d); if (d.type === 'media' && d.kind === 'video') Importer.videoInfo(d); }
+    const pres = docs.find(d => d.subtype === 'media');
+    UI.toast(pres ? 'Made “' + pres.name + '” with ' + pres.slides.length + ' slide' + (pres.slides.length === 1 ? '' : 's') : 'Added ' + docs.length + ' item' + (docs.length === 1 ? '' : 's'));
+    return docs;
+  };
+
+  // Main entry: import files and return created docs (already saved unless opts.noSave).
+  // A progress bar stays up for the whole import: each file is one share of the bar, and big
+  // files (PowerPoint slide by slide, PDF page by page, large videos while copying) fill their share as they go.
+  const jobs = {};
+  bp.on('import:progress', ev => { const j = jobs[ev.job] || (ev.label ? Importer.track(ev.job, ev.label, ev.total) : null); if (!j) return; if (ev.done) { j.finish(ev.message); return; } j.file(ev.i, ev.frac, ev.name, ev.stage, ev.total); });
+  Importer.track = (job, title, total) => {
+    const bar = UI.progress(title || 'Importing');
+    const fr = [];
+    const j = jobs[job] = {
+      total: total || 1, skip: new Set(),
+      file(i, frac, name, stage, tot) {
+        if (tot) j.total = tot;
+        if (j.skip.has(i)) return;
+        fr[i] = frac; const sum = fr.reduce((a, b) => a + (b || 0), 0);
+        const n = Math.min(j.total, i + 1);
+        bar.set(sum / j.total, j.total > 1 ? n + ' of ' + j.total : '', (name || '') + (stage ? ' · ' + stage : ''));
+      },
+      finish(msg, kind) { delete jobs[job]; bar.done(msg, kind); }
+    };
+    return j;
+  };
+  const shortName = p => String(p).split(/[\\/]/).pop();
+  // The same files asked for twice at once (e.g. one drop reported twice) are imported once.
+  const inFlight = new Map();
+  Importer.importPaths = (paths, opts = {}) => {
+    if (!paths || !paths.length) return Promise.resolve([]);
+    const key = JSON.stringify([[...paths].sort(), opts.scope || '', opts.folderId || '', !!opts.noSave]);
+    if (inFlight.has(key)) { const p = inFlight.get(key); return opts.noSave ? p : p.then(() => []); }
+    const p = importPathsNow(paths, opts).finally(() => setTimeout(() => inFlight.delete(key), 1500));
+    inFlight.set(key, p);
+    return p;
+  };
+  const importPathsNow = async (paths, opts = {}) => {
+    const job = 'imp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+    const j = Importer.track(job, opts.progressTitle || 'Importing', paths.length);
+    // PDFs are drawn here (after the main import), so their share of the bar fills during that step
+    paths.forEach((p, i) => { if (/\.pdf$/i.test(p)) j.skip.add(i); });
+    j.file(0, 0, shortName(paths[0]), 'Starting');
+    let res;
+    try { res = await bp.call('import:files', paths, Object.assign({}, opts, { job })); if (!res || res.__error) throw new Error((res && res.__error) || 'Import failed'); }
+    catch (e) { j.finish('Import failed: ' + e.message, 'error'); throw e; }
+    const docs = res.docs.slice();
+    for (const p of res.pdfs) {
+      const i = paths.indexOf(p.path); j.skip.delete(i);
+      try { docs.push(await Importer.pdf(p.path, p.name, opts, (k, n) => j.file(i, k / n, p.name + '.pdf', 'Page ' + Math.min(k + 1, n) + ' of ' + n))); }
+      catch (e) { res.errors.push({ file: p.name + '.pdf', message: e.message }); }
+      j.file(i, 1, p.name + '.pdf', '');
+    }
+    if (!opts.noSave) for (const d of docs) { S.saveDoc(d); if (d.type === 'media' && d.kind === 'video') Importer.videoInfo(d); }
+    const added = docs.length + ' item' + (docs.length === 1 ? '' : 's');
+    if (res.errors.length) { j.finish(docs.length ? 'Added ' + added + ', ' + res.errors.length + ' couldn\'t be imported' : 'Couldn\'t import ' + (res.errors.length === 1 ? 'that file' : 'those files'), 'error'); UI.toast(res.errors.map(e => e.file + ': ' + e.message).join('\n'), 'error'); }
+    else j.finish('Added ' + added);
+    // Keep original order of the dropped files
+    const order = paths.map(p => p.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''));
+    docs.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
+    return docs;
+  };
+
+  // Duration + poster frame for videos.
+  Importer.videoInfo = doc => new Promise(resolve => {
+    const v = document.createElement('video');
+    v.muted = true; v.preload = 'auto'; v.src = S.mediaUrl(doc.file);
+    v.addEventListener('loadedmetadata', () => { doc.duration = v.duration || 0; v.currentTime = Math.min(1, (v.duration || 2) / 3); }, { once: true });
+    v.addEventListener('seeked', async () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 480; c.height = Math.round(480 * (v.videoHeight / v.videoWidth || 9 / 16));
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        doc.thumb = await bp.call('save:thumb', doc.id, c.toDataURL('image/png'));
+      } catch (e) {}
+      S.saveDoc(doc, { quiet: true }); S.emit('grid'); resolve();
+    }, { once: true });
+    v.addEventListener('error', () => resolve(), { once: true });
+    setTimeout(resolve, 15000);
+  });
+
+  // PDF -> one image slide per page.
+  let pdfjs = null;
+  async function loadPdfJs() {
+    if (pdfjs) return pdfjs;
+    await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '../node_modules/pdfjs-dist/build/pdf.min.js'; s.onload = res; s.onerror = () => rej(new Error('PDF support is missing — run Install ClearStage again to add it.')); document.head.appendChild(s); });
+    pdfjs = window.pdfjsLib;
+    pdfjs.GlobalWorkerOptions.workerSrc = '../node_modules/pdfjs-dist/build/pdf.worker.min.js';
+    return pdfjs;
+  }
+  Importer.pdf = async (path, name, opts, onPage) => {
+    const lib = await loadPdfJs();
+    const b64 = await bp.call('read:file', path);
+    const bin = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const pdf = await lib.getDocument({ data: bin }).promise;
+    const doc = M.newPresentation(name, { scope: opts.scope || 'playlist', folderId: opts.folderId || null, sourceKind: 'pdf' });
+    for (let i = 1; i <= pdf.numPages; i++) {
+      if (onPage) onPage(i - 1, pdf.numPages);
+      const page = await pdf.getPage(i);
+      const vp1 = page.getViewport({ scale: 1 });
+      const scale = Math.min(1920 / vp1.width, 1080 / vp1.height) * 1.5;
+      const vp = page.getViewport({ scale });
+      const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const file = await bp.call('save:png', c.toDataURL('image/png'));
+      doc.slides.push({ id: M.uid('s'), background: { color: '#000000' }, notes: '', elements: [{ id: M.uid('e'), kind: 'image', x: 0, y: 0, w: 1920, h: 1080, src: file, fit: 'fit', locked: true }] });
+    }
+    return doc;
+  };
+
+  // Global drop overlay so the user can see where things will land.
+  let depth = 0;
+  window.addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { depth++; document.body.classList.add('dragging-files'); } });
+  window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) document.body.classList.remove('dragging-files'); });
+  const dragDone = () => { depth = 0; document.body.classList.remove('dragging-files'); };
+  window.addEventListener('drop', dragDone, true);           // capture: a drop handled (and stopped) by a list still clears it
+  window.addEventListener('dragend', dragDone, true);
+  window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) dragDone(); }, 300));
+  window.addEventListener('dragover', e => e.preventDefault());
+  window.addEventListener('drop', e => e.preventDefault());
+})();

@@ -1,0 +1,19 @@
+ClearStage starter backgrounds
+==============================
+
+These photos and videos come with ClearStage. When it's installed (or updated) on a PC,
+they're copied into that PC's BACKGROUNDS folder in the Library.
+
+This folder is NOT where ClearStage keeps your backgrounds. It's just the starter pack.
+
+To add your own backgrounds, use either:
+  - ClearStage: drop files (or a whole folder) onto BACKGROUNDS in the Library, or
+  - File Explorer: in ClearStage, right-click the Library and choose "Open Library folder in File Explorer",
+    then copy files into its BACKGROUNDS folder.
+
+With sharing set up (Settings > Shared workspaces > Shared Library), BACKGROUNDS - and every other
+Library folder for all workspaces - is the same on every PC.
+
+Anything extra you put in this folder is also added to BACKGROUNDS the next time ClearStage is
+installed or updated, but big video collections are better added straight into the Library, so they
+aren't copied by every install.

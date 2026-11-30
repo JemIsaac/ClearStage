@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#0d1017">
+<title>ClearStage Remote</title>
+<link rel="apple-touch-icon" href="/assets/icon-512.png">
+<link rel="icon" href="/assets/icon.png">
+<link rel="stylesheet" href="/remote/remote.css">
+</head>
+<body>
+  <div id="pin" class="pin" hidden>
+    <div class="pin-box"><h2>ClearStage</h2><p>Enter the remote PIN</p><input id="pinInput" inputmode="numeric" autocomplete="off"><button id="pinGo">Connect</button></div>
+  </div>
+
+  <header class="bar">
+    <div id="wsBtn" class="ws"><span id="dot" class="dot"></span><span id="campus">Connecting…</span></div>
+    <select id="plSel" aria-label="Playlist"></select>
+  </header>
+
+  <section class="live">
+    <div class="screens">
+      <div class="scr"><div id="pv" class="pv"></div><span class="tag live">LIVE</span><div id="pvBadges" class="badges"></div></div>
+      <div class="scr next"><div id="nx" class="pv"></div><span class="tag">NEXT</span><div id="nxName" class="nxname"></div></div>
+    </div>
+    <div id="quick" class="quick"></div>
+  </section>
+
+  <main id="body" class="body"></main>
+
+  <footer class="dock">
+    <div class="nav">
+      <button id="prev" class="navbtn" aria-label="Previous slide"></button>
+      <button id="next" class="navbtn next">Next</button>
+    </div>
+    <nav class="tabs" id="tabs">
+      <button data-tab="slides" class="on"></button>
+      <button data-tab="playlist"></button>
+      <button data-tab="library"></button>
+      <button data-tab="live"></button>
+      <button data-tab="controls"></button>
+    </nav>
+  </footer>
+  <div id="sheet" class="sheet" hidden><div class="sheet-box" id="sheetBox"></div></div>
+  <div id="toast" class="toast"></div>
+
+  <script src="/shared/model.js"></script>
+  <script src="/shared/bibleref.js"></script>
+  <script src="/shared/games.js"></script>
+  <script src="/shared/render.js"></script>
+  <script src="/remote/remote.js"></script>
+</body>
+</html>
