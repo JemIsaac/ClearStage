@@ -1,0 +1,47 @@
+# Publishes a GitHub release whenever the version in app/package.json goes up.
+# It builds ClearStage-<version>.zip and latest.json (tools/make-release.js) and attaches both,
+# which is what every installed copy of ClearStage checks for updates.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [app/package.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Read version
+        id: v
+        run: echo "version=$(node -p "require('./app/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Skip if this version is already released
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
+      - name: Build release files
+        if: steps.check.outputs.exists == 'false'
+        run: |
+          NOTES="$(git log -1 --pretty=%s)"
+          node tools/make-release.js "$NOTES"
+      - name: Publish release
+        if: steps.check.outputs.exists == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V="${{ steps.v.outputs.version }}"
+          gh release create "v$V" "dist/ClearStage-$V.zip" dist/latest.json \
+            --title "ClearStage $V" \
+            --notes "$(git log -1 --pretty=%s)
+
+          **To install:** download \`ClearStage-$V.zip\`, unzip it, open the \`ClearStage\` folder and double-click **Install ClearStage**. After that, ClearStage updates itself from this page."

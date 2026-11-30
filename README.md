@@ -47,9 +47,7 @@ npm start
 
 ### Making a release
 
-1. Raise `version` in `app/package.json`.
-2. Run `node tools/make-release.js "What's new"`. It makes `dist/ClearStage-<version>.zip` and `dist/latest.json`.
-3. Create a GitHub release tagged `v<version>` and attach **both** files.
+Raise `version` in `app/package.json` and push to `main`. The **Release** GitHub Action then builds `ClearStage-<version>.zip` and `latest.json` (with `tools/make-release.js`) and publishes them as release `v<version>`.
 
 Every installed copy reads `latest.json` from the newest release, downloads the zip, checks it against the SHA-256 in `latest.json`, and installs it when ClearStage closes. The repository it checks is `updateRepo` in `app/package.json`.
 
