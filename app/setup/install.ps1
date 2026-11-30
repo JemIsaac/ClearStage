@@ -49,7 +49,7 @@ if (-not $env:BP_QUIET -and -not $env:BP_CONSOLE) {
             $f = New-Object Windows.Forms.Form
             $f.Text = $(if ($Sync.Updating) { 'Updating ' } else { 'Installing ' }) + $Sync.App
             $f.ClientSize = New-Object Drawing.Size(560, 330); $f.FormBorderStyle = 'FixedSingle'; $f.MaximizeBox = $false
-            $f.AutoScaleDimensions = New-Object Drawing.SizeF(96, 96); $f.AutoScaleMode = 'Dpi'
+            $f.AutoScaleMode = 'None'   # laid out at 100%, then scaled once to the screen (below)
             $f.StartPosition = 'CenterScreen'; $f.BackColor = & $C '#15181f'; $f.ForeColor = [Drawing.Color]::White; $f.Font = & $font 9.5
             try { $f.Icon = New-Object Drawing.Icon($Sync.Icon) } catch {}
             # Header: icon, name, version
@@ -85,6 +85,9 @@ if (-not $env:BP_QUIET -and -not $env:BP_CONSOLE) {
             $btnClose.Add_Click({ $f.Close() })
             $btnOpen.Add_Click({ try { Start-Process -FilePath 'explorer.exe' -ArgumentList ('"' + $Sync.Exe + '"') } catch {}; $f.Close() })
             $f.Controls.AddRange(@($head, $status, $detail, $track, $stepl, $line, $chk, $btnInstall, $btnCancel, $btnLog, $btnClose, $btnOpen))
+            # Scale the whole window for 125% / 150% / 200% screens (fonts already follow the screen scale)
+            $dpi = 96; try { $g = $f.CreateGraphics(); $dpi = $g.DpiX; $g.Dispose() } catch {}
+            if ($dpi -gt 96) { $f.Scale((New-Object Drawing.SizeF(($dpi / 96), ($dpi / 96)))) }
             if (-not $Sync.Go) {
                 $status.Text = $(if ($Sync.Test) { 'Install a separate test copy' } else { 'Ready to install' })
                 $detail.Text = $(if ($Sync.Test) { 'A fresh second copy with its own data, for trying out sharing. Your normal ClearStage isn''t changed.' } else { 'Installs just for you - no admin rights needed. If it''s already installed, your playlists, library and settings are kept.' })
