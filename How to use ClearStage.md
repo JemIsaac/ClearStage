@@ -9,9 +9,11 @@ Free, simple presentation software for schools, churches and events.
 - It installs just for you, so it doesn't need admin rights or any other software.
 - The first install downloads about 110 MB, so give it a couple of minutes.
 - When it finishes, ClearStage opens by itself. From then on, start it from the **desktop shortcut** or the **Start menu**, like any other app.
-- **Updates are automatic.** ClearStage checks GitHub for new versions, downloads them in the background, and installs them when you close it (or press the green **Update** button). Your playlists, library, media, workspaces, logos, themes and settings are all kept. They live in your own data folder, which updates never touch.
+- **Updates are automatic.** ClearStage checks GitHub for new versions, downloads them in the background, and installs them when you close it (or press the green **Update** button). Settings → About & help → **Check for updates** checks straight away. Your playlists, library, media, workspaces, logos, themes and settings are all kept. They live in your own data folder, which updates never touch.
 - **To uninstall:** double-click `Uninstall ClearStage` (or Windows Settings → Apps → Installed apps → ClearStage → Uninstall). It asks whether to remove **the app only** (your playlists, library and media stay for next time) or **everything** ClearStage has put on the PC. If you choose everything, it offers to save a backup copy to your Desktop first. The shared sync folder and this ClearStage folder are never touched.
 - **On another PC:** copy this whole ClearStage folder across (or open it from OneDrive) and double-click `Install ClearStage` there too.
+
+The first time, Windows may say "Windows protected your PC" because the installer isn't signed yet. Choose **More info**, then **Run anyway**.
 
 If the install stops with an error, the message says why, and a log is saved to `app\setup\install-log.txt`.
 
@@ -94,7 +96,6 @@ Settings → Backups & data → **Reset to factory settings** restarts ClearStag
 
 - **Double-click** an item or section name to rename it.
 - **Save as template** (⋯ menu) asks whether to keep the media or only the sections. Manage or delete templates from *New from template → Manage templates…*.
-
 - The **⋯** menu next to the playlist name has: new playlist, start from a template (Chapel, Assembly or Speech Night), import a run sheet, save the current playlist as a template.
 - **Run sheets:** paste the organiser's email, or drop their Word document onto the playlist name bar. Each line becomes a section header, and existing sections are moved into the same order.
 - **Right-click a section header** to rename it, change its colour, add an operator note, or **link it to a folder**. A linked section updates itself when files are added to or removed from that folder (handy for weekly notices).
@@ -114,7 +115,7 @@ Files · song from SongSelect · paste lyrics · Bible reading · blank slides �
 
 ## Phone / iPad remote
 
-Settings → Phone remote shows an address like `http://10.x.x.x:8765/`. Open it on a phone or iPad on the school network and add it to the home screen. From there you can:
+Settings → Phone remote shows an address like `http://10.x.x.x:8765/`. Open it on a phone or iPad on the same network and add it to the home screen. From there you can:
 - see what's on screen, with big Next and Back buttons
 - tap any slide to show it, or long-press a slide to fix its text
 - use the clears, logo, black, audio and video controls
@@ -122,15 +123,16 @@ Settings → Phone remote shows an address like `http://10.x.x.x:8765/`. Open it
 
 If phones can't connect, allow ClearStage through Windows Firewall on this PC (private networks).
 
-## Sync between two PCs
+## Sharing between PCs
 
-Settings → Sync → choose a folder both PCs can reach (a shared network drive or OneDrive). Each PC keeps its own copy and always plays from it, so a network drop never stops a show. If both PCs change the same item, the newest change wins and the older one is kept in a backups folder.
+Settings → Shared workspaces → choose a folder every PC can reach (OneDrive or a shared network drive). You can share single workspaces, and the whole Library with **Shared Library**. Each PC keeps its own copy and always plays from it, so a network drop never stops a show. If both PCs change the same item, the newest change wins and the older one is kept in a backups folder.
 
 ## If something goes wrong
 
 - If ClearStage closes unexpectedly, reopen it. It goes straight back to the same slide, and videos and music carry on from where they were.
 - Your content is kept in `%APPDATA%\ClearStage\Data` (Settings → General → Open folder).
 - Logs are in `%APPDATA%\ClearStage\logs`.
+- Report a problem or ask for a feature at https://github.com/JemIsaac/ClearStage/issues
 
 ## Folders
 
