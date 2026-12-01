@@ -102,6 +102,23 @@
     if (!b) { b = h('button#updateBtn.update-btn', { onclick: SharedUI.updateMenu }); const dot = document.getElementById('syncDot'); dot.parentNode.insertBefore(b, dot); }
     b.textContent = 'Update ' + info.version;
     b.title = 'ClearStage ' + info.version + ' is ready. It installs when you close ClearStage, or click to update now.';
+    const home = document.getElementById('home'); if (home && !home.hidden && window.Home) Home.paintSide();
+    SharedUI.askToUpdate(info);
+  };
+  // A new version is ready: ask once per version whether to install now or later.
+  // Never while something is on the audience screens; the green Update button is still there.
+  SharedUI.askToUpdate = info => {
+    if (SharedUI.asked === info.version) return;
+    if ((window.Home && Home.showing()) || UI.modalOpen()) { setTimeout(() => SharedUI.update === info && SharedUI.askToUpdate(info), 60000); return; }
+    SharedUI.asked = info.version;
+    const auto = S.settings.autoUpdate !== false;
+    UI.modal('ClearStage ' + info.version + ' is ready', h('div.upd-ask', null,
+      h('p', null, 'You have version ' + (info.current || S.version) + '. Installing takes about half a minute, then ClearStage opens again by itself. Your playlists and settings are kept.'),
+      info.notes ? h('div.upd-notes', null, h('div.upd-notes-label', null, 'What’s new'), h('p', null, info.notes)) : null,
+      h('p.hint', null, auto ? 'If you choose Later, it installs next time you close ClearStage.' : 'If you choose Later, use the green Update button at the top when you’re ready.')), {
+      width: 480,
+      buttons: [{ label: 'Later', onClick: c => c() }, { label: 'Install now', primary: true, onClick: c => { c(); SharedUI.updateNow(); } }]
+    });
   };
   SharedUI.updateMenu = e => {
     const r = e.currentTarget.getBoundingClientRect(), info = SharedUI.update;

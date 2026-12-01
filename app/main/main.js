@@ -848,7 +848,7 @@ app.whenReady().then(async () => {
   await startRemote();
   shared.start();
   mirror.start();
-  setTimeout(checkUpdate, 15000); setInterval(checkUpdate, 3 * 60 * 60 * 1000);   // GitHub: at start-up, then every 3 hours
+  setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 3 * 60 * 60 * 1000);   // GitHub: at start-up, then every 3 hours
   const onDisplays = () => { sendOp('displays', displays()); if (outputWin) { closeOutput(); createOutput(); } };
   screen.on('display-added', onDisplays);
   screen.on('display-removed', onDisplays);
