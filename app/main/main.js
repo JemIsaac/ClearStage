@@ -557,7 +557,7 @@ function ipc() {
   h('shared:share', (campus, pin) => { const r = shared.share(campus, pin); shared.start(); return r; });
   h('shared:join', (id, pin, inviteId, dir) => { const r = shared.join(id, pin, inviteId, dir); shared.start(); return r; });
   h('shared:leave', id => { shared.leave(id); shared.start(); return true; });
-  h('shared:unshare', id => { shared.unshare(id); shared.start(); return true; });
+  h('shared:unshare', id => { try { shared.unshare(id); } catch (e) { return { __error: e.message }; } shared.start(); return true; });
   h('shared:now', () => shared.run());
   h('shared:setName', name => { store.saveSettings({ shared: Object.assign({}, store.settings.shared, { pcName: String(name || '').trim().slice(0, 40) }) }); shared.seenAt = {}; shared.kick(200); return true; });
   h('shared:chooseRoot', async () => {
@@ -671,7 +671,7 @@ function ipc() {
   });
   // Find the shared folder an invite points to on this PC. OneDrive paths differ between people,
   // so try the same place under this user's folders, and under shortcuts made with "Add shortcut to My files".
-  h('invite:resolve', (inv, picked) => {
+  const resolveInvite = (inv, picked) => {
     // The workspace's own folder (workspace.json with this id) in `d` or one of its sub-folders
     const isWs = d => { try { return JSON.parse(fs.readFileSync(path.join(d, 'workspace.json'), 'utf8')).id === inv.w; } catch (e) { return false; } };
     const inside = d => { if (isWs(d)) return d; try { for (const n of fs.readdirSync(d)) { const c = path.join(d, n); if (isWs(c)) return c; } } catch (e) {} return null; };
@@ -689,7 +689,9 @@ function ipc() {
       if (found) break;
     }
     return { dir: found };
-  });
+  };
+  h('invite:resolve', (inv, picked) => resolveInvite(inv, picked));
+  h('invite:decline', inv => { try { const r = resolveInvite(inv); if (r.dir && inv.i) shared.decline(inv.w, inv.i, r.dir); } catch (e) { log('decline', e); } pendingInvite = null; return true; });
   // Manage access: who can edit, who can only view, invites sent
   const tryIt = fn => { try { const r = fn(); shared.publishStatus(); return r === undefined ? { ok: true } : r; } catch (e) { return { error: e.message }; } };
   h('access:folder', id => { const d = shared.dirOf(id); if (!d) return { error: 'That shared workspace can’t be found' }; shell.showItemInFolder(d); return { dir: d, name: path.basename(d) }; });

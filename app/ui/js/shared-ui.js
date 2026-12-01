@@ -1,7 +1,7 @@
 // Shared workspaces (the operator side). A workspace is either only on this PC, or shared through a
 // folder every PC can see. Shared workspaces keep themselves up to date on every PC that has added them.
 (function () {
-  const { h, toast, confirmBox, ask } = UI;
+  const { h, $, toast, confirmBox, ask } = UI;
   const SharedUI = window.SharedUI = { status: {}, available: [], update: null };
 
   SharedUI.roleOf = id => (((SharedUI.status || {}).spaces || {})[id] || {}).role || 'edit';
@@ -68,11 +68,20 @@
     if (S.campus === fromId) S.campus = toId;
   };
   SharedUI.leave = async (c, everywhere) => {
+    const owner = SharedUI.roleOf(c.id) === 'owner';
+    if (!everywhere && !owner) {
+      if (!(await confirmBox('Leave “' + c.name + '”?', 'This PC stops getting changes and is taken off the list of who has access. Your copy stays here as a workspace on this PC only. To get it back, you need a new invite. To remove the folder from your OneDrive too, right-click it there and choose Remove shortcut.', 'Leave', true))) return false;
+      await bp.call('shared:leave', c.id);
+      const w = Object.assign({}, (S.settings.shared || {}).workspaces); delete w[c.id];
+      S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: w });
+      toast('You left “' + c.name + '”'); return true;
+    }
     const msg = everywhere
       ? 'The shared copy is removed, so no other PC can add “' + c.name + '” any more. Every PC that already has it keeps its own copy as a workspace only on that PC.'
       : '“' + c.name + '” stays on this PC with everything in it, but stops updating. Other PCs keep sharing it.';
     if (!(await confirmBox(everywhere ? 'Stop sharing “' + c.name + '” everywhere?' : 'Stop sharing on this PC?', msg, everywhere ? 'Stop sharing everywhere' : 'Stop sharing here', everywhere))) return false;
-    await bp.call(everywhere ? 'shared:unshare' : 'shared:leave', c.id);
+    const r = await bp.call(everywhere ? 'shared:unshare' : 'shared:leave', c.id);
+    if (r && r.__error) { toast(r.__error, 'error'); return false; }
     const w = Object.assign({}, (S.settings.shared || {}).workspaces); delete w[c.id];
     S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: w });
     toast(everywhere ? 'No longer shared' : 'Stopped sharing on this PC');
@@ -360,8 +369,9 @@
       rows.appendChild(h('div.share-row', { style: { '--c': c.color || '#4c7dff' } },
         h('span.share-dot'), h('span.grow', null, h('b', null, c.name), h('small', null, sh ? SharedUI.othersText(c.id) : 'Only on this PC')),
         h('span.share-tag' + (sh ? '.on' : ''), null, sh ? 'Shared' : 'Local'),
-        sh ? h('button.btn.small', { onclick: async () => { if (await SharedUI.leave(c, false)) repaint(); } }, 'Stop sharing here') : h('button.btn.small.primary', { onclick: async () => { if (await SharedUI.share(c)) repaint(); } }, 'Share…'),
-        sh ? h('button.btn.small.danger', { title: 'Remove the shared copy for every PC', onclick: async () => { if (await SharedUI.leave(c, true)) repaint(); } }, 'Stop everywhere') : null));
+        sh ? h('button.btn.small', { onclick: () => SharedUI.manage(c) }, 'Manage access…') : null,
+        sh ? h('button.btn.small', { onclick: async () => { if (await SharedUI.leave(c, false)) repaint(); } }, SharedUI.roleOf(c.id) === 'owner' ? 'Stop sharing here' : 'Leave') : h('button.btn.small.primary', { onclick: async () => { if (await SharedUI.share(c)) repaint(); } }, 'Share…'),
+        sh && SharedUI.roleOf(c.id) === 'owner' ? h('button.btn.small.danger', { title: 'Remove the shared copy for every PC', onclick: async () => { if (await SharedUI.leave(c, true)) repaint(); } }, 'Stop everywhere') : null));
     }
     if (!S.library.campuses.length) rows.appendChild(h('p.muted', null, 'No workspaces yet.'));
     p.appendChild(card('mine', 'Your workspaces', 'Shared workspaces stay the same on every PC that adds them.', rows));
@@ -497,9 +507,10 @@
         wrap.append(h('div.ma-head', null, 'Invites sent', h('small', null, String(d.invites.length))));
         for (const i of d.invites) wrap.append(h('div.ma-row', null,
           h('span.ma-av.mail', null, UI.icon('mail', 14)),
-          h('div.grow', null, h('div.ma-name', null, i.email || 'Invite'), h('div.ma-meta', null, (roleName[i.role] || 'Can edit') + ' · sent ' + ago(i.at) + (i.by ? ' from ' + i.by : ''))),
+          h('div.grow', null, h('div.ma-name', null, i.email || 'Invite'), h('div.ma-meta', null, i.declined ? 'Declined ' + ago(i.declined) : (roleName[i.role] || 'Can edit') + ' · sent ' + ago(i.at) + (i.by ? ' from ' + i.by : ''))),
           d.canManage ? h('button.btn.small.ghost', { title: 'The link in that email stops working', onclick: () => act('access:cancelInvite', i.id) }, 'Cancel invite') : null));
       }
+      if (d.myRole !== 'owner') wrap.append(h('div.ma-leave', null, h('span.grow.muted', null, 'Don’t want this workspace any more?'), h('button.btn.danger', { onclick: async () => { UI.closeTopModal(); if (await SharedUI.leave(c, false) && window.Home) Home.show(); } }, 'Leave “' + c.name + '”')));
       wrap.append(h('p.hint.ma-foot', null, 'Every PC follows this list: removed PCs stop syncing, and view-only PCs get changes but don’t send theirs. Who can open the shared folder itself is set in OneDrive.'));
     };
     wrap.append(h('p.muted', null, h('span.spin'), ' Loading…'));
@@ -511,8 +522,12 @@
   SharedUI.acceptInvite = async inv => {
     bp.call('invite:taken').catch(() => {});
     if (S.library.campuses.some(c => c.id === inv.w)) { dropInvite(inv.w); toast('“' + inv.n + '” is already on this PC'); return true; }
+    if (SharedUI.isHidden(inv.w)) { const c0 = S.settings.shared || {}; S.saveSettings({ shared: Object.assign({}, c0, { hidden: (c0.hidden || []).filter(x => x !== inv.w) }) }); }
     keepInvite(inv);   // until it's added, it waits under "Shared with you" on Home
-    if (!(await confirmBox('Add “' + inv.n + '”?', (inv.f ? inv.f + ' shared' : 'Someone shared') + ' this workspace with you. Its playlists and library stay the same on both PCs.', 'Add workspace'))) { if (window.Home && !$('#home').hidden) Home.show(); return false; }
+    const pick = await new Promise(res => UI.modal('Add “' + inv.n + '”?', h('p', null, (inv.f ? inv.f + ' shared' : 'Someone shared') + ' this workspace with you' + (inv.v ? ' to view' : '') + '. Its playlists and library stay the same on both PCs.'), {
+      width: 480, buttons: [{ label: 'Decline', danger: true, onClick: c2 => { res('no'); c2(); } }, { label: 'Not now', onClick: c2 => { res('later'); c2(); } }, { label: 'Add workspace', primary: true, onClick: c2 => { res('yes'); c2(); } }], onClose: () => res('later') }));
+    if (pick === 'no') { await SharedUI.decline({ id: inv.w, name: inv.n, invite: inv }); return false; }
+    if (pick !== 'yes') { if (window.Home && !$('#home').hidden) Home.show(); return false; }
     let r = await bp.call('invite:resolve', inv);
     if (!r.dir) {
       if (!(await confirmBox('“' + inv.n + '” isn’t on this PC yet', 'Its folder needs to be on this PC first. Open the email from OneDrive about “' + inv.n + '” (it comes with the invite), click Open, then choose “Add shortcut to My files”. Wait a minute, then click “' + inv.n + '” under Shared with you on the home screen. Or find the folder yourself.', 'Find the folder…'))) { if (window.Home) Home.show(); return false; }
@@ -524,4 +539,40 @@
     if (done) dropInvite(inv.w);
     return done;
   };
+
+  // ---- Delete a workspace ----
+  // The PC that shared it deletes it for everyone (gone from the shared folder too). Anyone else deletes it
+  // from their own PC only; it stays shared for everyone else.
+  SharedUI.deleteWorkspace = async c => {
+    const pls = Object.values(S.playlists).filter(p => S.wsOf(p) === c.id);
+    const plText = pls.length ? 'Its ' + pls.length + ' playlist' + (pls.length === 1 ? '' : 's') + ' go to the Recycle bin too. ' : '';
+    const shared = SharedUI.isShared(c.id), owner = shared && SharedUI.roleOf(c.id) === 'owner';
+    const title = shared ? (owner ? 'Delete “' + c.name + '” for everyone?' : 'Delete “' + c.name + '” from this PC?') : 'Delete “' + c.name + '”?';
+    const body = shared
+      ? (owner ? 'You shared it, so it’s also removed from the shared folder and stops syncing on every PC. Those PCs keep their own copy. ' : 'It was shared with you, so it stays in the shared folder and on everyone else’s PCs. ') + plText + 'This PC’s copy can be restored from the Recycle bin for 30 days.'
+      : plText + 'You can restore it from Settings → Recycle bin for 30 days.';
+    if (!(await confirmBox(title, body, owner ? 'Delete for everyone' : 'Move to Recycle bin', true))) return false;
+    if (shared) {
+      const r = await bp.call(owner ? 'shared:unshare' : 'shared:leave', c.id);   // stop syncing first, so deleting here isn't sent to others
+      if (r && r.__error) { toast(r.__error, 'error'); return false; }
+      const w = Object.assign({}, (S.settings.shared || {}).workspaces); delete w[c.id];
+      S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: w });
+    }
+    for (const p of pls) S.deletePlaylist(p.id);
+    await S.binPut('workspace', c, c.name);
+    S.library.campuses = S.library.campuses.filter(x => x.id !== c.id);
+    S.saveLibrary();
+    toast(owner ? '“' + c.name + '” deleted for everyone' : 'Workspace moved to the Recycle bin');
+    return true;
+  };
+
+  // ---- Say no to a workspace shared with you ----
+  SharedUI.decline = async item => {
+    if (item.invite) { await bp.call('invite:decline', item.invite); dropInvite(item.invite.w); }
+    const c = S.settings.shared || {};
+    S.saveSettings({ shared: Object.assign({}, c, { hidden: [...new Set([...(c.hidden || []), item.id])] }) });
+    toast('Declined “' + item.name + '”');
+    if (window.Home && !$('#home').hidden) Home.show();
+  };
+  SharedUI.isHidden = id => ((S.settings.shared || {}).hidden || []).includes(id);
 })();

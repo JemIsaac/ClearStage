@@ -175,7 +175,8 @@
     bp.on('shared:removed', w => {
       const ws = Object.assign({}, (S.settings.shared || {}).workspaces); delete ws[w.id];
       S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: ws });
-      UI.toast('This PC was removed from “' + (w.name || 'a shared workspace') + '”. Its copy stays here as a workspace on this PC only.', 'warn');
+      const name = w.name || ((S.library.campuses.find(c => c.id === w.id) || {}).name) || 'a shared workspace';
+      UI.toast(w.deleted ? '“' + name + '” was deleted by the PC that shared it. Your copy stays here as a workspace on this PC only.' : 'This PC was removed from “' + name + '”. Its copy stays here as a workspace on this PC only.', 'warn');
       if (!$('#home').hidden) Home.show();
     });
     if (data.invite) setTimeout(() => SharedUI.acceptInvite(data.invite), 600);

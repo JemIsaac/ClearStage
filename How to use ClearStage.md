@@ -58,7 +58,7 @@ You can change any shortcut in Settings → Keyboard shortcuts.
 ## Saving, deleting and the Recycle bin
 
 - **Everything saves automatically.** There is no Save button.
-- Deleting a playlist, library item, folder, template, theme or workspace asks first, then moves it to the **Recycle bin** (Settings → Recycle bin). Restore it any time in the next 30 days.
+- Deleting a playlist, library item, folder, template, theme or workspace asks first, then moves it to the **Recycle bin** (Settings → Recycle bin). Restore it any time in the next 30 days. Tick several items to restore or delete them together, or use **Empty Recycle bin**.
 - A backup of all content is made every day (Settings → Backups & data).
 
 ## Videos and music
@@ -132,6 +132,10 @@ Settings → Shared workspaces → **Set up sharing** walks you through it: on t
 **Share with someone by email:** right-click a workspace → **Share with…** (or fill in **Share with** when you make a new one). Type their email, choose **Can edit** or **View only**, and press **Write email**. Outlook opens with the invite ready; press Send. ClearStage then shows that workspace's folder in File Explorer: right-click it → **Share** (OneDrive), paste their email and send. Only that one workspace's folder is shared, not everything. They open the OneDrive email, choose **Add shortcut to My files**, then click **Join workspace** in the invite.
 
 **Manage access:** right-click a shared workspace → **Manage access…** to see every PC that has it, switch each between Can edit and View only, remove a PC, see invites waiting and cancel them, or invite someone else. View-only PCs get every change but never send theirs. A removed PC stops syncing and keeps its own copy. Who can open the folder itself is set in OneDrive, so remove people there too if they shouldn't see the files.
+
+**Workspaces shared with you:** they appear under **Shared with you** on the home screen. Click one to add it, or the **×** to decline. An invite asks **Add workspace**, **Not now** or **Decline**. To leave one you've added, right-click it → **Leave this shared workspace…** (or the **Leave** button in Manage access). This PC keeps a copy, stops syncing and is taken off the access list. To take the folder out of your OneDrive too, right-click it there → **Remove shortcut**.
+
+**Deleting a shared workspace:** if your PC shared it, **Delete workspace…** removes it from the shared folder for everyone; other PCs keep their own copy. If it was shared with you, **Delete from this PC…** only removes it here.
 
 ## If something goes wrong
 

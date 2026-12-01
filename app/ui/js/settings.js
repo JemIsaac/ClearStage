@@ -244,13 +244,9 @@
               c.logo ? h('button.btn.small', { onclick: () => { c.logo = null; S.saveLibrary(); Live.push(); repaint(); } }, 'Remove logo') : null,
               h('span.grow'),
               h('button.btn.small.danger', { onclick: async () => {
-                const pls = Object.values(S.playlists).filter(pl => S.wsOf(pl) === c.id);
-                if (!(await UI.confirmBox('Delete “' + c.name + '”?', (pls.length ? 'Its ' + pls.length + ' playlist(s) go to the Recycle bin too. ' : '') + 'You can restore it from the Recycle bin for 30 days.', 'Move to Recycle bin', true))) return;
-                for (const pl of pls) S.deletePlaylist(pl.id);
-                await S.binPut('workspace', c, c.name);
-                S.library.campuses = S.library.campuses.filter(x => x !== c);
+                if (!(await SharedUI.deleteWorkspace(c))) return;
                 if (S.campus === c.id) { UI.closeTopModal(); Home.show(); }
-                S.saveLibrary(); repaint(); toast('Workspace moved to the Recycle bin');
+                repaint();
               } }, 'Delete')))));
       }
       p.appendChild(card('list', 'Workspaces', 'Each workspace has its own playlists, logo and output screen.',
@@ -462,16 +458,34 @@
       try { items = await bp.call('bin:list'); } catch (e) { toast(e.message, 'error'); }
       const KIND = { item: 'Item', playlist: 'Playlist', template: 'Template', workspace: 'Workspace', folder: 'Library folder', theme: 'Theme' };
       const c = card('bin', 'Recycle bin', 'Deleted items are kept for 30 days.');
-      if (!items.length) c.appendChild(h('div.empty', null, 'The Recycle bin is empty.'));
-      for (const it of items) {
-        c.appendChild(h('div.bin-row', null,
+      if (!items.length) { c.appendChild(h('div.empty', null, 'The Recycle bin is empty.')); p.appendChild(c); return; }
+      const picked = new window.Set();
+      const when = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+      const all = h('input', { type: 'checkbox', 'aria-label': 'Select all', onchange: () => { picked.clear(); if (all.checked) items.forEach(it => picked.add(it.id)); rows.forEach(r => { r.box.checked = all.checked; r.el.classList.toggle('on', all.checked); }); paintBar(); } });
+      const count = h('span.bin-count');
+      const restoreSel = h('button.btn', { onclick: async () => { const ids = [...picked]; for (const id of ids) await restore(id); toast(ids.length === 1 ? 'Restored' : ids.length + ' items restored'); repaint(); } }, 'Restore');
+      const deleteSel = h('button.btn.danger', { onclick: async () => { const ids = [...picked]; if (!(await UI.confirmBox('Delete ' + (ids.length === 1 ? 'this item' : ids.length + ' items') + ' forever?', 'They will be gone for good. This can’t be undone.', 'Delete forever', true))) return; for (const id of ids) await bp.call('bin:delete', id); repaint(); } }, 'Delete forever');
+      const empty = h('button.btn.danger', { onclick: async () => { if (!(await UI.confirmBox('Empty the Recycle bin?', 'All ' + items.length + ' item' + (items.length === 1 ? '' : 's') + ' will be gone for good. This can’t be undone.', 'Empty Recycle bin', true))) return; await bp.call('bin:empty'); toast('Recycle bin emptied'); repaint(); } }, 'Empty Recycle bin');
+      const paintBar = () => {
+        const n = picked.size;
+        count.textContent = n ? n + ' selected' : items.length + ' item' + (items.length === 1 ? '' : 's');
+        restoreSel.hidden = deleteSel.hidden = !n; empty.hidden = !!n;
+        all.checked = n === items.length; all.indeterminate = n > 0 && n < items.length;
+      };
+      c.appendChild(h('div.bin-bar', null, h('label.bin-all', null, all, count), h('span.grow'), restoreSel, deleteSel, empty));
+      const list = h('div.bin-list'); c.appendChild(list);
+      const rows = items.map(it => {
+        const box = h('input', { type: 'checkbox', 'aria-label': 'Select ' + it.label });
+        const el = h('label.bin-row', null, box,
           h('span.bin-kind', null, KIND[it.kind] || it.kind),
           h('span.bin-name', { title: it.label }, it.label, it.extra ? h('span.muted', null, ' · ' + it.extra) : null),
-          h('span.bin-date', null, new Date(it.deletedAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })),
-          h('button.btn.small', { onclick: async () => { await restore(it.id); repaint(); } }, 'Restore'),
-          h('button.btn.small.danger', { onclick: async () => { if (!(await UI.confirmBox('Delete forever?', '“' + it.label + '” will be gone for good. This cannot be undone.', 'Delete forever', true))) return; await bp.call('bin:delete', it.id); repaint(); } }, 'Delete forever')));
-      }
-      if (items.length) c.appendChild(h('div.row-flex', null, h('span.grow'), h('button.btn.small.danger', { onclick: async () => { if (!(await UI.confirmBox('Empty the Recycle bin?', items.length + ' item(s) will be gone for good. This cannot be undone.', 'Empty bin', true))) return; await bp.call('bin:empty'); repaint(); } }, 'Empty Recycle bin')));
+          h('span.bin-date', null, when(it.deletedAt)),
+          h('button.btn', { onclick: async e => { e.preventDefault(); await restore(it.id); toast('Restored'); repaint(); } }, 'Restore'));
+        box.addEventListener('change', () => { if (box.checked) picked.add(it.id); else picked.delete(it.id); el.classList.toggle('on', box.checked); paintBar(); });
+        list.appendChild(el);
+        return { box, el };
+      });
+      paintBar();
       p.appendChild(c);
     },
 

@@ -40,12 +40,14 @@
       }
       // Shared workspaces on other PCs that this PC hasn't added yet
       const paintAvail = av => {
-        const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id));
+        const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id) && !SharedUI.isHidden(a.id));
         for (const inv of (S.settings.invites || [])) if (!S.library.campuses.some(c => c.id === inv.w) && !add.some(a => a.id === inv.w)) add.push({ id: inv.w, name: inv.n, color: inv.c, invite: inv });
         wrap.querySelectorAll('.campus-group.add-shared').forEach(x => x.remove());
         if (!add.length || $('#home').hidden) return;
         const row = h('div.campus-group.add-shared', null, h('span', null, 'Shared with you'), h('small', null, 'Add one to use it here too'),
-          h('div.campus-add-list', null, ...add.map(a => h('button.btn', { style: { '--c': a.color || '#4c7dff' }, title: a.invite ? 'Shared by ' + (a.invite.f || 'another PC') : 'From ' + (a.sharedBy || 'another PC'), onclick: async () => { if (await (a.invite ? SharedUI.acceptInvite(a.invite) : SharedUI.join(a))) Home.show(); } }, h('span.share-dot'), a.name))));
+          h('div.campus-add-list', null, ...add.map(a => h('div.add-chip', { style: { '--c': a.color || '#4c7dff' } },
+            h('button.btn', { title: a.invite ? 'Shared by ' + (a.invite.f || 'another PC') : 'From ' + (a.sharedBy || 'another PC'), onclick: async () => { if (await (a.invite ? SharedUI.acceptInvite(a.invite) : SharedUI.join(a))) Home.show(); } }, h('span.share-dot'), a.name),
+            h('button.add-x', { title: 'Decline', 'aria-label': 'Decline ' + a.name, onclick: () => SharedUI.decline(a) }, UI.icon('x', 12))))));
         wrap.appendChild(row);
       };
       const none = !S.library.campuses.length;
@@ -181,7 +183,7 @@
           list.append(h('div.nw-join-empty', null, 'Sharing isn’t set up on this PC yet.'), SharedUI.box({ compact: true, onChange: async r => { if (r) { list.innerHTML = ''; list.append(h('div.nw-join-empty', null, h('span.spin'), 'Looking…')); fill(await SharedUI.refresh()); } } }));
           count.textContent = ''; return;
         }
-        const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id));
+        const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id) && !SharedUI.isHidden(a.id));
         for (const inv of (S.settings.invites || [])) if (!S.library.campuses.some(c => c.id === inv.w) && !add.some(a => a.id === inv.w)) add.push({ id: inv.w, name: inv.n, color: inv.c, invite: inv });
         count.textContent = add.length ? String(add.length) : '';
         if (!add.length) { list.append(h('div.nw-join-empty', null, 'No shared workspaces to add right now. Share one from another PC (Settings → Workspaces → Share…) and it appears here.')); return; }
@@ -190,6 +192,7 @@
           list.append(h('div.nw-join-row', { style: { '--c': a.color || '#4c7dff' } },
             h('div.campus-logo.small', null, h('span', null, (a.name || '?')[0].toUpperCase())),
             h('div.grow', null, h('div.nw-join-name', null, a.name, a.hasPin ? h('span.nw-lock', { title: 'Needs a PIN' }, UI.icon('lock', 13)) : null), h('div.nw-join-meta', null, 'Shared by ' + (a.sharedBy || 'another PC') + (pcs.length ? ' · also on ' + pcs.slice(0, 2).join(', ') + (pcs.length > 2 ? ' +' + (pcs.length - 2) : '') : ''))),
+            h('button.btn.small.ghost', { onclick: async e => { await SharedUI.decline(a); e.target.closest('.nw-join-row').remove(); } }, 'Decline'),
             h('button.btn.small', { onclick: async e => { const b = e.currentTarget; b.disabled = true; if (await (a.invite ? SharedUI.acceptInvite(a.invite) : SharedUI.join(a))) done(); else b.disabled = false; } }, UI.icon('plus', 12), ' Add')));
         }
       };
@@ -359,22 +362,13 @@
       { sep: true },
       window.SharedUI && SharedUI.isShared(c.id) ? { label: 'Show its folder', icon: 'folder', onClick: async () => { const r = await bp.call('access:folder', c.id); if (r && r.error) toast(r.error, 'warn'); } } : null,
       window.SharedUI && SharedUI.isShared(c.id)
-        ? { label: 'Stop sharing on this PC…', onClick: async () => { if (await SharedUI.leave(c, false)) Home.show(); } }
+        ? { label: SharedUI.roleOf(c.id) === 'owner' ? 'Stop sharing on this PC…' : 'Leave this shared workspace…', onClick: async () => { if (await SharedUI.leave(c, false)) Home.show(); } }
         : { label: 'Share this workspace…', onClick: async () => { if (await SharedUI.share(c)) Home.show(); } },
       { label: 'Share with…', icon: 'mail', onClick: () => SharedUI.shareWith(c) },
       window.SharedUI && SharedUI.isShared(c.id) ? { label: 'Manage access…', icon: 'lock', onClick: () => SharedUI.manage(c) } : null,
       { label: 'Paste picture as logo', onClick: async () => { const f = await bp.call('clipboard:imageToMedia'); if (!f) return toast('Copy a picture first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Home.show(); toast('Logo updated'); } },
       { sep: true },
-      { label: 'Delete workspace…', danger: true, onClick: async () => {
-        const pls = Object.values(S.playlists).filter(p => S.wsOf(p) === c.id);
-        if (!(await confirmBox('Delete “' + c.name + '”?', (pls.length ? 'Its ' + pls.length + ' playlist(s) will move to the Recycle bin too. ' : '') + 'You can restore it from Settings → Recycle bin for 30 days.', 'Move to Recycle bin', true))) return;
-        // A shared workspace is only removed from this PC; other PCs keep it.
-        if (window.SharedUI && SharedUI.isShared(c.id)) { await bp.call('shared:leave', c.id); const w = Object.assign({}, S.settings.shared.workspaces); delete w[c.id]; S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: w }); }
-        for (const p of pls) S.deletePlaylist(p.id);
-        await S.binPut('workspace', c, c.name);
-        S.library.campuses = S.library.campuses.filter(x => x !== c);
-        S.saveLibrary(); Home.show(); toast('Workspace moved to the Recycle bin');
-      } }
+      { label: window.SharedUI && SharedUI.isShared(c.id) && SharedUI.roleOf(c.id) !== 'owner' ? 'Delete from this PC…' : 'Delete workspace…', danger: true, onClick: async () => { if (await SharedUI.deleteWorkspace(c)) Home.show(); } }
     ]);
   }
   document.addEventListener('DOMContentLoaded', () => {

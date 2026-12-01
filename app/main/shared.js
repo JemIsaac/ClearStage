@@ -131,13 +131,14 @@ class Shared {
   // ClearStage keeps this list in the shared folder and every PC follows it: removed PCs stop syncing,
   // view-only PCs receive changes but never send them. (Who can open the folder itself is up to OneDrive.)
   accessOf(id, dir) { const d = dir || this.dirOf(id); const a = d ? readJSON(path.join(d, 'access.json'), {}) : {}; return { people: a.people || {}, invites: a.invites || [], removed: a.removed || {} }; }
-  saveAccess(id, a) { const d = this.dirOf(id); if (!d) throw new Error('That shared workspace can’t be found'); this.ownWriteAt = Date.now(); writeAtomic(path.join(d, 'access.json'), JSON.stringify(a, null, 1)); }
+  saveAccess(id, a, dir) { const d = dir || this.dirOf(id); if (!d) throw new Error('That shared workspace can’t be found'); this.ownWriteAt = Date.now(); writeAtomic(path.join(d, 'access.json'), JSON.stringify(a, null, 1)); }
   roleOf(id, pc = this.pcId()) {
     if (id === LIB) return 'edit';
     const d = this.dirOf(id); if (!d) return 'edit';
     const a = this.accessOf(id), ws = readJSON(path.join(d, 'workspace.json'), {});
     if (a.removed[pc]) return 'removed';
     if (ws.ownerPc === pc) return 'owner';
+    if (!ws.ownerPc && pc === this.pcId() && ws.sharedBy && ws.sharedBy === this.pcName()) return 'owner';   // shared before owners were recorded
     return (a.people[pc] && a.people[pc].role) || 'edit';
   }
   canManage(id) { const r = this.roleOf(id); return r === 'owner' || r === 'edit'; }
@@ -168,6 +169,10 @@ class Shared {
     if (!this.canManage(id)) throw new Error('Only people who can edit can invite someone');
     const a = this.accessOf(id), inv = { id: crypto.randomBytes(6).toString('hex'), email: String(email || '').trim(), role: role === 'view' ? 'view' : 'edit', at: Date.now(), by: this.pcName() };
     a.invites.push(inv); this.saveAccess(id, a); return inv;
+  }
+  decline(id, inviteId, dir) {
+    const a = this.accessOf(id, dir), i = a.invites.find(x => x.id === inviteId);
+    if (i) { i.declined = Date.now(); this.saveAccess(id, a, dir); }
   }
   cancelInvite(id, inviteId) {
     if (!this.canManage(id)) throw new Error('Only people who can edit can cancel an invite');
@@ -207,11 +212,13 @@ class Shared {
     const c = this.cfg(), w = Object.assign({}, c.workspaces); delete w[id];
     this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: w }) });
     const st = readJSON(this.stateFile(), {}); delete st[id]; writeAtomic(this.stateFile(), JSON.stringify(st));
-    const d = this.dirOf(id); if (d) { try { fs.unlinkSync(path.join(d, 'pcs', this.pcId() + '.json')); } catch (e) {} }
+    const d = this.dirOf(id); if (d) { try { fs.unlinkSync(path.join(d, 'pcs', this.pcId() + '.json')); } catch (e) {} try { const a = this.accessOf(id, d); if (a.people[this.pcId()]) { delete a.people[this.pcId()]; this.saveAccess(id, a, d); } } catch (e) {} }
     this.publishStatus();
   }
   // Stop sharing everywhere: removes the shared copy (each PC keeps its own copy as a local workspace).
   unshare(id) {
+    const d0 = this.dirOf(id), ws0 = d0 ? readJSON(path.join(d0, 'workspace.json'), {}) : {};
+    if (ws0.ownerPc && ws0.ownerPc !== this.pcId()) throw new Error('Only the PC that shared it can remove it for everyone');
     this.leave(id);
     const dir = this.dirOf(id);
     if (dir && fs.existsSync(path.join(dir, 'workspace.json'))) fs.rmSync(dir, { recursive: true, force: true });
@@ -349,7 +356,17 @@ class Shared {
 
   async syncSpace(wsId) {
     const dir = this.dirOf(wsId);
-    if (!dir) return { sent: 0, got: 0 };
+    if (!dir) {
+      // Deleted by the PC that shared it? Only if the place it lived is reachable and it stays missing.
+      const own = this.ownDir(wsId), parent = own ? path.dirname(own) : this.root();
+      this.missing = this.missing || {};
+      if (wsId !== LIB && parent && fs.existsSync(parent)) {
+        this.missing[wsId] = (this.missing[wsId] || 0) + 1;
+        if (this.missing[wsId] >= 3) { delete this.missing[wsId]; this.leave(wsId); this.log('shared workspace deleted by its owner', wsId); if (this.onRemoved) this.onRemoved({ id: wsId, deleted: true }); }
+      }
+      return { sent: 0, got: 0 };
+    }
+    if (this.missing) delete this.missing[wsId];
     const role = this.roleOf(wsId), canEdit = role !== 'view';
     if (role === 'removed') {               // removed by someone who manages it: keep this PC's copy, stop syncing
       const name = readJSON(path.join(dir, 'workspace.json'), {}).name;
