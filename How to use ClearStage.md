@@ -135,7 +135,7 @@ Settings → Shared workspaces → **Set up sharing** walks you through it: on t
 
 **Workspaces shared with you:** they appear under **Shared with you** on the home screen. Click one to add it, or the **×** to decline. An invite asks **Add workspace**, **Not now** or **Decline**. To leave one you've added, right-click it → **Leave this shared workspace…** (or the **Leave** button in Manage access). This PC keeps a copy, stops syncing and is taken off the access list. To take the folder out of your OneDrive too, right-click it there → **Remove shortcut**.
 
-**Deleting a shared workspace:** if your PC shared it, **Delete workspace…** removes it from the shared folder for everyone; other PCs keep their own copy. If it was shared with you, **Delete from this PC…** only removes it here.
+**Deleting a shared workspace:** if your PC shared it, **Delete workspace…** removes it from the shared folder and from every PC that has it (each of those PCs keeps a copy in its Recycle bin for 30 days). If it was shared with you, **Delete from this PC…** only removes it here. **Stop sharing everywhere** is different: it removes the shared copy but every PC keeps its own.
 
 ## If something goes wrong
 

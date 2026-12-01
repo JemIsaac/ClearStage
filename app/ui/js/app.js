@@ -172,11 +172,19 @@
     if (window.Universal) Universal.init();
     // An invite link was clicked ("Share with…" on another PC)
     bp.on('invite', inv => SharedUI.acceptInvite(inv));
-    bp.on('shared:removed', w => {
+    bp.on('shared:removed', async w => {
       const ws = Object.assign({}, (S.settings.shared || {}).workspaces); delete ws[w.id];
       S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: ws });
-      const name = w.name || ((S.library.campuses.find(c => c.id === w.id) || {}).name) || 'a shared workspace';
-      UI.toast(w.deleted ? '“' + name + '” was deleted by the PC that shared it. Your copy stays here as a workspace on this PC only.' : 'This PC was removed from “' + name + '”. Its copy stays here as a workspace on this PC only.', 'warn');
+      const c = S.library.campuses.find(x => x.id === w.id), name = w.name || (c && c.name) || 'a shared workspace';
+      if (w.deleted && c) {
+        // The PC that shared it deleted it, so it goes from here too (into the Recycle bin, in case).
+        if (S.campus === c.id) Home.show();
+        for (const p of Object.values(S.playlists).filter(p => S.wsOf(p) === c.id)) S.deletePlaylist(p.id);
+        await S.binPut('workspace', c, c.name);
+        S.library.campuses = S.library.campuses.filter(x => x.id !== c.id);
+        S.saveLibrary();
+        UI.toast('“' + name + '” was deleted by the PC that shared it. It’s in the Recycle bin for 30 days if you need it.', 'warn');
+      } else UI.toast(w.stopped ? '“' + name + '” is no longer shared. Your copy stays here as a workspace on this PC only.' : 'This PC was removed from “' + name + '”. Its copy stays here as a workspace on this PC only.', 'warn');
       if (!$('#home').hidden) Home.show();
     });
     if (data.invite) setTimeout(() => SharedUI.acceptInvite(data.invite), 600);

@@ -80,7 +80,7 @@
       ? 'The shared copy is removed, so no other PC can add “' + c.name + '” any more. Every PC that already has it keeps its own copy as a workspace only on that PC.'
       : '“' + c.name + '” stays on this PC with everything in it, but stops updating. Other PCs keep sharing it.';
     if (!(await confirmBox(everywhere ? 'Stop sharing “' + c.name + '” everywhere?' : 'Stop sharing on this PC?', msg, everywhere ? 'Stop sharing everywhere' : 'Stop sharing here', everywhere))) return false;
-    const r = await bp.call(everywhere ? 'shared:unshare' : 'shared:leave', c.id);
+    const r = await bp.call(everywhere ? 'shared:unshare' : 'shared:leave', c.id, 'stop');
     if (r && r.__error) { toast(r.__error, 'error'); return false; }
     const w = Object.assign({}, (S.settings.shared || {}).workspaces); delete w[c.id];
     S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: w });
@@ -549,11 +549,11 @@
     const shared = SharedUI.isShared(c.id), owner = shared && SharedUI.roleOf(c.id) === 'owner';
     const title = shared ? (owner ? 'Delete “' + c.name + '” for everyone?' : 'Delete “' + c.name + '” from this PC?') : 'Delete “' + c.name + '”?';
     const body = shared
-      ? (owner ? 'You shared it, so it’s also removed from the shared folder and stops syncing on every PC. Those PCs keep their own copy. ' : 'It was shared with you, so it stays in the shared folder and on everyone else’s PCs. ') + plText + 'This PC’s copy can be restored from the Recycle bin for 30 days.'
+      ? (owner ? 'You shared it, so it’s removed from the shared folder and from every PC that has it (they get a copy in their Recycle bin for 30 days). ' : 'It was shared with you, so it stays in the shared folder and on everyone else’s PCs. ') + plText + 'This PC’s copy can be restored from the Recycle bin for 30 days.'
       : plText + 'You can restore it from Settings → Recycle bin for 30 days.';
     if (!(await confirmBox(title, body, owner ? 'Delete for everyone' : 'Move to Recycle bin', true))) return false;
     if (shared) {
-      const r = await bp.call(owner ? 'shared:unshare' : 'shared:leave', c.id);   // stop syncing first, so deleting here isn't sent to others
+      const r = await bp.call(owner ? 'shared:unshare' : 'shared:leave', c.id, 'delete');   // stop syncing first, so deleting here isn't sent to others
       if (r && r.__error) { toast(r.__error, 'error'); return false; }
       const w = Object.assign({}, (S.settings.shared || {}).workspaces); delete w[c.id];
       S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: w });

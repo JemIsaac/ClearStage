@@ -35,7 +35,7 @@ const hashOf = o => { if (!o) return ''; const c = Object.assign({}, o); delete 
 function writeAtomic(f, text) { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = f + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, f); }
 const pinHash = (pin, salt) => crypto.createHash('sha256').update(salt + ':' + String(pin).trim()).digest('hex');
 
-const MOVED = 'moved.json';
+const MOVED = 'moved.json', ENDED = 'ended workspaces.json';
 const isInside = (child, parent) => { const r = path.relative(parent, child); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
 const countFiles = d => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? countFiles(path.join(d, e.name)) : /\.tmp$/.test(e.name) ? 0 : 1; } catch (e) {} return n; };
 
@@ -216,11 +216,14 @@ class Shared {
     this.publishStatus();
   }
   // Stop sharing everywhere: removes the shared copy (each PC keeps its own copy as a local workspace).
-  unshare(id) {
+  // mode 'delete': other PCs delete it too; 'stop': they keep their own copy
+  unshare(id, mode) {
     const d0 = this.dirOf(id), ws0 = d0 ? readJSON(path.join(d0, 'workspace.json'), {}) : {};
     if (ws0.ownerPc && ws0.ownerPc !== this.pcId()) throw new Error('Only the PC that shared it can remove it for everyone');
     this.leave(id);
     const dir = this.dirOf(id);
+    const root = this.root();
+    if (root && dir && path.dirname(dir) === root) { try { const f = path.join(root, ENDED), e = readJSON(f, {}); e[id] = { mode: mode === 'delete' ? 'delete' : 'stop', at: Date.now(), by: this.pcName() }; writeAtomic(f, JSON.stringify(e, null, 1)); } catch (x) {} }
     if (dir && fs.existsSync(path.join(dir, 'workspace.json'))) fs.rmSync(dir, { recursive: true, force: true });
   }
   markJoined(id, dir) { const c = this.cfg(); this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: Object.assign({}, c.workspaces, { [id]: Object.assign({ at: Date.now() }, dir ? { dir } : {}) }) }) }); }
@@ -362,7 +365,12 @@ class Shared {
       this.missing = this.missing || {};
       if (wsId !== LIB && parent && fs.existsSync(parent)) {
         this.missing[wsId] = (this.missing[wsId] || 0) + 1;
-        if (this.missing[wsId] >= 3) { delete this.missing[wsId]; this.leave(wsId); this.log('shared workspace deleted by its owner', wsId); if (this.onRemoved) this.onRemoved({ id: wsId, deleted: true }); }
+        if (this.missing[wsId] >= 3) {
+          delete this.missing[wsId];
+          const ended = (this.root() && readJSON(path.join(this.root(), ENDED), {})[wsId]) || null;
+          this.leave(wsId); this.log('shared workspace ended by its owner', wsId, ended && ended.mode);
+          if (this.onRemoved) this.onRemoved({ id: wsId, deleted: !ended || ended.mode === 'delete', stopped: !!ended && ended.mode === 'stop' });
+        }
       }
       return { sent: 0, got: 0 };
     }

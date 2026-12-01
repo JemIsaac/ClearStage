@@ -557,7 +557,7 @@ function ipc() {
   h('shared:share', (campus, pin) => { const r = shared.share(campus, pin); shared.start(); return r; });
   h('shared:join', (id, pin, inviteId, dir) => { const r = shared.join(id, pin, inviteId, dir); shared.start(); return r; });
   h('shared:leave', id => { shared.leave(id); shared.start(); return true; });
-  h('shared:unshare', id => { try { shared.unshare(id); } catch (e) { return { __error: e.message }; } shared.start(); return true; });
+  h('shared:unshare', (id, mode) => { try { shared.unshare(id, mode); } catch (e) { return { __error: e.message }; } shared.start(); return true; });
   h('shared:now', () => shared.run());
   h('shared:setName', name => { store.saveSettings({ shared: Object.assign({}, store.settings.shared, { pcName: String(name || '').trim().slice(0, 40) }) }); shared.seenAt = {}; shared.kick(200); return true; });
   h('shared:chooseRoot', async () => {
