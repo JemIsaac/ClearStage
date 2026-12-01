@@ -623,7 +623,7 @@
   SharedUI.moveLocation = async c => {
     const w = await bp.call('ws:where', c.id);
     const here = !w.shared ? 'pc' : w.inRoot ? 'root' : 'own';
-    const nowText = here === 'pc' ? 'Only on this PC' : here === 'root' ? 'In the shared folder' + (w.team ? ' (' + w.team + ')' : '') : 'In its own folder';
+    const nowText = here === 'pc' ? 'Only on this PC' : 'Shared';
     const nowPath = here === 'pc' ? w.dataDir : w.dir;
     const owner = !w.shared || w.role === 'owner' || w.role === 'edit';
     const done = async (r, msg) => { if (r) { await SharedUI.refresh(); toast(msg); if (window.Home && !$('#home').hidden) Home.show(); } };
@@ -634,11 +634,7 @@
         nowPath ? h('button.btn', { onclick: () => here === 'pc' ? bp.call('open:dataFolder') : bp.call('access:folder', c.id) }, UI.icon('folder', 14), 'Show in File Explorer') : null),
       h('div.sh-choices.col', null,
         opt('pc', 'monitor', 'Only on this PC', w.shared ? 'Stops sharing it here. This PC keeps a copy with everything in it.' : 'Not shared with anyone.', async () => done(await SharedUI.leave(c, false), 'Now only on this PC')),
-        opt('root', 'sync', w.root ? 'The shared folder' + (w.team ? ' · ' + w.team : '') : 'Set up a shared folder…', w.root ? short(w.root) : 'Share it through OneDrive, SharePoint or a network drive.', async () => {
-          if (!w.shared) return done(await SharedUI.share(c, { noPin: true }), 'Moved to the shared folder');
-          const r = await moving('Moving “' + c.name + '”', () => bp.call('ws:moveTo', c.id, null)); done(r, 'Moved to the shared folder');
-        }, w.shared && !owner),
-        opt('own', 'folder', 'Another folder…', 'Pick any OneDrive, SharePoint or network folder. Good for keeping one campus’s workspace in that campus’s folder.', async () => {
+        opt('pick', 'folder', w.shared ? 'Move to another folder…' : 'Another folder…', 'Pick any OneDrive, SharePoint or network folder.', async () => {
           const f = await bp.call('dialog:folder'); if (!f) return;
           if (!w.shared) return done(await SharedUI.share(c, { noPin: true, base: f }), 'Moved to ' + short(f));
           const r = await moving('Moving “' + c.name + '”', () => bp.call('ws:moveTo', c.id, f)); done(r, 'Moved to ' + short(f));

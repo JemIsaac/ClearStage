@@ -129,7 +129,7 @@ If phones can't connect, allow ClearStage through Windows Firewall on this PC (p
 
 Settings → Shared workspaces → **Set up sharing** walks you through it: on the first PC it makes a shared folder (OneDrive is recommended), on the others you find that same folder, then you give each PC a name. Sharing a workspace from its right-click menu starts the same steps if sharing isn't set up yet. You can share single workspaces, and the whole Library with **Shared Library**. Each PC keeps its own copy and always plays from it, so a network drop never stops a show. If both PCs change the same item, the newest change wins and the older one is kept in a backups folder.
 
-**Move one workspace:** right-click it → **Move location…** and choose **Only on this PC**, **The shared folder**, or **Another folder…** (for example a campus's own OneDrive or SharePoint folder). Everything is copied and checked before it moves, and other PCs that have it follow it to the new folder by themselves if they can open it.
+**Move one workspace:** right-click it → **Move location…** and choose **Only on this PC** or **Another folder…** (any OneDrive, SharePoint or network folder). Everything is copied and checked before it moves, and other PCs that have it follow it to the new folder by themselves if they can open it.
 
 **Two ways to share:**
 
