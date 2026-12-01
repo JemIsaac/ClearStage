@@ -4,14 +4,15 @@
   const { h, $, toast, field, select, seg } = UI;
   const Set = window.Settings = {};
   const TABS = [
-    ['general', 'General', 'sliders'], ['display', 'Interface size', 'zoom'], ['screens', 'Screens & output', 'monitor'],
+    ['general', 'General', 'sliders'], ['display', 'Appearance', 'palette'], ['screens', 'Screens & output', 'monitor'],
     ['workspaces', 'Workspaces & logos', 'home'], ['themes', 'Themes', 'palette'], ['bible', 'Bible & songs', 'book'], ['plugins', 'Plugins', 'puzzle'],
     ['remote', 'Phone remote', 'phone'], ['sync', 'Shared workspaces', 'sync'], ['uo', 'Universal output', 'split'], ['keys', 'Keyboard shortcuts', 'keyboard'],
     ['bin', 'Recycle bin', 'trash'], ['backups', 'Backups & data', 'save'], ['about', 'About & help', 'info']
   ];
   // Search index: [tab, card key, title, extra words people might type]
   const INDEX = [
-    ['general', 'pptx', 'PowerPoint import', 'ppt pptx slides exact editable powerpoint import fonts keynote'],
+    ['general', 'pptx', 'PowerPoint import', 'ppt pptx slides exact editable powerpoint import fonts keynote ask each time remember'],
+    ['display', 'accent', 'Highlight colour', 'accent colour color highlight theme blue green buttons selection appearance'],
     ['uo', 'control', 'Control another PC’s screens', 'universal output another pc remote screens network control other computer hall drive'],
     ['uo', 'allow', 'Let other PCs use this PC’s screens', 'universal output allow other pc control my screens take over pin'],
     ['about', 'updates', 'App updates', 'update upgrade new version check for updates install latest'],
@@ -161,7 +162,8 @@
           S.settings.setupNeeded ? h('span.hint', null, 'Not finished yet') : null),
         chk('Ask before closing ClearStage', S.settings.confirmClose !== false, v => save({ confirmClose: v }))));
       p.appendChild(card('pptx', 'PowerPoint import', null,
-        seg([['exact', 'Exact (looks identical)'], ['editable', 'Editable (change the text)']], imp().pptxMode || 'exact', v => setImp({ pptxMode: v })),
+        chk('Ask each time', imp().pptxAsk !== false, v => { setImp({ pptxAsk: v }); repaint(); }, 'Choose Exact or Editable whenever you add a PowerPoint.'),
+        imp().pptxAsk === false ? h('div', null, h('p.hint', null, 'Always use:'), seg([['exact', 'Exact (looks identical)'], ['editable', 'Editable (change the text)']], imp().pptxMode || 'exact', v => setImp({ pptxMode: v }))) : null,
         h('p.hint', null, 'Exact needs PowerPoint installed on this PC.')));
       const cur = S.settings.transition || { type: 'cut' };
       p.appendChild(card('transition', 'Default transition', 'Used when a slide has no transition of its own.',
@@ -178,6 +180,15 @@
     },
 
     display(p, repaint) {
+      const ACC = [['#4c7dff', 'Blue'], ['#22a06b', 'Green'], ['#14a3a3', 'Teal'], ['#8b5cf6', 'Purple'], ['#e0457b', 'Pink'], ['#ef7d22', 'Orange'], ['#e5484d', 'Red'], ['#d4a72c', 'Gold']];
+      const acc = (S.settings.accent || '#4c7dff').toLowerCase();
+      const pick = async c => { App.applyAccent(c); await save({ accent: c }); repaint(); };
+      const custom = h('input.color', { type: 'color', value: acc, title: 'Any colour' });
+      custom.addEventListener('change', () => pick(custom.value));
+      p.appendChild(card('accent', 'Highlight colour', 'Used for buttons, selections and other highlights.',
+        h('div.acc-row', null, ...ACC.map(([c, n]) => h('button.acc-sw' + (c === acc ? '.on' : ''), { style: { '--sw': c }, title: n, 'aria-label': n, onclick: () => pick(c) })),
+          h('label.acc-custom', null, custom, h('span', null, ACC.some(x => x[0] === acc) ? 'Custom…' : 'Custom'))),
+        h('div.row-flex', null, h('button.btn.small.primary', null, 'Example button'), h('span.hint', null, ACC.find(x => x[0] === acc) ? ACC.find(x => x[0] === acc)[1] : acc.toUpperCase()))));
       const cur = Math.round((S.settings.uiScale || 1) * 100);
       const label = h('span.scale-val', null, cur + '%');
       const range = h('input.scale-range', { type: 'range', min: 60, max: 160, step: 5, value: cur });

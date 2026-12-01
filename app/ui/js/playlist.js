@@ -484,9 +484,10 @@
   S.on('campus', P.schedule);
   S.on('reload', P.schedule);
   document.addEventListener('DOMContentLoaded', () => {
-    const pick = $('#playlistPick'); let clickT = null;
-    pick.addEventListener('click', e => { if (pick.querySelector('input')) return; clearTimeout(clickT); if (picker) { P.closePicker(); return; } const r = pick.getBoundingClientRect(); clickT = setTimeout(() => P.switchMenu(r.left, r.bottom + 4), 230); });
-    pick.addEventListener('dblclick', e => { clearTimeout(clickT); P.closePicker(); UI.closeMenu(); P.renameInline(); });
+    const pick = $('#playlistPick');
+    // Opens straight away; a double-click closes it again and renames the playlist instead.
+    pick.addEventListener('click', e => { if (pick.querySelector('input') || e.detail > 1) return; if (picker) { P.closePicker(); return; } const r = pick.getBoundingClientRect(); P.switchMenu(r.left, r.bottom + 4); });
+    pick.addEventListener('dblclick', e => { P.closePicker(); UI.closeMenu(); P.renameInline(); });
     pick.addEventListener('contextmenu', e => { e.preventDefault(); const pl = S.playlist(); if (pl) P.itemMenu(e.clientX, e.clientY, pl); });
     $('#playlistMenuBtn').addEventListener('click', e => { const r = e.target.getBoundingClientRect(); P.menu(r.left, r.bottom + 4); });
     // Drop a Word/text run sheet onto the playlist header bar = build sections from it.

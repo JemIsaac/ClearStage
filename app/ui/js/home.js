@@ -85,7 +85,7 @@
       const url = (r.urls && r.urls[0]) || r.url;
       row('phone', 'Phone remote', S.settings.remote && S.settings.remote.enabled === false ? 'Turned off in Settings' : url ? url : 'Not running', h('button.btn.small.ghost', { onclick: () => Settings.open('remote') }, 'Set up'));
       const sh = (S.settings.shared || {}).root;
-      row('sync', 'Shared workspaces', sh ? 'On · ' + String(sh).split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') : 'Not set up', h('button.btn.small.ghost', { onclick: () => sh ? Settings.open('sync') : SharedUI.setup().then(() => Home.paintSide()) }, sh ? 'Manage' : 'Set up'));
+      row('sync', 'Shared workspaces', sh ? 'On · ' + String(sh).split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') : 'Not set up', sh ? h('span.hs-acts', null, h('button.btn.small.ghost', { title: 'Open it in File Explorer, e.g. to share it with another PC', onclick: async () => { const e = await bp.call('shared:reveal'); if (e) toast(e, 'warn'); } }, 'Show folder'), h('button.btn.small.ghost', { onclick: () => Settings.open('sync') }, 'Manage')) : h('button.btn.small.ghost', { onclick: () => SharedUI.setup().then(() => Home.paintSide()) }, 'Set up'));
       const up = window.SharedUI && SharedUI.update;
       const ready = up && up.available && up.ready;
       row('download', 'Version ' + (S.version || ''), ready ? 'Version ' + up.version + ' is ready to install' : up && up.downloading ? 'Downloading version ' + up.version + '…' : 'Updates install by themselves',
@@ -346,6 +346,7 @@
       { label: 'Copy', onClick: () => { Home.copied = c.id; toast('Copied “' + c.name + '” — right-click the home screen and Paste to duplicate it'); } },
       { label: 'Duplicate (with its playlists)', onClick: () => Home.duplicate(c.id) },
       { sep: true },
+      window.SharedUI && SharedUI.isShared(c.id) ? { label: 'Show shared folder', icon: 'folder', onClick: async () => { const e = await bp.call('shared:reveal'); if (e) toast(e, 'warn'); } } : null,
       window.SharedUI && SharedUI.isShared(c.id)
         ? { label: 'Stop sharing on this PC…', onClick: async () => { if (await SharedUI.leave(c, false)) Home.show(); } }
         : { label: 'Share this workspace…', onClick: async () => { if (await SharedUI.share(c)) Home.show(); } },

@@ -121,7 +121,32 @@
     inFlight.set(key, p);
     return p;
   };
+  // PowerPoint: Exact or Editable? Asks each time unless "Remember my choice" was ticked (Settings → General).
+  Importer.askPptx = names => new Promise(resolve => {
+    const { h } = UI;
+    const d = S.settings.importDefaults || {};
+    if (d.pptxAsk === false || UI.isQuiet()) return resolve(d.pptxMode || 'exact');
+    const remember = h('input', { type: 'checkbox' });
+    let done = false;
+    const go = (m, mode) => { if (done) return; done = true; m.close();
+      if (mode && remember.checked) S.saveSettings({ importDefaults: Object.assign({}, S.settings.importDefaults, { pptxMode: mode, pptxAsk: false }) });
+      resolve(mode); };
+    const opt = (mode, title, text, rec) => h('button.sh-choice' + (rec ? '.rec' : ''), { onclick: () => go(m, mode) }, h('span.sh-ico', null, UI.icon(mode === 'exact' ? 'image' : 'text', 18)), h('span.sh-ct', null, h('strong', null, title), h('small', null, text)));
+    const m = UI.modal(names.length === 1 ? 'Add “' + names[0] + '”' : 'Add ' + names.length + ' PowerPoints', body => body.append(
+      h('p.muted', null, 'How should ClearStage bring in the slides?'),
+      h('div.sh-choices', null,
+        opt('exact', 'Exact', 'Looks exactly like PowerPoint. The text can’t be changed. Needs PowerPoint on this PC.', (d.pptxMode || 'exact') === 'exact'),
+        opt('editable', 'Editable', 'Slides you can change in ClearStage. Complex layouts and animations may not survive.', d.pptxMode === 'editable')),
+      h('label.check', { style: { marginTop: '16px' } }, remember, h('span', null, 'Remember my choice and stop asking (change it in Settings → General)'))
+    ), { width: 560, buttons: [{ label: 'Cancel', onClick: () => { if (!done) { done = true; m.close(); resolve(null); } } }], onClose: () => { if (!done) { done = true; resolve(null); } } });
+  });
   const importPathsNow = async (paths, opts = {}) => {
+    const ppts = paths.filter(p => /\.(pptx?|ppsx?)$/i.test(p));
+    if (ppts.length && !opts.pptxMode) {
+      const mode = await Importer.askPptx(ppts.map(shortName));
+      if (!mode) { paths = paths.filter(p => !ppts.includes(p)); if (!paths.length) return []; }
+      else opts = Object.assign({}, opts, { pptxMode: mode });
+    }
     const job = 'imp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const j = Importer.track(job, opts.progressTitle || 'Importing', paths.length);
     // PDFs are drawn here (after the main import), so their share of the bar fills during that step

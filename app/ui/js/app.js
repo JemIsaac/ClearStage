@@ -45,6 +45,17 @@
     return closeAsk;
   };
 
+  // Highlight colour (Settings → Appearance). Text on it turns dark when the colour is light, so it stays readable.
+  App.applyAccent = c => {
+    const ok = /^#[0-9a-f]{6}$/i.test(c || ''); const col = ok ? c : '#4c7dff';
+    const root = document.documentElement.style;
+    if (!ok || col.toLowerCase() === '#4c7dff') { root.removeProperty('--accent'); root.removeProperty('--on-accent'); return; }
+    const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    const L = 0.2126 * lin(parseInt(col.slice(1, 3), 16)) + 0.7152 * lin(parseInt(col.slice(3, 5), 16)) + 0.0722 * lin(parseInt(col.slice(5, 7), 16));
+    root.setProperty('--accent', col);
+    root.setProperty('--on-accent', (1.05 / (L + 0.05)) >= 3 ? '#fff' : '#10141c');
+  };
+
   // Keyboard shortcut overlay (press ? or F12).
   App.shortcuts = () => {
     const km = Live.keymap();
@@ -76,6 +87,7 @@
     const data = await bp.call('init');
     S.load(data);
     S.version = data.version; S.displays = data.displays || []; S.remote = data.remote || {};
+    App.applyAccent(S.settings.accent);
     // A separate test copy: say so everywhere, so it's never mistaken for the real one
     if (data.instance) {
       S.instance = data.instance; document.title = data.instance.name;
