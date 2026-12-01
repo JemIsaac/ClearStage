@@ -316,20 +316,20 @@ class Shared {
   start() {
     clearInterval(this.timer); this.stopWatch();
     if (!this.active()) { this.status.state = 'off'; this.publishStatus(); return; }
-    this.timer = setInterval(() => this.kick(0), 20000);
+    this.timer = setInterval(() => this.kick(0), 10000);
     this.watchers = [];
     for (const d of [this.root(), ...this.ownDirs()].filter(Boolean)) {
       try {
         const w = fs.watch(d, { recursive: true }, (ev, name) => {
           if (!name || /\.tmp$|[\\/]?pcs[\\/]/.test(name)) return;
           if (Date.now() - this.ownWriteAt < 2500) return;                  // our own writes
-          this.kick(1500);
+          this.kick(600);
         });
         w.on('error', () => { try { w.close(); } catch (e) {} });
         this.watchers.push(w);
       } catch (e) {}
     }
-    this.kick(1500);
+    this.kick(500);
   }
   active() { return (this.spaces().length > 0 || (!!this.root() && !!this.team())) && (!!this.root() || this.ownDirs().length > 0); }
   stopWatch() { for (const w of this.watchers || []) { try { w.close(); } catch (e) {} } this.watchers = []; }
@@ -337,7 +337,7 @@ class Shared {
   kick(delay) {
     if (!this.active()) return;
     clearTimeout(this.kickT);
-    this.kickT = setTimeout(() => this.run(), delay === undefined ? 1500 : delay);
+    this.kickT = setTimeout(() => this.run(), delay === undefined ? 700 : delay);
   }
   // Another PC moved the shared folder: it leaves moved.json behind, so follow it here too.
   followMove() {
@@ -373,7 +373,7 @@ class Shared {
     this.running = true;
     try {
       if (this.root() && !fs.existsSync(this.root())) throw new Error('Can’t reach the shared folder: ' + this.root());
-      this.status.state = 'syncing'; this.publishStatus();
+      const t0 = Date.now(); this.status.state = 'syncing'; this.status.since = t0; this.publishStatus(true);
       let sent = 0, got = 0;
       try { this.autoAdd(); } catch (e) { this.log('team', e); }
       for (const id of this.spaces()) { const r = await this.syncSpace(id); sent += r.sent; got += r.got; }
@@ -531,10 +531,12 @@ class Shared {
     const refs = objs => { const out = new Set(); const s = JSON.stringify(objs); for (const m of s.matchAll(/"([A-Za-z0-9_-]+\.[A-Za-z0-9]{2,5})"/g)) out.add(m[1]); return out; };
     const wsName = wsId === LIB ? 'Library' : (readJSON(path.join(dir, 'workspace.json'), {}).name || 'Workspace');
     const up = canEdit ? [...refs(Object.values(L))].filter(f => haveL.has(f) && !haveR.has(f)) : [];
-    await this.transfer('up', wsId, wsName, up.map(f => [path.join(mediaDir, f), path.join(rMedia, f)]), () => { sent++; });
-    let newMedia = false;
     const down = [...refs(Object.values(R))].filter(f => haveR.has(f) && !haveL.has(f));
-    await this.transfer('down', wsId, wsName, down.map(f => [path.join(rMedia, f), path.join(mediaDir, f)]), () => { newMedia = true; got++; });
+    // Copying pictures and videos happens in the background, so a big video never holds up
+    // playlists and slides syncing.
+    this.queueMedia('up', wsId, wsName, up.map(f => [path.join(mediaDir, f), path.join(rMedia, f)]));
+    this.queueMedia('down', wsId, wsName, down.map(f => [path.join(rMedia, f), path.join(mediaDir, f)]));
+    const newMedia = false;
 
     if (tombChanged) { this.ownWriteAt = Date.now(); writeAtomic(path.join(dir, 'deleted.json'), JSON.stringify(tombR)); }
     stAll[wsId] = st; writeAtomic(this.stateFile(), JSON.stringify(stAll));
@@ -562,11 +564,31 @@ class Shared {
     const tmp = dst + '.' + process.pid + '.tmp';
     if (!onBytes) { await fsp.copyFile(src, tmp); await fsp.rename(tmp, dst); return; }
     await new Promise((ok, bad) => {
-      const r = fs.createReadStream(src), w = fs.createWriteStream(tmp);
+      const r = fs.createReadStream(src, { highWaterMark: 4 << 20 }), w = fs.createWriteStream(tmp, { highWaterMark: 4 << 20 });
       r.on('data', b => onBytes(b.length)); r.on('error', bad); w.on('error', bad); w.on('finish', ok);
       r.pipe(w);
     });
     await fsp.rename(tmp, dst);
+  }
+  queueMedia(dir, wsId, name, pairs) {
+    this.mq = this.mq || []; this.mqKeys = this.mqKeys || new Set();
+    const fresh = pairs.filter(([, dst]) => !this.mqKeys.has(dst));
+    if (!fresh.length) return;
+    fresh.forEach(([, dst]) => this.mqKeys.add(dst));
+    this.mq.push({ dir, wsId, name, pairs: fresh });
+    this.pumpMedia();
+  }
+  async pumpMedia() {
+    if (this.mqBusy) return; this.mqBusy = true;
+    try {
+      while (this.mq && this.mq.length) {
+        const job = this.mq.shift();
+        let got = 0;
+        await this.transfer(job.dir, job.wsId, job.name, job.pairs, () => { got++; });
+        job.pairs.forEach(([, dst]) => this.mqKeys.delete(dst));
+        if (job.dir === 'down' && got && this.onApply) this.onApply({ media: true, docs: [], playlists: [], folders: [], themes: [], campuses: [], removeDocs: [], removePlaylists: [], removeFolders: [] });
+      }
+    } finally { this.mqBusy = false; }
   }
   // Copy media files, telling the app how far along it is (so a big download isn't a mystery).
   async transfer(dir, wsId, name, pairs, onDone) {

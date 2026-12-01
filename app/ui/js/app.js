@@ -19,6 +19,24 @@
   // Media copying to or from the shared folder: say so, with how far along it is.
   const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB';
   App.transferText = t => (t.dir === 'up' ? 'Sending ' : 'Downloading ') + (t.total === 1 ? '1 file' : (t.done + 1 > t.total ? t.total : t.done + 1) + ' of ' + t.total + ' files') + (t.totalBytes ? ' · ' + mb(t.bytes) + ' of ' + mb(t.totalBytes) : '');
+  // A thin bar along the top of the window while syncing (only if it takes a moment, so quick checks don't flicker).
+  let syncShowT = null;
+  App.paintSyncBar = () => {
+    const st = (window.SharedUI && SharedUI.status) || {}, t = st.transfer;
+    let bar = document.getElementById('syncBar');
+    if (!bar) { bar = h('div#syncBar', { hidden: true, title: 'Syncing shared workspaces' }, h('span')); document.body.appendChild(bar); }
+    const busy = st.state === 'syncing' || !!t;
+    if (t) {
+      clearTimeout(syncShowT); syncShowT = null;
+      bar.hidden = false; bar.classList.remove('indet');
+      bar.firstChild.style.width = Math.min(100, Math.round(t.totalBytes ? t.bytes / t.totalBytes * 100 : t.done / t.total * 100)) + '%';
+      bar.title = App.transferText(t);
+    } else if (busy) {
+      if (bar.hidden && !syncShowT) syncShowT = setTimeout(() => { syncShowT = null; const s2 = (SharedUI.status || {}); if (s2.state === 'syncing' || s2.transfer) { bar.hidden = false; bar.classList.add('indet'); bar.firstChild.style.width = ''; bar.title = 'Syncing shared workspaces…'; App.paintSyncBar(); } }, 600);
+    } else { clearTimeout(syncShowT); syncShowT = null; bar.hidden = true; }
+    const pill = $('#syncXfer');
+    if (pill && !t) { pill.hidden = !(busy && !bar.hidden); if (!pill.hidden) { pill.innerHTML = ''; pill.style.setProperty('--p', '0%'); pill.append(h('span.spin'), h('span', null, 'Syncing…')); pill.title = 'Syncing shared workspaces'; pill.onclick = () => Settings.open('sync'); } }
+  };
   App.paintTransfer = () => {
     const t = ((window.SharedUI && SharedUI.status) || {}).transfer;
     const pct = t ? Math.min(100, Math.round(t.totalBytes ? t.bytes / t.totalBytes * 100 : t.done / t.total * 100)) : 0;
@@ -137,7 +155,7 @@
     bp.on('output:preview', on => { S.previewOut = !!on; Live.renderPanel(); });
     bp.call('output:preview').then(on => { S.previewOut = !!on; Live.renderPanel(); }).catch(() => {});
     bp.on('output:gameInput', d => UI.quietly(() => Live.gameOp(d.elId, d.op, d.args)));
-    bp.on('shared:status', st => { SharedUI.status = st; App.paintSync(); App.paintTransfer(); });
+    bp.on('shared:status', st => { SharedUI.status = st; App.paintSync(); App.paintTransfer(); App.paintSyncBar(); });
     bp.on('shared:apply', patch => SharedUI.apply(patch));
     // Settings changed by ClearStage itself (shared folder, PC name, backups…): keep this window's copy the same
     bp.on('settings:changed', s => { if (s && typeof s === 'object') Object.assign(S.settings, s); });
