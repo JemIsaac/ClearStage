@@ -35,7 +35,7 @@ const hashOf = o => { if (!o) return ''; const c = Object.assign({}, o); delete 
 function writeAtomic(f, text) { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = f + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, f); }
 const pinHash = (pin, salt) => crypto.createHash('sha256').update(salt + ':' + String(pin).trim()).digest('hex');
 
-const MOVED = 'moved.json', ENDED = 'ended workspaces.json';
+const MOVED = 'moved.json', ENDED = 'ended workspaces.json', TEAM = 'ClearStage team.json';
 const isInside = (child, parent) => { const r = path.relative(parent, child); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
 const countFiles = d => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? countFiles(path.join(d, e.name)) : /\.tmp$/.test(e.name) ? 0 : 1; } catch (e) {} return n; };
 
@@ -127,6 +127,30 @@ class Shared {
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
+  // ---- Team folder ----
+  // A shared folder can be a team folder: every PC that uses it gets every workspace shared in it,
+  // with no invites. Good for one school or church team that shares one OneDrive/SharePoint folder.
+  team(root = this.root()) { const t = root ? readJSON(path.join(root, TEAM), null) : null; return t && t.team ? t : null; }
+  setTeam(on, name) {
+    const root = this.root(); if (!root) throw new Error('Set up sharing first');
+    const f = path.join(root, TEAM);
+    if (on) writeAtomic(f, JSON.stringify({ team: true, name: String(name || '').trim().slice(0, 60) || 'Team', by: this.pcName(), at: Date.now() }, null, 1));
+    else try { fs.unlinkSync(f); } catch (e) {}
+    this.kick(300);
+  }
+  autoAdd() {
+    if (!this.team() || this.cfg().autoAdd === false) return 0;
+    const hidden = this.cfg().hidden || [];
+    let n = 0;
+    for (const a of this.available()) {
+      if (a.joined || hidden.includes(a.id) || this.roleOf(a.id) === 'removed') continue;
+      const ws = readJSON(path.join(this.dirOf(a.id), 'workspace.json'), {});
+      if (ws.pinHash) continue;                                   // PIN-protected ones still need the PIN
+      this.markJoined(a.id); n++; this.log('team: added', a.name);
+    }
+    return n;
+  }
+
   // ---- Who has access ----
   // ClearStage keeps this list in the shared folder and every PC follows it: removed PCs stop syncing,
   // view-only PCs receive changes but never send them. (Who can open the folder itself is up to OneDrive.)
@@ -222,7 +246,8 @@ class Shared {
   }
   leave(id) {
     const c = this.cfg(), w = Object.assign({}, c.workspaces); delete w[id];
-    this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: w }) });
+    const hidden = this.team() ? [...new Set([...(c.hidden || []), id])] : c.hidden;   // a team folder would add it straight back
+    this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: w }, hidden ? { hidden } : {}) });
     const st = readJSON(this.stateFile(), {}); delete st[id]; writeAtomic(this.stateFile(), JSON.stringify(st));
     const d = this.dirOf(id); if (d) { try { fs.unlinkSync(path.join(d, 'pcs', this.pcId() + '.json')); } catch (e) {} try { const a = this.accessOf(id, d); if (a.people[this.pcId()]) { delete a.people[this.pcId()]; this.saveAccess(id, a, d); } } catch (e) {} }
     this.publishStatus();
@@ -238,7 +263,7 @@ class Shared {
     if (root && dir && path.dirname(dir) === root) { try { const f = path.join(root, ENDED), e = readJSON(f, {}); e[id] = { mode: mode === 'delete' ? 'delete' : 'stop', at: Date.now(), by: this.pcName() }; writeAtomic(f, JSON.stringify(e, null, 1)); } catch (x) {} }
     if (dir && fs.existsSync(path.join(dir, 'workspace.json'))) fs.rmSync(dir, { recursive: true, force: true });
   }
-  markJoined(id, dir) { const c = this.cfg(); this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: Object.assign({}, c.workspaces, { [id]: Object.assign({ at: Date.now() }, dir ? { dir } : {}) }) }) }); }
+  markJoined(id, dir) { const c = this.cfg(); this.store.saveSettings({ shared: Object.assign({}, c, { hidden: (c.hidden || []).filter(x => x !== id) }, { workspaces: Object.assign({}, c.workspaces, { [id]: Object.assign({ at: Date.now() }, dir ? { dir } : {}) }) }) }); }
   campusOf(ws) { const c = Object.assign({}, ws); for (const k of ['sharedBy', 'ownerPc', 'created', 'pinSalt', 'pinHash']) delete c[k]; return c; }
   // Ask OneDrive to keep the shared files on this PC (so videos are never "cloud only" at showtime).
   pin(dir) { if (process.platform !== 'win32') return; try { require('child_process').spawn('attrib.exe', ['+P', '-U', dir + '\\*', '/S', '/D'], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); } catch (e) {} }
@@ -262,7 +287,7 @@ class Shared {
     }
     this.kick(1500);
   }
-  active() { return this.spaces().length > 0 && (!!this.root() || this.ownDirs().length > 0); }
+  active() { return (this.spaces().length > 0 || (!!this.root() && !!this.team())) && (!!this.root() || this.ownDirs().length > 0); }
   stopWatch() { for (const w of this.watchers || []) { try { w.close(); } catch (e) {} } this.watchers = []; }
   stop() { clearInterval(this.timer); this.stopWatch(); clearTimeout(this.kickT); }
   kick(delay) {
@@ -306,6 +331,7 @@ class Shared {
       if (this.root() && !fs.existsSync(this.root())) throw new Error('Can’t reach the shared folder: ' + this.root());
       this.status.state = 'syncing'; this.publishStatus();
       let sent = 0, got = 0;
+      try { this.autoAdd(); } catch (e) { this.log('team', e); }
       for (const id of this.spaces()) { const r = await this.syncSpace(id); sent += r.sent; got += r.got; }
       const lost = Object.keys(this.unreachable || {}).filter(id => this.joined().includes(id));
       this.status = Object.assign(this.status, { state: lost.length ? 'error' : 'ok', last: Date.now(), message: lost.length ? 'Can’t find the folder for ' + lost.length + ' shared workspace' + (lost.length === 1 ? '' : 's') + '. It may still be downloading, or its OneDrive shortcut was removed.' : sent || got ? `Sent ${sent}, received ${got}` : 'Up to date' });
@@ -324,6 +350,7 @@ class Shared {
     const spaces = {};
     try { for (const a of this.available()) if (a.joined) spaces[a.id] = { name: a.name, pcs: a.pcs, role: this.roleOf(a.id) }; } catch (e) {}
     this.status.spaces = spaces; this.status.pcName = this.pcName(); this.status.root = this.root();
+    try { const t = this.team(); this.status.team = t ? t.name : null; } catch (e) {}
     if (this.onStatus) this.onStatus(this.status);
   }
 
@@ -575,4 +602,4 @@ async function findRoots(extraDirs, budgetMs = 2500) {
 Shared.cloudBases = cloudBases; Shared.kindOf = kindOf; Shared.findRoots = findRoots; Shared.NEW_ROOT = NEW_ROOT;
 
 Shared.LIB = LIB;
-module.exports = { isInside, countFiles, Shared, ROOT_NAME, hashOf };
+module.exports = { TEAM, isInside, countFiles, Shared, ROOT_NAME, hashOf };

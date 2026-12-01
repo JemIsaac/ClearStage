@@ -158,6 +158,8 @@
       name.addEventListener('input', paintPreview);
       const shareTo = h('input.input', { type: 'email', placeholder: 'Optional: their email' });
       let shareRole = 'edit'; const shareSeg = SharedUI.roleSeg(shareRole, v => { shareRole = v; });
+      const team = ((window.SharedUI && SharedUI.status) || {}).team;
+      const teamBox = h('input', { type: 'checkbox', checked: true });
       const create = async () => {
         const n = name.value.trim(); if (!n) { name.focus(); name.classList.add('shake'); setTimeout(() => name.classList.remove('shake'), 400); return; }
         if (busy) return; busy = true;
@@ -166,6 +168,7 @@
         const ws = { id: BPModel.uid('ws'), name: n, subtitle: sub.value.trim(), color, logo };
         S.library.campuses.push(ws);
         S.saveLibrary(); toast('Made “' + n + '”'); done();
+        if (team && teamBox.checked && !to) { await S.flush(); if (await SharedUI.share(ws, { noPin: true })) Home.show(); }
         if (to) { await S.flush(); await SharedUI.shareWith(ws, { to: to.split(/[,;\s]+/).filter(Boolean).join('; '), role: shareRole }); Home.show(); }
       };
       name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
@@ -210,7 +213,8 @@
               h('label.nw-field', null, h('span', null, 'Subtitle'), sub),
               h('div.nw-field', null, h('span', null, 'Colour'), swatches),
               h('div.nw-field', null, h('span', null, 'Logo'), h('div.row-flex', null, logoBtn, clearLogo)),
-              h('label.nw-field', null, h('span', null, 'Share with'), shareTo),
+              team ? h('label.nw-field.nw-team', null, h('span', null, 'Team'), h('span.nw-team-row', null, teamBox, 'Share with ' + team)) : null,
+              h('label.nw-field', null, h('span', null, team ? 'Also invite' : 'Share with'), shareTo),
               h('div.nw-field.nw-share-role', null, h('span', null, ''), shareSeg)
             )),
           join);

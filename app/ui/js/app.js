@@ -211,6 +211,7 @@
       if (!$('#home').hidden) Home.show();
     });
     if (data.invite) setTimeout(() => SharedUI.acceptInvite(data.invite), 600);
+    else setTimeout(() => { if (!UI.modalOpen()) SharedUI.offerTeam().catch(() => {}); }, 5000);   // a team folder on this PC? offer to join
     // First time on this PC: the setup tour (can be closed and finished later)
     if (window.Setup && Setup.needed() && !rec) setTimeout(() => Setup.open(), 350);
   }

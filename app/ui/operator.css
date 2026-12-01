@@ -1250,3 +1250,11 @@ button.hs-row:hover { background: var(--raise); }
 .campus-dl { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 8px 10px; border-radius: 8px; background: rgba(10, 12, 18, .82); color: #fff; font-size: 12px; display: flex; flex-direction: column; gap: 6px; font-variant-numeric: tabular-nums; }
 .campus-dl-bar { height: 4px; border-radius: 2px; background: rgba(255,255,255,.15); overflow: hidden; }
 .campus-dl-bar span { display: block; height: 100%; background: var(--accent); transition: width .3s; }
+.sh-team { display: flex; align-items: center; gap: 16px; margin-top: 14px; padding: 14px 16px; border: 1px solid var(--line2); border-radius: 10px; }
+.sh-team.on { border-color: color-mix(in srgb, var(--accent) 45%, var(--line2)); background: var(--accent-soft); }
+.sh-team .grow { display: flex; flex-direction: column; gap: 4px; }
+.sh-team small { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.sh-auto { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; cursor: pointer; }
+.sh-auto input, .nw-team-row input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.sh-choices.col { display: flex; flex-direction: column; gap: 10px; }
+.nw-team-row { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg) !important; }

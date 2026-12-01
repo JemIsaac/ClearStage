@@ -184,9 +184,41 @@
           h('button.btn.small', { onclick: () => SharedUI.find(r => afterChange(r, () => { paint(); opts.onChange && opts.onChange(r); }), true) }, 'Change…'),
           inf.exists ? h('button.btn.small', { title: 'Copy the shared folder somewhere else and switch every PC to it', onclick: async () => { const r = await SharedUI.moveShared(); if (r) { paint(); opts.onChange && opts.onChange(r.to); } } }, 'Move…') : null,
           h('button.btn.small.ghost', { onclick: async () => { if (!(await confirmBox('Turn off sharing on this PC?', 'Workspaces already shared stay here with everything in them, but stop updating. Nothing is deleted.', 'Turn off'))) return; await bp.call('shared:setRoot', null); await afterChange(null, () => { paint(); opts.onChange && opts.onChange(null); }); } }, 'Turn off')));
+      if (inf.exists && inf.kind !== 'local' && !opts.compact) box.append(teamPanel(inf, paint));
     };
     box.repaint = paint; paint();
     return box;
+  };
+  // Team folder: everyone using the folder gets every shared workspace, no invites.
+  const teamPanel = (inf, repaint) => {
+    if (!inf.team) return h('div.sh-team', null,
+      h('div.grow', null, h('strong', null, 'Sharing with a team?'), h('small', null, 'Make this a team folder and every PC that uses it gets every shared workspace automatically. No invites needed. Best when your whole team can already open this folder.')),
+      h('button.btn', { onclick: async () => { if (await SharedUI.makeTeam()) repaint(); } }, 'Make it a team folder…'));
+    const auto = h('input', { type: 'checkbox', checked: inf.autoAdd, onchange: async () => { await bp.call('shared:autoAdd', auto.checked); toast(auto.checked ? 'New team workspaces will be added here' : 'Add team workspaces yourself from Shared with you'); } });
+    return h('div.sh-team.on', null,
+      h('div.grow', null, h('strong', null, 'Team folder: ' + inf.team), h('small', null, 'Every PC that uses this folder gets every shared workspace automatically.'),
+        h('label.sh-auto', null, auto, h('span', null, 'Add new team workspaces to this PC automatically'))),
+      h('button.btn.ghost', { onclick: async () => { if (!(await confirmBox('Stop being a team folder?', 'Workspaces already added stay on every PC. New ones won’t be added automatically; people add them from Shared with you or by invite.', 'Stop'))) return; await bp.call('shared:setTeam', false); repaint(); } }, 'Stop team folder'));
+  };
+  SharedUI.makeTeam = async () => {
+    const name = await ask('Name the team', '', { placeholder: 'e.g. AV team, Production crew', ok: 'Make team folder', message: 'Every PC that uses this shared folder will get every workspace shared in it automatically. Make sure everyone who should have them can open the folder (in OneDrive or SharePoint, share the folder with them or their group).' });
+    if (name === null) return false;
+    const r = await bp.call('shared:setTeam', true, name || 'Team');
+    if (r && r.error) { toast(r.error, 'error'); return false; }
+    await SharedUI.refresh(); toast('This is now a team folder'); return true;
+  };
+  // Found a team folder on this PC and sharing isn't set up: offer to join it in one click.
+  SharedUI.offerTeam = async () => {
+    if ((S.settings.shared || {}).root || (S.settings.ui || {}).teamOffered) return;
+    const sug = await bp.call('shared:suggest').catch(() => null);
+    const t = sug && (sug.found || []).find(f => f.team);
+    if (!t || (S.settings.shared || {}).root) return;
+    S.saveSettings({ ui: Object.assign({}, S.settings.ui, { teamOffered: true }) });
+    if (!(await confirmBox('Join “' + t.team + '”?', 'This PC can open the team’s shared folder (' + short(t.path) + '). Join it to get the team’s ' + (t.workspaces.length === 1 ? 'workspace' : t.workspaces.length + ' workspaces') + ' here, kept up to date automatically.', 'Join team'))) return;
+    const root = await bp.call('shared:setRoot', t.path); await afterChange(root);
+    const name = await ask('Name this PC', (S.settings.shared || {}).pcName || '', { placeholder: 'e.g. Hall PC, Studio laptop', ok: 'Done', message: 'The team sees this name next to anything changed from here.' });
+    if (name && name.trim()) await bp.call('shared:setName', name.trim());
+    toast('Joined ' + t.team + '. Workspaces appear as they download.');
   };
 
   // ---- Guided setup: what sharing is, first PC or joining, then naming this PC ----
@@ -229,7 +261,16 @@
     }, { width: 620, buttons: [{ label: 'Cancel', onClick: c => c() }] , onClose: () => {} });
     const sug = await bp.call('shared:suggest').catch(() => ({ bases: [], found: [] }));
     list.innerHTML = '';
-    const pick = async (fn) => { const r = await fn(); if (!r) return; m.close(); toast('Sharing is set up'); done && done(r); SharedUI.invite(true); };
+    const pick = async (fn) => {
+      const r = await fn(); if (!r) return; m.close();
+      const mode = await new Promise(res => UI.modal('Who will you share with?', h('div.sh-choices.col', null,
+        h('button.sh-choice', { onclick: () => { res('team'); UI.closeTopModal(); } }, h('span.sh-ico', null, UI.icon('home', 18)), h('span.sh-ct', null, h('strong', null, 'My team'), h('small', null, 'Everyone who can open this folder gets every shared workspace automatically. Share the folder with your team once.'))),
+        h('button.sh-choice', { onclick: () => { res('invite'); UI.closeTopModal(); } }, h('span.sh-ico', null, UI.icon('mail', 18)), h('span.sh-ct', null, h('strong', null, 'People I invite'), h('small', null, 'Share each workspace with someone by email. They only get the ones you invite them to.')))),
+        { width: 560, buttons: [], onClose: () => res('invite') }));
+      if (mode === 'team') await SharedUI.makeTeam();
+      toast('Sharing is set up'); done && done(r);
+      if (mode !== 'team') SharedUI.invite(true);
+    };
     if (sug.found.length) {
       list.append(h('div.sh-sub', null, 'Already on this PC'));
       for (const f of sug.found) list.append(h('button.sh-opt', { onclick: () => pick(() => bp.call('shared:setRoot', f.path)) },

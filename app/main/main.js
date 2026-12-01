@@ -581,13 +581,13 @@ function ipc() {
   // Easy sharing: where could the shared folder go, is there one already, and how to share it
   h('shared:suggest', async () => {
     const found = await Shared.findRoots([]);
-    return { bases: Shared.cloudBases(), found: found.map(f => Object.assign(f, Shared.kindOf(f.path))), root: (store.settings.shared || {}).root || null };
+    return { bases: Shared.cloudBases(), found: found.map(f => Object.assign(f, Shared.kindOf(f.path), { team: (shared.team(f.path) || {}).name || null })), root: (store.settings.shared || {}).root || null };
   });
   h('shared:create', base => {
     const root = path.join(base, Shared.NEW_ROOT); fs.mkdirSync(root, { recursive: true });
     store.saveSettings({ shared: Object.assign({}, store.settings.shared, { root }) }); shared.start(); return root;
   });
-  h('shared:info', () => { const root = (store.settings.shared || {}).root || null; return Object.assign({ root, exists: !!(root && fs.existsSync(root)), count: root ? shared.available().length : 0, pcName: shared.pcName() }, Shared.kindOf(root, srcDir())); });
+  h('shared:info', () => { const root = (store.settings.shared || {}).root || null; return Object.assign({ root, exists: !!(root && fs.existsSync(root)), count: root ? shared.available().length : 0, pcName: shared.pcName(), team: (shared.team() || {}).name || null, autoAdd: (store.settings.shared || {}).autoAdd !== false }, Shared.kindOf(root, srcDir())); });
   h('shared:reveal', () => { const root = (store.settings.shared || {}).root; if (!root || !fs.existsSync(root)) return 'The shared folder can’t be found'; shell.showItemInFolder(root); return null; });
   h('shared:setRoot', p => { if (!p) { store.saveSettings({ shared: Object.assign({}, store.settings.shared, { root: null }) }); shared.start(); return null; } const root = Shared.resolveRoot(p); fs.mkdirSync(root, { recursive: true }); store.saveSettings({ shared: Object.assign({}, store.settings.shared, { root }) }); shared.start(); return root; });
   h('libbackup:setDir', p => { store.saveSettings({ libraryBackupDir: p || null }); if (p) { fs.mkdirSync(p, { recursive: true }); libBackup.run(true); } return libBackup.root(); });
@@ -700,6 +700,8 @@ function ipc() {
   h('access:owner', (id, pc) => tryIt(() => shared.setOwner(id, pc)));
   h('access:remove', (id, pc) => tryIt(() => shared.removePc(id, pc)));
   h('access:cancelInvite', (id, inv) => tryIt(() => shared.cancelInvite(id, inv)));
+  h('shared:setTeam', (on, name) => { try { shared.setTeam(on, name); shared.start(); shared.publishStatus(); return { ok: true }; } catch (e) { return { error: e.message }; } });
+  h('shared:autoAdd', on => { store.saveSettings({ shared: Object.assign({}, store.settings.shared, { autoAdd: !!on }) }); shared.start(); return true; });
   h('shared:move', async dest => { try { return await shared.moveTo(dest); } catch (e) { return { error: e.message }; } });
   h('session:clean', () => { recovered = null; return true; });
   h('bin:put', (kind, data, label) => store.binPut(kind, data, label));
