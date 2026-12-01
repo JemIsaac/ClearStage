@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open in ClearStage</title>
+<meta name="robots" content="noindex">
+<style>
+  :root { --bg: #0f1218; --card: #171b23; --line: rgba(255,255,255,.08); --fg: #e8ebf1; --muted: #9aa3b2; --accent: #4c7dff; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f4f5f8; --card: #fff; --line: rgba(0,0,0,.08); --fg: #171b23; --muted: #5d6573; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px; background: var(--bg); color: var(--fg);
+         font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif; }
+  .card { width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 32px 28px; text-align: center; }
+  .mark { width: 56px; height: 56px; margin: 0 auto 16px; border-radius: 12px; display: grid; place-items: center; color: #fff;
+          font-size: 26px; font-weight: 600; background: var(--ws, var(--accent)); }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+  p { margin: 0 0 24px; color: var(--muted); }
+  a.btn { display: inline-block; padding: 10px 20px; border-radius: 8px; background: var(--accent); color: #fff; text-decoration: none; font-weight: 500; }
+  a.btn:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+  .small { margin: 24px 0 0; font-size: 13px; }
+  .small a { color: inherit; }
+</style>
+</head>
+<body>
+<main class="card">
+  <div class="mark" id="mark">C</div>
+  <h1 id="title">A ClearStage workspace was shared with you</h1>
+  <p id="sub">ClearStage should open by itself. If it doesn’t, click the button.</p>
+  <a class="btn" id="open" href="#">Open in ClearStage</a>
+  <p class="small">Don’t have ClearStage yet? <a href="https://github.com/JemIsaac/ClearStage/releases/latest">Download it</a>, install it, then click the link in the email again.</p>
+</main>
+<script>
+  // The invite stays in the part of the link after "#", which is never sent to any server.
+  var hash = location.hash.replace(/^#/, '');
+  var link = 'clearstage://join/#' + hash;
+  document.getElementById('open').href = link;
+  try {
+    var m = hash.match(/(?:^|&)d=([^&]+)/);
+    var d = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+    if (d.n) {
+      document.title = d.n + ' · ClearStage';
+      document.getElementById('title').textContent = '“' + d.n + '” was shared with you';
+      document.getElementById('mark').textContent = d.n.trim().charAt(0).toUpperCase();
+      if (d.f) document.getElementById('sub').textContent = 'Shared from ' + d.f + '. ClearStage should open by itself. If it doesn’t, click the button.';
+    }
+    if (/^#[0-9a-f]{3,8}$/i.test(d.c || '')) document.getElementById('mark').style.setProperty('--ws', d.c);
+  } catch (e) {}
+  if (hash) setTimeout(function () { location.href = link; }, 300);
+</script>
+</body>
+</html>

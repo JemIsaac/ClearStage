@@ -129,6 +129,8 @@ If phones can't connect, allow ClearStage through Windows Firewall on this PC (p
 
 Settings → Shared workspaces → **Set up sharing** walks you through it: on the first PC it makes a shared folder (OneDrive is recommended), on the others you find that same folder, then you give each PC a name. Sharing a workspace from its right-click menu starts the same steps if sharing isn't set up yet. You can share single workspaces, and the whole Library with **Shared Library**. Each PC keeps its own copy and always plays from it, so a network drop never stops a show. If both PCs change the same item, the newest change wins and the older one is kept in a backups folder.
 
+**Share with someone by email:** right-click a workspace → **Share with…**, type their email and press **Write email**. Outlook opens with the invite written; press Send. When they click the link, ClearStage opens on their PC and asks to add the workspace. It also waits under **Shared with you** on their home screen. They need access to the shared folder too: if ClearStage says it can't see it, share that folder with them in OneDrive.
+
 ## If something goes wrong
 
 - If ClearStage closes unexpectedly, reopen it. It goes straight back to the same slide, and videos and music carry on from where they were.
@@ -142,7 +144,4 @@ Settings → Shared workspaces → **Set up sharing** walks you through it: on t
 - **Your playlists, library, media and settings:** `%APPDATA%\ClearStage` (Settings → Backups & data → Open folder).
 - **Shared workspaces and Library backups:** the folders you choose in Settings → Shared workspaces and Settings → Backups & data, usually in OneDrive.
 - **Nothing is kept in the folder you downloaded,** so it's safe to delete.
-- **Each workspace on the home screen shows where it's saved.** Click that line to open the folder, or to move it:
-  - **Move this PC's data folder…** (also in Settings → Backups & data → Move…) copies everything to the folder you pick, checks the copy, then uses it. The old folder is kept until you delete it.
-  - **Move the shared folder…** (also in Settings → Shared workspaces → Move…) copies every shared workspace to the new place. Other PCs follow it by themselves if they can reach it, such as the same OneDrive folder; if one can't, it asks for the folder to be chosen again.
-  - **Move to the shared folder** / **Keep only on this PC** moves a single workspace in or out of sharing.
+- **To move where things are kept:** Settings → Backups & data → **Move…** copies this PC's data to the folder you pick, checks the copy, then uses it. Settings → Shared workspaces → **Move…** does the same for the shared folder, and other PCs follow it by themselves when they can reach the new place. The old folders are kept until you delete them.

@@ -57,6 +57,22 @@ function migrateOldName() {
   } catch (e) {}
 }
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
+
+// ---- Invites -------------------------------------------------------------------------------------
+// "Share with…" emails a link to a small web page that opens clearstage://join#d=… . Clicking it opens
+// ClearStage (or passes the link to the one already open), which offers to add the workspace.
+const INVITE_PAGE = 'https://jemisaac.github.io/ClearStage/join.html';
+let pendingInvite = null;
+function parseInvite(argv) {
+  const u = (argv || []).map(String).find(a => /^clearstage:/i.test(a)); if (!u) return null;
+  try {
+    const m = u.match(/[#?&]d=([^&#]+)/); if (!m) return null;
+    const d = JSON.parse(Buffer.from(decodeURIComponent(m[1]).replace(/-/g, '+').replace(/_/g, '/'), 'base64').toString('utf8'));
+    return d && typeof d.w === 'string' && typeof d.n === 'string' ? d : null;
+  } catch (e) { return null; }
+}
+pendingInvite = parseInvite(process.argv);
+try { if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient('clearstage', process.execPath, [require('path').resolve(process.argv[1])]); else app.setAsDefaultProtocolClient('clearstage'); } catch (e) {}
 const defaultPort = () => (INSTANCE && INSTANCE.remotePort) || 8765;
 
 // Let ClearStage's own pages treat its media files as their own, so video thumbnails and the
@@ -407,7 +423,7 @@ function quitForUpdate() { forceClose = true; if (operatorWin && !operatorWin.is
 
 function ipc() {
   const h = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { try { return await fn(...a); } catch (err) { log(ch, err); return { __error: err.message || String(err) }; } });
-  h('init', async () => Object.assign(store.loadAll(), { mediaBase: mediaBase(), thumbsBase: thumbsBase(), displays: displays(), recovered, version: app.getVersion(), remote: remote.info(), appDir: APP_DIR, instance: INSTANCE }));
+  h('init', async () => Object.assign(store.loadAll(), { invite: pendingInvite, mediaBase: mediaBase(), thumbsBase: thumbsBase(), displays: displays(), recovered, version: app.getVersion(), remote: remote.info(), appDir: APP_DIR, instance: INSTANCE }));
   const kick = () => { if (shared) shared.kick(); };
   const kickLib = () => { if (mirror) mirror.kick(); };
   h('save:doc', d => { store.saveDoc(d); kick(); if (d && d.scope === 'library') kickLib(); });
@@ -602,8 +618,6 @@ function ipc() {
   h('song:parseText', text => importer.textToDoc(text, 'Song', store.loadAll().library, { scope: 'playlist' }, false));
   h('open:dataFolder', () => shell.openPath(store.dataDir));
   // Where each workspace is saved: shared ones in their folder in the shared folder, the rest in this PC's data folder
-  const wsDir = id => (shared && ((store.settings.shared || {}).workspaces || {})[id] && shared.dirOf(id)) || store.dataDir;
-  h('ws:locations', ids => Object.fromEntries((ids || []).map(id => { const d = wsDir(id); return [id, { path: d, shared: d !== store.dataDir }]; })));
   // Move this PC's data folder: copy everything, check it, then switch. The old folder is kept.
   h('data:move', async dest => {
     if (!dest) return { error: 'No folder chosen' };
@@ -628,8 +642,35 @@ function ipc() {
     sendOp('data:reload', Object.assign(store.loadAll(), { mediaBase: mediaBase(), thumbsBase: thumbsBase() }));
     return { from, to };
   });
+  // Share with…: the invite link, and an email ready to send in the PC's mail app (Outlook)
+  h('invite:make', ws => {
+    const root = (store.settings.shared || {}).root; if (!root || !ws || !ws.id) return { error: 'Share the workspace first' };
+    const d = { w: ws.id, n: String(ws.name || 'Workspace'), c: ws.color || null, f: shared.pcName(), r: root, h: require('os').homedir() };
+    return { url: INVITE_PAGE + '#d=' + Buffer.from(JSON.stringify(d)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
+  });
+  h('invite:taken', () => { pendingInvite = null; return true; });
+  h('mail:open', ({ to, subject, body }) => shell.openExternal('mailto:' + encodeURIComponent(to || '').replace(/%40/g, '@').replace(/%2C/gi, ',').replace(/%3B/gi, ';') + '?subject=' + encodeURIComponent(subject || '') + '&body=' + encodeURIComponent(body || '')).then(() => true, e => e.message));
+  // Find the shared folder an invite points to on this PC. OneDrive paths differ between people,
+  // so try the same place under this user's folders, and under shortcuts made with "Add shortcut to My files".
+  h('invite:resolve', (inv, picked) => {
+    const has = root => { try { return fs.readdirSync(root).some(n => { try { return JSON.parse(fs.readFileSync(path.join(root, n, 'workspace.json'), 'utf8')).id === inv.w; } catch (e) { return false; } }); } catch (e) { return false; } };
+    const cands = [];
+    if (picked) cands.push(picked, Shared.resolveRoot(picked));
+    else {
+      cands.push(inv.r);
+      const home = require('os').homedir();
+      const rel = inv.h && inv.r && isInside(inv.r, inv.h) ? path.relative(inv.h, inv.r).split(/[\\/]/) : null;
+      if (rel) {
+        const bases = [home];
+        try { for (const n of fs.readdirSync(home)) { if (n.startsWith('.') || /^(AppData|Downloads|Music|Videos|Saved Games|Searches|Links|Contacts|Favorites)$/i.test(n)) continue; const b = path.join(home, n); bases.push(b); if (!/^OneDrive/i.test(n)) try { for (const m of fs.readdirSync(b)) bases.push(path.join(b, m)); } catch (e) {} } } catch (e) {}
+        for (const b of bases) for (let i = 0; i < rel.length; i++) cands.push(path.join(b, ...rel.slice(i)));
+      }
+    }
+    const seen = new Set();
+    for (const c of cands) { if (!c || seen.has(c)) continue; seen.add(c); if (fs.existsSync(c) && has(c)) return { root: c }; }
+    return { root: null };
+  });
   h('shared:move', async dest => { try { return await shared.moveTo(dest); } catch (e) { return { error: e.message }; } });
-  h('ws:reveal', id => { const d = wsDir(id); if (!d || !fs.existsSync(d)) return 'That folder can’t be found'; if (d === store.dataDir) shell.openPath(d); else shell.showItemInFolder(d); return null; });
   h('session:clean', () => { recovered = null; return true; });
   h('bin:put', (kind, data, label) => store.binPut(kind, data, label));
   h('bin:list', () => store.binList());
@@ -882,7 +923,7 @@ app.whenReady().then(async () => {
   screen.on('display-added', onDisplays);
   screen.on('display-removed', onDisplays);
 });
-app.on('second-instance', () => { if (operatorWin) { if (operatorWin.isMinimized()) operatorWin.restore(); operatorWin.focus(); } });
+app.on('second-instance', (e, argv) => { const inv = parseInvite(argv); if (inv) sendOp('invite', inv); if (operatorWin) { if (operatorWin.isMinimized()) operatorWin.restore(); operatorWin.focus(); } });
 app.on('before-quit', () => {
   // A downloaded update installs quietly as ClearStage closes (unless turned off in Settings)
   try { if (!forceClose && updateInfo && updateInfo.ready && !updateInfo.started && store && store.settings.autoUpdate !== false) runInstaller(true); } catch (e) { log('update on close', e); } try { remote.uoBroadcast('bye', { reason: 'closed' }); if (uo && uo.target) uo.disconnect(); } catch (e) {} try { if (ub) ub.make('auto'); } catch (e) { log('user backup', e); } try { fs.unlinkSync(lockFile()); } catch (e) {} if (remote) remote.stop(); if (shared) shared.stop(); if (mirror) mirror.stop(); if (updateInfo && updateInfo.available && !updateInfo.started && (store.settings.autoUpdate !== false)) runInstaller(true); });

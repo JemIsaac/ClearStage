@@ -170,6 +170,9 @@
       Home.show();
     }
     if (window.Universal) Universal.init();
+    // An invite link was clicked ("Share with…" on another PC)
+    bp.on('invite', inv => SharedUI.acceptInvite(inv));
+    if (data.invite) setTimeout(() => SharedUI.acceptInvite(data.invite), 600);
     // First time on this PC: the setup tour (can be closed and finished later)
     if (window.Setup && Setup.needed() && !rec) setTimeout(() => Setup.open(), 350);
   }

@@ -32,8 +32,7 @@
             h('div.campus-info', null,
               h('div.campus-name', null, h('span.campus-dot'), c.name),
               h('div.campus-sub', null, c.subtitle || (pls.length ? pls.length + ' playlist' + (pls.length === 1 ? '' : 's') : 'No playlists yet')),
-              h('div.campus-meta', null, last ? 'Last used ' + when(last.modified) + ' · ' + last.name : c.subtitle ? 'No playlists yet' : ''),
-              h('div.campus-where', { 'data-where': c.id, title: 'Where it’s saved', onclick: e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); whereMenu(c, r.left, r.bottom + 4); } }, UI.icon('folder', 13), h('span.cw-path', null, isSh(c) ? 'Shared folder' : 'On this PC'))),
+              h('div.campus-meta', null, last ? 'Last used ' + when(last.modified) + ' · ' + last.name : c.subtitle ? 'No playlists yet' : '')),
             h('span.campus-more', { title: 'Options', 'aria-label': 'Options', onclick: e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); wsMenu(c, r.left, r.bottom); } }, UI.icon('settings', 15)));
           btn.addEventListener('contextmenu', e => { e.preventDefault(); wsMenu(c, e.clientX, e.clientY); });
           wrap.appendChild(btn);
@@ -42,10 +41,11 @@
       // Shared workspaces on other PCs that this PC hasn't added yet
       const paintAvail = av => {
         const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id));
+        for (const inv of (S.settings.invites || [])) if (!S.library.campuses.some(c => c.id === inv.w) && !add.some(a => a.id === inv.w)) add.push({ id: inv.w, name: inv.n, color: inv.c, invite: inv });
         wrap.querySelectorAll('.campus-group.add-shared').forEach(x => x.remove());
         if (!add.length || $('#home').hidden) return;
-        const row = h('div.campus-group.add-shared', null, h('span', null, 'Shared from other PCs'), h('small', null, 'Add one to use it here too'),
-          h('div.campus-add-list', null, ...add.map(a => h('button.btn', { style: { '--c': a.color || '#4c7dff' }, onclick: async () => { if (await SharedUI.join(a)) Home.show(); } }, h('span.share-dot'), a.name))));
+        const row = h('div.campus-group.add-shared', null, h('span', null, 'Shared with you'), h('small', null, 'Add one to use it here too'),
+          h('div.campus-add-list', null, ...add.map(a => h('button.btn', { style: { '--c': a.color || '#4c7dff' }, title: a.invite ? 'Shared by ' + (a.invite.f || 'another PC') : 'From ' + (a.sharedBy || 'another PC'), onclick: async () => { if (await (a.invite ? SharedUI.acceptInvite(a.invite) : SharedUI.join(a))) Home.show(); } }, h('span.share-dot'), a.name))));
         wrap.appendChild(row);
       };
       const none = !S.library.campuses.length;
@@ -58,15 +58,6 @@
       if (grouped) { const addCard = wrap.querySelector('.campus-btn.add'), shHead = [...wrap.querySelectorAll('.campus-group')].find(g => g.textContent.startsWith('Shared') && !g.classList.contains('add-shared')); if (addCard && shHead) wrap.insertBefore(addCard, shHead); }
       if (window.SharedUI) { if (SharedUI.available) paintAvail(SharedUI.available); SharedUI.refresh().then(paintAvail); }
       Home.paintContinue();
-      // Where each workspace is saved (filled in once known)
-      bp.call('ws:locations', S.library.campuses.map(c => c.id)).then(loc => {
-        for (const el of wrap.querySelectorAll('[data-where]')) {
-          const l = loc && loc[el.dataset.where]; if (!l) continue;
-          const parts = String(l.path).split(/[\\/]/).filter(Boolean);
-          el.title = l.path + '\nClick to show it in File Explorer';
-          el.querySelector('.cw-path').textContent = (l.shared ? 'Shared · ' : 'On this PC · ') + '…\\' + parts.slice(-3).join('\\');
-        }
-      }).catch(() => {});
       Home.paintSide();
       Home.tick(); clearInterval(Home.clock); Home.clock = setInterval(() => { if ($('#home').hidden) clearInterval(Home.clock); else Home.tick(); }, 15000);
     },
@@ -185,6 +176,7 @@
           count.textContent = ''; return;
         }
         const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id));
+        for (const inv of (S.settings.invites || [])) if (!S.library.campuses.some(c => c.id === inv.w) && !add.some(a => a.id === inv.w)) add.push({ id: inv.w, name: inv.n, color: inv.c, invite: inv });
         count.textContent = add.length ? String(add.length) : '';
         if (!add.length) { list.append(h('div.nw-join-empty', null, 'No shared workspaces to add right now. Share one from another PC (Settings → Workspaces → Share…) and it appears here.')); return; }
         for (const a of add) {
@@ -345,19 +337,6 @@
     }
   };
 
-  // The "where it's saved" line: open the folder, or move the workspace / the folder it lives in.
-  function whereMenu(c, x, y) {
-    const sh = window.SharedUI && SharedUI.isShared(c.id), shareOn = !!((S.settings.shared || {}).root);
-    const after = r => { if (r) Home.show(); };
-    menu(x, y, [
-      { label: 'Show in File Explorer', icon: 'folder', onClick: async () => { const r = await bp.call('ws:reveal', c.id); if (r) toast(r, 'warn'); } },
-      { sep: true },
-      sh ? { label: 'Keep only on this PC…', onClick: async () => after(await SharedUI.leave(c, false)) }
-        : { label: shareOn ? 'Move to the shared folder…' : 'Set up sharing and share it…', onClick: async () => after(await SharedUI.share(c)) },
-      sh ? { label: 'Move the shared folder…', onClick: async () => after(await SharedUI.moveShared()) }
-        : { label: 'Move this PC’s data folder…', onClick: async () => after(await SharedUI.moveData()) }
-    ]);
-  }
   function wsMenu(c, x, y) {
     menu(x, y, [
       { label: 'Open', onClick: () => Home.enter(c.id) },
@@ -374,6 +353,7 @@
       window.SharedUI && SharedUI.isShared(c.id)
         ? { label: 'Stop sharing on this PC…', onClick: async () => { if (await SharedUI.leave(c, false)) Home.show(); } }
         : { label: 'Share this workspace…', onClick: async () => { if (await SharedUI.share(c)) Home.show(); } },
+      { label: 'Share with…', icon: 'mail', onClick: () => SharedUI.shareWith(c) },
       { label: 'Paste picture as logo', onClick: async () => { const f = await bp.call('clipboard:imageToMedia'); if (!f) return toast('Copy a picture first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Home.show(); toast('Logo updated'); } },
       { sep: true },
       { label: 'Delete workspace…', danger: true, onClick: async () => {

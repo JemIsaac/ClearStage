@@ -11,7 +11,7 @@
   SharedUI.othersText = id => { const sp = (SharedUI.status.spaces || {})[id]; const pcs = sp && sp.pcs || []; return pcs.length ? 'Also on ' + pcs.slice(0, 3).map(p => p.name + ' (' + ago(p.seen) + ')').join(', ') : 'Not on any other PC yet'; };
 
   // ---- Share a workspace from this PC ----
-  SharedUI.share = async c => {
+  SharedUI.share = async (c, opts = {}) => {
     const st = SharedUI.status;
     if (!(S.settings.shared || {}).root && !st.root) {
       const root = await SharedUI.setup();
@@ -20,7 +20,7 @@
     }
     st.root = st.root || (S.settings.shared || {}).root;
     const pin = h('input.input', { placeholder: 'Optional', maxlength: 12, inputmode: 'numeric' });
-    const ok = await new Promise(res => {
+    const ok = opts.noPin || await new Promise(res => {
       const m = UI.modal('Share “' + c.name + '”', h('div', null,
         h('p', null, 'Its playlists, library items, media and logo will be kept the same on every PC that adds it. Other workspaces stay only on this PC.'),
         h('p.hint', null, 'Shared through: ' + st.root),
@@ -405,5 +405,49 @@
     const r = await moving('Moving the shared folder', () => bp.call('shared:move', f));
     if (r) { await afterChange(r.to); toast('Shared folder moved to ' + short(r.to)); }
     return r;
+  };
+
+  // =====================================================================================
+  // Share with…  Type an email, Outlook opens with the invite written, press Send.
+  // The other person clicks the link, ClearStage opens and offers to add the workspace.
+  // =====================================================================================
+  const sameDir = (a, b) => String(a || '').replace(/[\\/]+$/, '').toLowerCase() === String(b || '').replace(/[\\/]+$/, '').toLowerCase();
+  SharedUI.shareWith = async c => {
+    if (!SharedUI.isShared(c.id) && !(await SharedUI.share(c, { noPin: true }))) return false;
+    const to = await ask('Share “' + c.name + '” with', '', { placeholder: 'name@example.com', message: 'Outlook opens with the invite written. You just press Send. Separate more than one email with commas.', ok: 'Write email' });
+    if (!to || !to.trim()) return false;
+    const r = await bp.call('invite:make', { id: c.id, name: c.name, color: c.color });
+    if (!r || r.error) { toast((r && r.error) || 'Couldn’t make the invite', 'error'); return false; }
+    const body = 'Hi,\n\nI’ve shared the ClearStage workspace “' + c.name + '” with you. Click this link to add it:\n\n' + r.url +
+      '\n\nIf ClearStage says it can’t see the shared folder, reply and I’ll share the folder with you in OneDrive.\n';
+    const ok = await bp.call('mail:open', { to: to.trim(), subject: 'ClearStage: “' + c.name + '” shared with you', body });
+    if (ok !== true) { toast('Couldn’t open your email app', 'error'); return false; }
+    toast('Your email is ready. Press Send in Outlook.');
+    return true;
+  };
+  const keepInvite = inv => { const list = (S.settings.invites || []).filter(i => i.w !== inv.w); list.push(inv); S.saveSettings({ invites: list }); };
+  const dropInvite = id => { if ((S.settings.invites || []).some(i => i.w === id)) S.saveSettings({ invites: S.settings.invites.filter(i => i.w !== id) }); };
+  SharedUI.acceptInvite = async inv => {
+    bp.call('invite:taken').catch(() => {});
+    if (S.library.campuses.some(c => c.id === inv.w)) { dropInvite(inv.w); toast('“' + inv.n + '” is already on this PC'); return true; }
+    keepInvite(inv);   // until it's added, it waits under "Shared with you" on Home
+    if (!(await confirmBox('Add “' + inv.n + '”?', (inv.f ? inv.f + ' shared' : 'Someone shared') + ' this workspace with you. Its playlists and library stay the same on both PCs.', 'Add workspace'))) { if (window.Home && !$('#home').hidden) Home.show(); return false; }
+    let r = await bp.call('invite:resolve', inv);
+    if (!r.root) {
+      if (!(await confirmBox('Can’t see the shared folder yet', 'This PC can’t reach the folder “' + inv.n + '” is kept in. Ask ' + (inv.f || 'the person who shared it') + ' to share that folder with you in OneDrive, choose “Add shortcut to My files”, wait a minute, then click “' + inv.n + '” under Shared with you on the home screen. Or find the folder yourself.', 'Find the folder…'))) { if (window.Home) Home.show(); return false; }
+      const f = await bp.call('dialog:folder'); if (!f) return false;
+      r = await bp.call('invite:resolve', inv, f);
+      if (!r.root) { toast('“' + inv.n + '” isn’t in that folder', 'warn'); return false; }
+    }
+    const cur = (S.settings.shared || {}).root;
+    if (!sameDir(cur, r.root)) {
+      if (cur && Object.keys((S.settings.shared || {}).workspaces || {}).length && !(await confirmBox('Use a different shared folder?', '“' + inv.n + '” is in a different shared folder from the one this PC uses. Switch? Workspaces in the current one stop syncing here.', 'Switch'))) return false;
+      const root = await bp.call('shared:setRoot', r.root); await afterChange(root);
+    }
+    const av = await bp.call('shared:available');
+    const item = (av || []).find(a => a.id === inv.w) || { id: inv.w, name: inv.n, color: inv.c };
+    const done = await SharedUI.join(item);
+    if (done) dropInvite(inv.w);
+    return done;
   };
 })();
