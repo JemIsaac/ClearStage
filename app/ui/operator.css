@@ -1181,3 +1181,8 @@ button.hs-row:hover { background: var(--raise); }
 .hc-ico { color: var(--dim); display: inline-grid; flex: none; }
 .home-head { display: block; }
 @media (max-width: 1400px) { .home-continue { grid-template-columns: minmax(240px, 380px) 1fr; } .hc-runbox { display: none; } }
+.sw-steps { list-style: none; margin: 16px 0 20px; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.sw-step { display: flex; gap: 12px; align-items: flex-start; }
+.sw-step > span:last-child { display: flex; flex-direction: column; gap: 2px; }
+.sw-step small { color: var(--muted); font-size: 12.5px; }
+.sw-num { width: 24px; height: 24px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; font-weight: 600; }

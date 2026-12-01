@@ -14,7 +14,7 @@
   SharedUI.share = async c => {
     const st = SharedUI.status;
     if (!(S.settings.shared || {}).root && !st.root) {
-      const root = await new Promise(res => SharedUI.start(r => res(r)));
+      const root = await SharedUI.setup();
       if (!root) return false;
       S.settings.shared = Object.assign({}, S.settings.shared, { root }); st.root = root;
     }
@@ -141,10 +141,8 @@
       if (!inf.root) {
         box.append(
           h('div.sh-choices', null,
-            h('button.sh-choice', { onclick: () => SharedUI.start(r => afterChange(r, () => { paint(); opts.onChange && opts.onChange(r); })) },
-              h('span.sh-ico', null, UI.icon('plus', 18)), h('span.sh-ct', null, h('strong', null, 'Start sharing'), h('small', null, 'This is the first PC. Make a shared folder and share workspaces from here.'))),
-            h('button.sh-choice', { onclick: () => SharedUI.find(r => afterChange(r, () => { paint(); opts.onChange && opts.onChange(r); })) },
-              h('span.sh-ico', null, UI.icon('search', 18)), h('span.sh-ct', null, h('strong', null, 'Join'), h('small', null, 'Another PC already shares workspaces. Find its folder on this PC.')))));
+            h('button.sh-choice', { onclick: () => SharedUI.setup().then(r => { if (r) afterChange(r, () => { paint(); opts.onChange && opts.onChange(r); }); }) },
+              h('span.sh-ico', null, UI.icon('share', 18)), h('span.sh-ct', null, h('strong', null, 'Set up sharing'), h('small', null, 'Keep workspaces the same on several PCs through OneDrive, SharePoint or a network drive. It walks you through it.')))));
         return;
       }
       const warn = inf.kind === 'local' || !inf.exists;
@@ -163,6 +161,37 @@
     return box;
   };
 
+  // ---- Guided setup: what sharing is, first PC or joining, then naming this PC ----
+  // Resolves with the shared folder, or null if closed.
+  SharedUI.setup = () => new Promise(resolve => {
+    let settled = false;
+    const finish = r => { if (!settled) { settled = true; resolve(r || null); } };
+    const step = (n, title, text) => h('li.sw-step', null, h('span.sw-num', null, String(n)), h('span', null, h('strong', null, title), h('small', null, text)));
+    const after = async root => {
+      m.close();
+      if (!root) return finish(null);
+      S.settings.shared = Object.assign({}, S.settings.shared, { root });
+      const st = await SharedUI.info().catch(() => ({}));
+      const name = await ask('Name this PC', (S.settings.shared || {}).pcName || st.pcName || '', { placeholder: 'e.g. Hall PC, Studio laptop', ok: 'Done', message: 'Other PCs see this name next to anything shared from here.' });
+      if (name && name.trim()) await bp.call('shared:setName', name.trim());
+      await SharedUI.refresh();
+      toast('Sharing is set up');
+      finish(root);
+    };
+    const choice = (icon, title, text, onclick) => h('button.sh-choice', { onclick }, h('span.sh-ico', null, UI.icon(icon, 18)), h('span.sh-ct', null, h('strong', null, title), h('small', null, text)));
+    const m = UI.modal('Set up sharing', body => {
+      body.append(
+        h('p.muted', null, 'Sharing keeps workspaces the same on every PC: playlists, library items, media and logos. It works through one folder that every PC can open, like OneDrive, SharePoint or a network drive.'),
+        h('ol.sw-steps', null,
+          step(1, 'Pick the shared folder', 'On the first PC, ClearStage makes it for you. On the others, you find the same folder.'),
+          step(2, 'Name this PC', 'So everyone can tell which PC changed what.'),
+          step(3, 'Share workspaces', 'Choose which workspaces to share. Each PC adds the ones it needs.')),
+        h('div.sh-choices', null,
+          choice('plus', 'This is the first PC', 'Make a new shared folder here', () => { m.close(); SharedUI.start(r => after(r)); }),
+          choice('search', 'Another PC already shares', 'Find the folder it set up', () => { m.close(); SharedUI.find(r => after(r)); })));
+    }, { width: 620, buttons: [{ label: 'Cancel', onClick: c => { c(); finish(null); } }], onClose: () => {} });
+  });
+
   // ---- First PC: pick where the shared folder goes ----
   SharedUI.start = async done => {
     let res = null;
@@ -177,7 +206,7 @@
       list.append(h('div.sh-sub', null, 'Already on this PC'));
       for (const f of sug.found) list.append(h('button.sh-opt', { onclick: () => pick(() => bp.call('shared:setRoot', f.path)) },
         h('span.sh-ico', null, UI.icon('folder', 16)),
-        h('span.sh-ct', null, h('strong', null, f.kind === 'install' ? 'The folder ClearStage was installed from' : (f.label || 'Shared folder')), h('small', { title: f.path }, short(f.path)),
+        h('span.sh-ct', null, h('strong', null, f.label || 'Shared folder'), h('small', { title: f.path }, short(f.path)),
           h('small', null, f.workspaces.length ? 'Has: ' + f.workspaces.map(w => w.name).join(', ') : 'Empty so far')),
         h('span.sh-go', null, 'Use')));
     }
@@ -198,16 +227,16 @@
   SharedUI.find = async (done, changing) => {
     const list = h('div.sh-list');
     const look = async () => {
-      list.innerHTML = ''; list.append(h('div.sh-loading', null, h('span.spin'), 'Looking in OneDrive, SharePoint and the ClearStage folder…'));
+      list.innerHTML = ''; list.append(h('div.sh-loading', null, h('span.spin'), 'Looking in OneDrive and SharePoint…'));
       const sug = await bp.call('shared:suggest').catch(() => ({ found: [] }));
       list.innerHTML = '';
-      const found = sug.found.filter(f => f.workspaces.length || f.kind === 'install');
+      const found = sug.found.filter(f => f.workspaces.length);
       if (found.length) {
         list.append(h('div.sh-sub', null, 'Found on this PC'));
         for (const f of found) list.append(h('button.sh-opt' + (sug.root && f.path.toLowerCase() === String(sug.root).toLowerCase() ? '.cur' : ''), { onclick: async () => { const r = await bp.call('shared:setRoot', f.path); if (r) { m.close(); toast('Joined — add the workspaces you need'); done && done(r); } } },
           h('span.sh-ico', null, UI.icon('folder', 16)),
           h('span.sh-ct', null, h('strong', null, f.workspaces.length ? f.workspaces.map(w => w.name).join(', ') : 'Shared folder (empty so far)'),
-            h('small', null, (f.workspaces[0] && f.workspaces[0].sharedBy ? 'Shared by ' + f.workspaces[0].sharedBy + ' · ' : '') + (f.kind === 'install' ? 'next to the installer' : f.label || '')),
+            h('small', null, (f.workspaces[0] && f.workspaces[0].sharedBy ? 'Shared by ' + f.workspaces[0].sharedBy + ' · ' : '') + (f.label || '')),
             h('small', { title: f.path }, short(f.path))),
           h('span.sh-go', null, 'Join')));
       } else {

@@ -18,7 +18,10 @@ $AppName    = if ($Test) { 'ClearStage Test' } else { 'ClearStage' }
 $InstallDir = Join-Path $env:LOCALAPPDATA ('Programs\' + $AppName)
 # Work inside our own AppData folder: on some school PCs %TEMP% is a short 8.3 path (C:\Users\ABCDE~1.XYZ) that PowerShell can't use.
 $Work       = Join-Path $env:LOCALAPPDATA ('ClearStage\work-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
-$LogFile    = Join-Path $SetupDir 'install-log.txt'
+# The log goes in ClearStage's own AppData folder, never next to the installer
+$LogDir     = Join-Path $env:LOCALAPPDATA ('ClearStage\logs')
+try { New-Item -ItemType Directory -Force -Path $LogDir | Out-Null } catch {}
+$LogFile    = Join-Path $LogDir ($(if ($Test) { 'install-log-test.txt' } else { 'install-log.txt' }))
 $Version    = (Get-Content (Join-Path $AppSrc 'package.json') -Raw | ConvertFrom-Json).version
 # Installing a downloaded update (from %LOCALAPPDATA%\ClearStage\updates) rather than from a ClearStage folder
 $FromUpdate = $AppSrc.StartsWith((Join-Path $env:LOCALAPPDATA 'ClearStage\updates'), [StringComparison]::OrdinalIgnoreCase)
@@ -155,75 +158,6 @@ function Download($url, $dest) {
     $wc.DownloadFile($url, $dest)
 }
 
-$LauncherVersion = '1.0.0.0'
-function Build-Launcher($target) {
-    if (Test-Path -LiteralPath $target) {
-        $have = try { [Diagnostics.FileVersionInfo]::GetVersionInfo($target).FileVersion } catch { '' }
-        if ($have -eq $LauncherVersion) { return }
-    }
-    $code = @'
-using System; using System.IO; using System.Text; using System.Diagnostics; using System.Reflection; using System.Windows.Forms;
-[assembly: AssemblyTitle("ClearStage Installer")]
-[assembly: AssemblyDescription("Installs or updates ClearStage")]
-[assembly: AssemblyProduct("ClearStage")]
-[assembly: AssemblyCompany("ClearStage")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
-static class Launcher {
-    [STAThread]
-    static int Main() {
-        Application.EnableVisualStyles();
-        string exe = Application.ExecutablePath, dir = Path.GetDirectoryName(exe);
-        try { File.Delete(exe + ".old"); } catch { }
-        bool test = Path.GetFileNameWithoutExtension(exe).IndexOf("Test", StringComparison.OrdinalIgnoreCase) >= 0;
-        string src = FindSource(dir);
-        if (src == null) { MessageBox.Show("Can't find the ClearStage folder.\n\nPut this installer in the ClearStage folder (next to the 'app' folder) and run it from there.", "ClearStage", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 1; }
-        string setup = Path.Combine(src, "app\\setup"), err;
-        int code = Run(setup, test, "-Command \"& ([scriptblock]::Create([IO.File]::ReadAllText($env:BP_SETUP + '\\install.ps1')))\"", out err);
-        if (code == 1) code = Run(setup, test, "-File \"" + Path.Combine(setup, "install.ps1") + "\"", out err);
-        if (code == 1) { MessageBox.Show("The installer couldn't start on this PC.\n\n" + err + "\n\nTry 'Install ClearStage.bat' in the same folder.", "ClearStage", MessageBoxButtons.OK, MessageBoxIcon.Warning); return 1; }
-        return 0;
-    }
-    static string FindSource(string dir) {
-        if (File.Exists(Path.Combine(dir, "app\\setup\\install.ps1"))) return dir;
-        try {
-            string f = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Programs\\ClearStage\\install-source.txt");
-            string s = File.ReadAllText(f).Trim();
-            if (File.Exists(Path.Combine(s, "app\\setup\\install.ps1"))) return s;
-        } catch { }
-        return null;
-    }
-    static int Run(string setup, bool test, string args, out string err) {
-        ProcessStartInfo p = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden " + args);
-        p.UseShellExecute = false; p.CreateNoWindow = true; p.RedirectStandardError = true;
-        p.WorkingDirectory = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        p.EnvironmentVariables["BP_SETUP"] = setup;
-        if (test) { p.EnvironmentVariables["BP_INSTANCE"] = "test"; p.EnvironmentVariables["BP_FRESH"] = "1"; }
-        StringBuilder sb = new StringBuilder();
-        try {
-            Process proc = Process.Start(p);
-            proc.ErrorDataReceived += delegate (object s, DataReceivedEventArgs e) { if (e.Data != null) lock (sb) sb.AppendLine(e.Data); };
-            proc.BeginErrorReadLine();
-            proc.WaitForExit();
-            lock (sb) err = sb.ToString().Trim();
-            return proc.ExitCode;
-        } catch (Exception ex) { err = ex.Message; return 1; }
-    }
-}
-'@
-    $tmp = $target + '.new'
-    $cp = New-Object System.CodeDom.Compiler.CompilerParameters
-    [void]$cp.ReferencedAssemblies.Add('System.dll'); [void]$cp.ReferencedAssemblies.Add('System.Windows.Forms.dll')
-    $cp.GenerateExecutable = $true; $cp.GenerateInMemory = $false; $cp.OutputAssembly = $tmp
-    $ico = Join-Path $AppSrc 'assets\icon.ico'
-    $cp.CompilerOptions = '/target:winexe /optimize' + $(if (Test-Path -LiteralPath $ico) { ' /win32icon:"' + $ico + '"' } else { '' })
-    $res = (New-Object Microsoft.CSharp.CSharpCodeProvider).CompileAssemblyFromSource($cp, $code)
-    if ($res.Errors.HasErrors) { throw (($res.Errors | Where-Object { -not $_.IsWarning } | ForEach-Object { $_.ErrorText }) -join '; ') }
-    # A running .exe can't be overwritten but it can be renamed out of the way (the next run deletes the .old)
-    if (Test-Path -LiteralPath $target) { try { Remove-Item -LiteralPath $target -Force -ErrorAction Stop } catch { Remove-Item -LiteralPath ($target + '.old') -Force -ErrorAction SilentlyContinue; Rename-Item -LiteralPath $target -NewName ((Split-Path -Leaf $target) + '.old') } }
-    Move-Item -LiteralPath $tmp -Destination $target -Force
-    Write-Host "    Made $(Split-Path -Leaf $target)" -ForegroundColor DarkGray
-}
 
 Write-Host ''
 Write-Host '  ==============================================' -ForegroundColor DarkCyan
@@ -380,8 +314,8 @@ try {
         Move-Item $stage $InstallDir
     }
     $exePath = Join-Path $InstallDir ($AppName + '.exe')
-    # Remember where this install came from: the app checks it for updates and finds the 'Shared workspaces' folder there.
-    $recordSource = if ($FromUpdate) { $prevSource } else { Split-Path -Parent $AppSrc }
+    # install-source.txt only carries over from installs before 0.21 (where Library backups used to go); nothing new is recorded
+    $recordSource = $prevSource
     if ($recordSource) { Set-Content -LiteralPath (Join-Path $InstallDir 'install-source.txt') -Value $recordSource -Encoding UTF8 }
     $icon = Join-Path $InstallDir 'resources\app\assets\icon.ico'
 
@@ -416,21 +350,7 @@ try {
     if (-not $Test -and -not $FromUpdate) {
         # Tidy up the old developer copy from "Start ClearStage.bat" (not needed any more)
         Remove-Item -Recurse -Force (Join-Path $env:LOCALAPPDATA 'ClearStage\app') -ErrorAction SilentlyContinue
-        # Remove the two old launch scripts from the ClearStage folder (replaced by this installer)
-        $topFolder = Split-Path -Parent $AppSrc
-        foreach ($old in @('Start ClearStage.bat', 'Build Installer.bat', 'Start BetterPresenter.bat', 'Install BetterPresenter.bat', 'Install BetterPresenter.exe', 'Uninstall BetterPresenter.bat', 'How to use BetterPresenter.md', 'app\docs\BetterPresenter-Spec.md')) {
-            Remove-Item -LiteralPath (Join-Path $topFolder $old) -Force -ErrorAction SilentlyContinue
-        }
     }
-
-    # A proper "Install ClearStage.exe" next to the .bat (built here on this PC with Windows' own C# compiler), so
-    # installing never shows a console window. A name with "Test" in it installs the test copy.
-    if (-not $FromUpdate) { try {
-        $topFolder = Split-Path -Parent $AppSrc
-        Build-Launcher (Join-Path $topFolder 'Install ClearStage.exe')
-        $dl = Join-Path $env:USERPROFILE 'Downloads'
-        if (Test-Path -LiteralPath (Join-Path $dl 'Install ClearStage Test.bat')) { Build-Launcher (Join-Path $dl 'Install ClearStage Test.exe') }
-    } catch { Write-Host "    (Couldn't make the .exe installer: $($_.Exception.Message))" -ForegroundColor DarkGray } }
 
     Say "$AppName $Version is installed." 'Green'
     $Sync.Exe = $exePath

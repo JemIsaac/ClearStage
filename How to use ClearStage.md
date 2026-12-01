@@ -4,18 +4,20 @@ Free, simple presentation software for schools, churches and events.
 
 ## Installing
 
-**Double-click `Install ClearStage`.** That's it.
+1. Download `ClearStage-<version>.zip` from the Releases page on GitHub and unzip it.
+2. **Double-click `Install ClearStage`.** That's it.
 
 - It installs just for you, so it doesn't need admin rights or any other software.
 - The first install downloads about 110 MB, so give it a couple of minutes.
 - When it finishes, ClearStage opens by itself. From then on, start it from the **desktop shortcut** or the **Start menu**, like any other app.
-- **Updates are automatic.** ClearStage checks GitHub for new versions, downloads them in the background, and installs them when you close it (or press the green **Update** button). Settings → About & help → **Check for updates** checks straight away. Your playlists, library, media, workspaces, logos, themes and settings are all kept. They live in your own data folder, which updates never touch.
-- **To uninstall:** double-click `Uninstall ClearStage` (or Windows Settings → Apps → Installed apps → ClearStage → Uninstall). It asks whether to remove **the app only** (your playlists, library and media stay for next time) or **everything** ClearStage has put on the PC. If you choose everything, it offers to save a backup copy to your Desktop first. The shared sync folder and this ClearStage folder are never touched.
-- **On another PC:** copy this whole ClearStage folder across (or open it from OneDrive) and double-click `Install ClearStage` there too.
+- **You can delete the downloaded folder afterwards.** ClearStage installs into your own AppData folder and keeps everything there (see *Where ClearStage keeps things* below). The `source code` folder is only the app's code, for anyone curious; nothing you make is ever saved in it.
+- **Updates are automatic.** ClearStage checks GitHub for new versions, downloads them in the background, and installs them when you close it (or press the green **Update** button). Settings → About & help → **Check for updates** checks straight away. Your playlists, library, media, workspaces, logos, themes and settings are all kept.
+- **To uninstall:** Windows Settings → Apps → Installed apps → ClearStage → Uninstall. It asks whether to remove **the app only** (your playlists, library and media stay for next time) or **everything** ClearStage has put on the PC. If you choose everything, it offers to save a backup copy to your Desktop first. Your shared folder is never touched.
+- **On another PC:** download and install it there too. To keep workspaces the same on both, set up sharing (see *Sharing between PCs*).
 
 The first time, Windows may say "Windows protected your PC" because the installer isn't signed yet. Choose **More info**, then **Run anyway**.
 
-If the install stops with an error, the message says why, and a log is saved to `app\setup\install-log.txt`.
+If the install stops with an error, the message says why, and a log is saved in `%LOCALAPPDATA%\ClearStage\logs`.
 
 ## Everyday use
 
@@ -125,7 +127,7 @@ If phones can't connect, allow ClearStage through Windows Firewall on this PC (p
 
 ## Sharing between PCs
 
-Settings → Shared workspaces → choose a folder every PC can reach (OneDrive or a shared network drive). You can share single workspaces, and the whole Library with **Shared Library**. Each PC keeps its own copy and always plays from it, so a network drop never stops a show. If both PCs change the same item, the newest change wins and the older one is kept in a backups folder.
+Settings → Shared workspaces → **Set up sharing** walks you through it: on the first PC it makes a shared folder (OneDrive is recommended), on the others you find that same folder, then you give each PC a name. Sharing a workspace from its right-click menu starts the same steps if sharing isn't set up yet. You can share single workspaces, and the whole Library with **Shared Library**. Each PC keeps its own copy and always plays from it, so a network drop never stops a show. If both PCs change the same item, the newest change wins and the older one is kept in a backups folder.
 
 ## If something goes wrong
 
@@ -134,7 +136,9 @@ Settings → Shared workspaces → choose a folder every PC can reach (OneDrive 
 - Logs are in `%APPDATA%\ClearStage\logs`.
 - Report a problem or ask for a feature at https://github.com/JemIsaac/ClearStage/issues
 
-## Folders
+## Where ClearStage keeps things
 
-- `app` holds all the code. You don't need to open it.
-- `app\setup` holds the installer.
+- **The app:** `%LOCALAPPDATA%\Programs\ClearStage` (like most apps that install just for you).
+- **Your playlists, library, media and settings:** `%APPDATA%\ClearStage` (Settings → General → Open folder).
+- **Shared workspaces and Library backups:** the folders you choose in Settings → Shared workspaces and Settings → Backups & data, usually in OneDrive.
+- **Nothing is kept in the folder you downloaded,** so it's safe to delete.

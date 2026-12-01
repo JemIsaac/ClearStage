@@ -85,7 +85,7 @@
       const url = (r.urls && r.urls[0]) || r.url;
       row('phone', 'Phone remote', S.settings.remote && S.settings.remote.enabled === false ? 'Turned off in Settings' : url ? url : 'Not running', h('button.btn.small.ghost', { onclick: () => Settings.open('remote') }, 'Set up'));
       const sh = (S.settings.shared || {}).root;
-      row('sync', 'Shared workspaces', sh ? 'On · ' + String(sh).split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') : 'Not set up', h('button.btn.small.ghost', { onclick: () => Settings.open('sync') }, sh ? 'Manage' : 'Set up'));
+      row('sync', 'Shared workspaces', sh ? 'On · ' + String(sh).split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') : 'Not set up', h('button.btn.small.ghost', { onclick: () => sh ? Settings.open('sync') : SharedUI.setup().then(() => Home.paintSide()) }, sh ? 'Manage' : 'Set up'));
       const up = window.SharedUI && SharedUI.update;
       const ready = up && up.available && up.ready;
       row('download', 'Version ' + (S.version || ''), ready ? 'Version ' + up.version + ' is ready to install' : up && up.downloading ? 'Downloading version ' + up.version + '…' : 'Updates install by themselves',

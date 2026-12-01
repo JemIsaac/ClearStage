@@ -553,19 +553,19 @@ function ipc() {
   });
   // ---- First-run setup ----
   h('setup:info', () => {
-    const src = Shared.installSource(path.dirname(process.execPath), APP_DIR);
+    // Suggested Library backup folder: next to the shared folder, or in OneDrive (never next to the installer)
+    const sh = (store.settings.shared || {}).root, base = Shared.cloudBases()[0];
+    const suggestedBackup = sh ? path.join(path.dirname(sh), 'ClearStage Library backups') : base ? path.join(base.path, 'ClearStage Library backups') : null;
     return {
-      installSource: src, suggestedShared: src ? Shared.resolveRoot(src) : null, suggestedBackup: src ? path.join(src, 'Library backups') : null,
+      suggestedBackup,
       hostname: require('os').hostname(), pcName: (store.settings.shared || {}).pcName || '', sharedRoot: (store.settings.shared || {}).root || null,
       backupDir: libBackup.root(), localBackups: ub.dir, displays: displays(), instance: INSTANCE
     };
   });
   // Easy sharing: where could the shared folder go, is there one already, and how to share it
-  const srcDir = () => Shared.installSource(path.dirname(process.execPath), APP_DIR);
   h('shared:suggest', async () => {
-    const src = srcDir();
-    const found = await Shared.findRoots([src, src && path.join(src, 'Shared workspaces')]);
-    return { bases: Shared.cloudBases(), found: found.map(f => Object.assign(f, Shared.kindOf(f.path, src))), installSource: src, root: (store.settings.shared || {}).root || null };
+    const found = await Shared.findRoots([]);
+    return { bases: Shared.cloudBases(), found: found.map(f => Object.assign(f, Shared.kindOf(f.path))), root: (store.settings.shared || {}).root || null };
   });
   h('shared:create', base => {
     const root = path.join(base, Shared.NEW_ROOT); fs.mkdirSync(root, { recursive: true });
@@ -810,14 +810,18 @@ app.whenReady().then(async () => {
     onProgress: ev => sendOp('import:progress', Object.assign({ job: 'libfolder', label: 'Adding from the Library folder' }, ev)),
     trash: p => shell.trashItem(p)
   });
-  libBackup = new LibraryBackup({ store, log, sourceDir: () => store.settings.freshInstall ? null : Shared.installSource(path.dirname(process.execPath), APP_DIR) });
+  // Installs from before 0.21 kept Library backups next to the folder they were installed from:
+  // remember that folder explicitly, because nothing is kept next to the installer any more.
+  if (!store.settings.libraryBackupDir && !store.settings.freshInstall) {
+    const src = Shared.installSource(path.dirname(process.execPath), APP_DIR);
+    if (src && fs.existsSync(path.join(src, 'Library backups'))) store.saveSettings({ libraryBackupDir: path.join(src, 'Library backups') });
+  }
+  libBackup = new LibraryBackup({ store, log });
   // The old folder sync (one folder for everything) is replaced by shared workspaces.
   if ((store.settings.sync || {}).enabled) store.saveSettings({ sync: Object.assign({}, store.settings.sync, { enabled: false, retired: true }) });
-  // Default shared folder: "Shared workspaces" next to the installer (every PC that installs from there can see it).
   // A brand-new install starts completely fresh: nothing points at anyone's folders until the
-  // first-run setup (or Settings) chooses them. Older installs keep their automatic default.
+  // first-run setup (or Settings) chooses them.
   if (store.fresh) store.saveSettings({ freshInstall: true, setupNeeded: true });
-  if (!store.settings.freshInstall && !(store.settings.shared || {}).root) { const src = Shared.installSource(path.dirname(process.execPath), APP_DIR); if (src) store.saveSettings({ shared: Object.assign({}, store.settings.shared, { root: Shared.resolveRoot(src) }) }); }
   // The test copy shows up as "<PC name> (Test)" to other PCs, so the two copies can be told apart
   if (INSTANCE && !store.settings.instanceSetup) store.saveSettings({ instanceSetup: true, remote: Object.assign({}, store.settings.remote, { port: INSTANCE.remotePort || 8766 }) });
   if (INSTANCE && !(store.settings.shared || {}).pcName) store.saveSettings({ shared: Object.assign({}, store.settings.shared, { pcName: require('os').hostname() + ' (' + INSTANCE.name.replace(/^ClearStage\s*/, '') + ')' }) });

@@ -22,9 +22,11 @@ It's free and always will be.
 ## Install
 
 1. Go to **[Releases](../../releases/latest)** and download `ClearStage-<version>.zip`.
-2. Unzip it, open the `ClearStage` folder and double-click **`Install ClearStage`**.
+2. Unzip it and double-click **`Install ClearStage`**.
 
 It installs just for you, so it doesn't need admin rights. The first install downloads the app runtime (about 110 MB). After that, ClearStage updates itself: new versions download in the background and install when you close it.
+
+The downloaded folder can be deleted afterwards. ClearStage keeps the app and all your data in your own AppData folders, never in the download. The `source code` folder in the zip is just the code.
 
 Windows may say "Windows protected your PC" the first time, because the installer isn't signed yet. Choose **More info → Run anyway**.
 
@@ -37,7 +39,9 @@ See [How to use ClearStage](How%20to%20use%20ClearStage.md) for the full guide.
 
 ## For developers
 
-ClearStage is an [Electron](https://www.electronjs.org/) app with no build step.
+ClearStage is an [Electron](https://www.electronjs.org/) app with no build step. Everything is in `app/`.
+
+To try your changes as a real install, double-click `Install ClearStage.bat` in this folder: it installs whatever is in `app/` over the installed copy (your data is kept). To run it straight from the code instead:
 
 ```
 cd app
