@@ -357,12 +357,12 @@
       { label: 'Copy', onClick: () => { Home.copied = c.id; toast('Copied “' + c.name + '” — right-click the home screen and Paste to duplicate it'); } },
       { label: 'Duplicate (with its playlists)', onClick: () => Home.duplicate(c.id) },
       { sep: true },
-      window.SharedUI && SharedUI.isShared(c.id) ? { label: 'Show shared folder', icon: 'folder', onClick: async () => { const e = await bp.call('shared:reveal'); if (e) toast(e, 'warn'); } } : null,
+      window.SharedUI && SharedUI.isShared(c.id) ? { label: 'Show its folder', icon: 'folder', onClick: async () => { const r = await bp.call('access:folder', c.id); if (r && r.error) toast(r.error, 'warn'); } } : null,
       window.SharedUI && SharedUI.isShared(c.id)
         ? { label: 'Stop sharing on this PC…', onClick: async () => { if (await SharedUI.leave(c, false)) Home.show(); } }
         : { label: 'Share this workspace…', onClick: async () => { if (await SharedUI.share(c)) Home.show(); } },
       { label: 'Share with…', icon: 'mail', onClick: () => SharedUI.shareWith(c) },
-      sh ? { label: 'Manage access…', icon: 'lock', onClick: () => SharedUI.manage(c) } : null,
+      window.SharedUI && SharedUI.isShared(c.id) ? { label: 'Manage access…', icon: 'lock', onClick: () => SharedUI.manage(c) } : null,
       { label: 'Paste picture as logo', onClick: async () => { const f = await bp.call('clipboard:imageToMedia'); if (!f) return toast('Copy a picture first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Home.show(); toast('Logo updated'); } },
       { sep: true },
       { label: 'Delete workspace…', danger: true, onClick: async () => {
