@@ -538,9 +538,9 @@
         h('button.btn.primary', { onclick: async () => { const parts = Object.keys(picks).filter(k => picks[k]); if (!parts.length) return toast('Tick at least one thing to share', 'warn'); const r = await bp.call('setup:export', parts); if (r) toast('Saved ' + r.file.split(/[\\/]/).pop() + ' (' + Math.max(1, Math.round(r.bytes / 1024)) + ' KB)'); } }, UI.icon('download', 14), ' Export setup…'),
         h('button.btn', { onclick: () => Set.importSetup(repaint) }, 'Import a setup…')));
       p.appendChild(sc);
-      p.appendChild(card('data', 'Where everything is stored', 'Updates never touch this folder.',
+      p.appendChild(card('data', 'Where everything is stored', 'Updates never touch this folder. Move it to keep your data somewhere else, such as another drive.',
         h('div.row-flex.wrap', null, h('code.path', null, S.dataDir), h('button.btn.small', { onclick: () => bp.call('open:dataFolder') }, 'Open folder'),
-          h('button.btn.small', { onclick: async () => { const f = await bp.call('dialog:folder'); if (!f) return; if (!(await UI.confirmBox('Change data folder?', 'ClearStage will start using “' + f + '”. Existing content stays in the old folder (copy it across first if you want it).', 'Use this folder'))) return; await save({ dataDir: f }); toast('Now using ' + f); } }, 'Change…')),
+          h('button.btn.small', { title: 'Copy everything to another folder and use it from there', onclick: async () => { if (await SharedUI.moveData()) repaint(); } }, 'Move…')),
         null));
       const resetCard = card('reset', 'Reset to factory settings', 'Start fresh. Everything is set aside in a “Before reset” folder and can be restored.');
       resetCard.appendChild(h('div.row-flex.wrap', null,

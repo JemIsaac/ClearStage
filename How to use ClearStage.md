@@ -132,13 +132,17 @@ Settings → Shared workspaces → **Set up sharing** walks you through it: on t
 ## If something goes wrong
 
 - If ClearStage closes unexpectedly, reopen it. It goes straight back to the same slide, and videos and music carry on from where they were.
-- Your content is kept in `%APPDATA%\ClearStage\Data` (Settings → General → Open folder).
+- Your content is kept in `%APPDATA%\ClearStage\Data` (Settings → Backups & data → Open folder).
 - Logs are in `%APPDATA%\ClearStage\logs`.
 - Report a problem or ask for a feature at https://github.com/JemIsaac/ClearStage/issues
 
 ## Where ClearStage keeps things
 
 - **The app:** `%LOCALAPPDATA%\Programs\ClearStage` (like most apps that install just for you).
-- **Your playlists, library, media and settings:** `%APPDATA%\ClearStage` (Settings → General → Open folder).
+- **Your playlists, library, media and settings:** `%APPDATA%\ClearStage` (Settings → Backups & data → Open folder).
 - **Shared workspaces and Library backups:** the folders you choose in Settings → Shared workspaces and Settings → Backups & data, usually in OneDrive.
 - **Nothing is kept in the folder you downloaded,** so it's safe to delete.
+- **Each workspace on the home screen shows where it's saved.** Click that line to open the folder, or to move it:
+  - **Move this PC's data folder…** (also in Settings → Backups & data → Move…) copies everything to the folder you pick, checks the copy, then uses it. The old folder is kept until you delete it.
+  - **Move the shared folder…** (also in Settings → Shared workspaces → Move…) copies every shared workspace to the new place. Other PCs follow it by themselves if they can reach it, such as the same OneDrive folder; if one can't, it asks for the folder to be chosen again.
+  - **Move to the shared folder** / **Keep only on this PC** moves a single workspace in or out of sharing.

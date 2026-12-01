@@ -34,6 +34,10 @@ const hashOf = o => { if (!o) return ''; const c = Object.assign({}, o); delete 
 function writeAtomic(f, text) { fs.mkdirSync(path.dirname(f), { recursive: true }); const tmp = f + '.' + process.pid + '.tmp'; fs.writeFileSync(tmp, text); fs.renameSync(tmp, f); }
 const pinHash = (pin, salt) => crypto.createHash('sha256').update(salt + ':' + String(pin).trim()).digest('hex');
 
+const MOVED = 'moved.json';
+const isInside = (child, parent) => { const r = path.relative(parent, child); return !!r && !r.startsWith('..') && !path.isAbsolute(r); };
+const countFiles = d => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? countFiles(path.join(d, e.name)) : /\.tmp$/.test(e.name) ? 0 : 1; } catch (e) {} return n; };
+
 class Shared {
   constructor({ store, log, onApply, onStatus, version }) {
     this.store = store; this.log = log || (() => {}); this.onApply = onApply; this.onStatus = onStatus; this.version = version;
@@ -176,8 +180,37 @@ class Shared {
     clearTimeout(this.kickT);
     this.kickT = setTimeout(() => this.run(), delay === undefined ? 1500 : delay);
   }
+  // Another PC moved the shared folder: it leaves moved.json behind, so follow it here too.
+  followMove() {
+    const root = this.root(); if (!root) return false;
+    let m; try { m = JSON.parse(fs.readFileSync(path.join(root, MOVED), 'utf8')); } catch (e) { return false; }
+    const to = [m.rel && path.resolve(root, m.rel), m.movedTo].filter(Boolean).find(d => path.resolve(d) !== path.resolve(root) && fs.existsSync(d));
+    if (!to) throw new Error('The shared folder was moved to ' + m.movedTo + '. Choose it again in Settings → Shared workspaces.');
+    this.store.saveSettings({ shared: Object.assign({}, this.cfg(), { root: to }) });
+    this.log('shared folder moved', root, '->', to);
+    return true;
+  }
+  // Copy the whole shared folder into `dest` and point every PC at the new place.
+  async moveTo(dest) {
+    const root = this.root(); if (!root || !fs.existsSync(root)) throw new Error('Can’t reach the shared folder');
+    const to = path.join(dest, path.basename(root));
+    if (path.resolve(to) === path.resolve(root)) throw new Error('The shared folder is already there');
+    if (isInside(to, root)) throw new Error('Choose a folder outside the shared folder');
+    if (fs.existsSync(to) && fs.readdirSync(to).length) throw new Error('There’s already a folder called “' + path.basename(to) + '” there');
+    this.stop();
+    try {
+      await fs.promises.cp(root, to, { recursive: true, filter: s => path.basename(s) !== MOVED });
+      if (countFiles(to) < countFiles(root) - 1) throw new Error('Not everything copied. The shared folder hasn’t moved.');
+    } catch (e) { try { fs.rmSync(to, { recursive: true, force: true }); } catch (x) {} this.start(); throw e; }
+    fs.writeFileSync(path.join(root, MOVED), JSON.stringify({ movedTo: to, rel: path.relative(root, to), at: Date.now(), by: this.pcName() }, null, 1));
+    this.store.saveSettings({ shared: Object.assign({}, this.cfg(), { root: to }) });
+    this.start();
+    return { from: root, to };
+  }
   async run() {
     if (this.running) { this.again = true; return this.status; }
+    try { if (this.followMove()) { this.start(); return this.status; } }
+    catch (e) { this.status = Object.assign(this.status, { state: 'error', message: e.message }); this.publishStatus(); return this.status; }
     this.running = true;
     try {
       if (!fs.existsSync(this.root())) throw new Error('Can’t reach the shared folder: ' + this.root());
@@ -400,4 +433,4 @@ async function findRoots(extraDirs, budgetMs = 2500) {
 Shared.cloudBases = cloudBases; Shared.kindOf = kindOf; Shared.findRoots = findRoots; Shared.NEW_ROOT = NEW_ROOT;
 
 Shared.LIB = LIB;
-module.exports = { Shared, ROOT_NAME, hashOf };
+module.exports = { isInside, countFiles, Shared, ROOT_NAME, hashOf };

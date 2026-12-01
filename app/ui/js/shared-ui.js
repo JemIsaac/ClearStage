@@ -172,6 +172,7 @@
           inf.exists && inf.kind !== 'local' ? h('button.btn.small.primary', { onclick: () => SharedUI.invite() }, UI.icon('share', 12), ' Share with someone…') : null,
           inf.exists ? h('button.btn.small', { onclick: async () => { const e = await bp.call('shared:reveal'); if (e) toast(e, 'warn'); } }, UI.icon('folder', 12), ' Show folder') : null,
           h('button.btn.small', { onclick: () => SharedUI.find(r => afterChange(r, () => { paint(); opts.onChange && opts.onChange(r); }), true) }, 'Change…'),
+          inf.exists ? h('button.btn.small', { title: 'Copy the shared folder somewhere else and switch every PC to it', onclick: async () => { const r = await SharedUI.moveShared(); if (r) { paint(); opts.onChange && opts.onChange(r.to); } } }, 'Move…') : null,
           h('button.btn.small.ghost', { onclick: async () => { if (!(await confirmBox('Turn off sharing on this PC?', 'Workspaces already shared stay here with everything in them, but stop updating. Nothing is deleted.', 'Turn off'))) return; await bp.call('shared:setRoot', null); await afterChange(null, () => { paint(); opts.onChange && opts.onChange(null); }); } }, 'Turn off')));
     };
     box.repaint = paint; paint();
@@ -377,5 +378,32 @@
         h('span.muted', null, st.state === 'error' ? 'Problem: ' + st.message : st.state === 'off' ? 'Nothing is shared yet' : st.last ? 'Last checked ' + new Date(st.last).toLocaleTimeString() + ' — ' + (st.message || '') : ''))));
     // App updates
     p.appendChild(await SharedUI.updatesCard(card, chk, repaint));
+  };
+
+  // =====================================================================================
+  // Moving where things are stored. Everything is copied and checked before ClearStage
+  // switches over, and the old folder is left in place so nothing can be lost.
+  // =====================================================================================
+  const moving = async (title, call) => {
+    const bar = UI.progress(title); bar.set(0.1, '', 'Copying… keep ClearStage open');
+    let r; try { r = await call(); } catch (e) { r = { error: e.message || String(e) }; }
+    if (!r || r.error) { bar.done((r && r.error) || 'Couldn’t move it', 'error'); toast((r && r.error) || 'Couldn’t move it', 'warn'); return null; }
+    bar.done('Done'); return r;
+  };
+  SharedUI.moveData = async () => {
+    const f = await bp.call('dialog:folder'); if (!f) return null;
+    if (!(await confirmBox('Move this PC’s data?', 'ClearStage copies your playlists, library, media and settings to “' + f + '”, checks the copy, then uses it from now on. The old folder stays where it is until you delete it. Shared workspaces stay in the shared folder.', 'Move data'))) return null;
+    const r = await moving('Moving your data', () => bp.call('data:move', f));
+    if (r) toast('Your data is now in ' + short(r.to) + '. The old copy is still in ' + short(r.from) + '.');
+    return r;
+  };
+  SharedUI.moveShared = async () => {
+    const inf = await SharedUI.info();
+    if (!inf.root || !inf.exists) { toast('The shared folder can’t be found', 'warn'); return null; }
+    const f = await bp.call('dialog:folder'); if (!f) return null;
+    if (!(await confirmBox('Move the shared folder?', 'Every shared workspace is copied into “' + f + '”. Other PCs follow it by themselves when they can reach the new place (for example the same OneDrive or network folder). If one can’t, it asks for the folder to be chosen again. The old folder is kept with a note saying where it went.', 'Move shared folder'))) return null;
+    const r = await moving('Moving the shared folder', () => bp.call('shared:move', f));
+    if (r) { await afterChange(r.to); toast('Shared folder moved to ' + short(r.to)); }
+    return r;
   };
 })();

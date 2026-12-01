@@ -32,7 +32,7 @@
               h('div.campus-name', null, h('span.campus-dot'), c.name),
               h('div.campus-sub', null, c.subtitle || (pls.length ? pls.length + ' playlist' + (pls.length === 1 ? '' : 's') : 'No playlists yet')),
               h('div.campus-meta', null, last ? 'Last used ' + when(last.modified) + ' · ' + last.name : c.subtitle ? 'No playlists yet' : ''),
-              h('div.campus-where', { 'data-where': c.id, title: 'Show in File Explorer', onclick: async e => { e.stopPropagation(); const r = await bp.call('ws:reveal', c.id); if (r) toast(r, 'warn'); } }, UI.icon('folder', 13), h('span.cw-path', null, isSh(c) ? 'Shared folder' : 'On this PC'))),
+              h('div.campus-where', { 'data-where': c.id, title: 'Where it’s saved', onclick: e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); whereMenu(c, r.left, r.bottom + 4); } }, UI.icon('folder', 13), h('span.cw-path', null, isSh(c) ? 'Shared folder' : 'On this PC'))),
             h('span.campus-more', { title: 'Options', 'aria-label': 'Options', onclick: e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); wsMenu(c, r.left, r.bottom); } }, UI.icon('settings', 15)));
           btn.addEventListener('contextmenu', e => { e.preventDefault(); wsMenu(c, e.clientX, e.clientY); });
           wrap.appendChild(btn);
@@ -344,6 +344,19 @@
     }
   };
 
+  // The "where it's saved" line: open the folder, or move the workspace / the folder it lives in.
+  function whereMenu(c, x, y) {
+    const sh = window.SharedUI && SharedUI.isShared(c.id), shareOn = !!((S.settings.shared || {}).root);
+    const after = r => { if (r) Home.show(); };
+    menu(x, y, [
+      { label: 'Show in File Explorer', icon: 'folder', onClick: async () => { const r = await bp.call('ws:reveal', c.id); if (r) toast(r, 'warn'); } },
+      { sep: true },
+      sh ? { label: 'Keep only on this PC…', onClick: async () => after(await SharedUI.leave(c, false)) }
+        : { label: shareOn ? 'Move to the shared folder…' : 'Set up sharing and share it…', onClick: async () => after(await SharedUI.share(c)) },
+      sh ? { label: 'Move the shared folder…', onClick: async () => after(await SharedUI.moveShared()) }
+        : { label: 'Move this PC’s data folder…', onClick: async () => after(await SharedUI.moveData()) }
+    ]);
+  }
   function wsMenu(c, x, y) {
     menu(x, y, [
       { label: 'Open', onClick: () => Home.enter(c.id) },

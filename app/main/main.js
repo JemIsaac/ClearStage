@@ -8,7 +8,7 @@ const { UserBackups } = require('./userbackup');
 const { Importer } = require('./media');
 const { Bible } = require('./bible');
 const { RemoteServer } = require('./remote');
-const { Shared } = require('./shared');
+const { Shared, isInside, countFiles } = require('./shared');
 const { LibraryMirror } = require('./libmirror');
 const { LibraryBackup } = require('./libbackup');
 const { UniversalOutput } = require('./uo');
@@ -604,6 +604,31 @@ function ipc() {
   // Where each workspace is saved: shared ones in their folder in the shared folder, the rest in this PC's data folder
   const wsDir = id => (shared && ((store.settings.shared || {}).workspaces || {})[id] && shared.dirOf(id)) || store.dataDir;
   h('ws:locations', ids => Object.fromEntries((ids || []).map(id => { const d = wsDir(id); return [id, { path: d, shared: d !== store.dataDir }]; })));
+  // Move this PC's data folder: copy everything, check it, then switch. The old folder is kept.
+  h('data:move', async dest => {
+    if (!dest) return { error: 'No folder chosen' };
+    const from = store.dataDir;
+    const empty = d => !fs.existsSync(d) || !fs.readdirSync(d).length;
+    const to = empty(dest) ? dest : path.join(dest, 'ClearStage Data');
+    if (path.resolve(to) === path.resolve(from)) return { error: 'Your data is already there' };
+    if (isInside(to, from)) return { error: 'Choose a folder outside the current data folder' };
+    if (!empty(to)) return { error: 'There’s already a “ClearStage Data” folder there with files in it' };
+    if (shared) shared.stop(); if (mirror) mirror.stop();
+    try {
+      await fs.promises.cp(from, to, { recursive: true, filter: s => !/\.tmp$/.test(s) });
+      if (countFiles(to) < countFiles(from)) throw new Error('Not everything copied, so your data hasn’t moved');
+    } catch (e) {
+      log('data move', e); try { if (to !== dest) fs.rmSync(to, { recursive: true, force: true }); } catch (x) {}
+      if (shared) shared.start(); if (mirror) mirror.start();
+      return { error: e.message };
+    }
+    store.saveSettings({ dataDir: path.resolve(to) === path.resolve(path.join(store.userDataDir, 'Data')) ? null : to });
+    sendOut('settings', store.settings); syncPreview();
+    if (shared) shared.start(); if (mirror) mirror.start();
+    sendOp('data:reload', Object.assign(store.loadAll(), { mediaBase: mediaBase(), thumbsBase: thumbsBase() }));
+    return { from, to };
+  });
+  h('shared:move', async dest => { try { return await shared.moveTo(dest); } catch (e) { return { error: e.message }; } });
   h('ws:reveal', id => { const d = wsDir(id); if (!d || !fs.existsSync(d)) return 'That folder can’t be found'; if (d === store.dataDir) shell.openPath(d); else shell.showItemInFolder(d); return null; });
   h('session:clean', () => { recovered = null; return true; });
   h('bin:put', (kind, data, label) => store.binPut(kind, data, label));
