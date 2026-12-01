@@ -14,7 +14,7 @@
   // ---- Share a workspace from this PC ----
   SharedUI.share = async (c, opts = {}) => {
     const st = SharedUI.status;
-    if (!(S.settings.shared || {}).root && !st.root) {
+    if (!opts.base && !(S.settings.shared || {}).root && !st.root) {
       const root = await SharedUI.setup();
       if (!root) return false;
       S.settings.shared = Object.assign({}, S.settings.shared, { root }); st.root = root;
@@ -32,7 +32,7 @@
     // Older playlists without a workspace belong to the first one; give them this workspace so they're shared too.
     for (const p of Object.values(S.playlists)) if (S.wsOf(p) === c.id && p.campus !== c.id) { p.campus = c.id; S.savePlaylist(p); }
     await S.flush();
-    const r = await bp.call('shared:share', c, pin.value.trim());
+    const r = await bp.call('shared:share', c, pin.value.trim(), opts.base || null);
     if (r && r.__error) { toast(r.__error, 'error'); return false; }
     S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: Object.assign({}, (S.settings.shared || {}).workspaces, { [c.id]: { at: Date.now() } }) });
     toast('“' + c.name + '” is now shared');
@@ -618,4 +618,32 @@
     if (window.Home && !$('#home').hidden) Home.show();
   };
   SharedUI.isHidden = id => ((S.settings.shared || {}).hidden || []).includes(id);
+
+  // ---- Move location: where one workspace lives ----
+  SharedUI.moveLocation = async c => {
+    const w = await bp.call('ws:where', c.id);
+    const here = !w.shared ? 'pc' : w.inRoot ? 'root' : 'own';
+    const nowText = here === 'pc' ? 'Only on this PC' : here === 'root' ? 'In the shared folder' + (w.team ? ' (' + w.team + ')' : '') : 'In its own folder';
+    const nowPath = here === 'pc' ? w.dataDir : w.dir;
+    const owner = !w.shared || w.role === 'owner' || w.role === 'edit';
+    const done = async (r, msg) => { if (r) { await SharedUI.refresh(); toast(msg); if (window.Home && !$('#home').hidden) Home.show(); } };
+    const opt = (key, icon, title, text, run, disabled) => h('button.sh-choice' + (key === here ? '.current' : ''), { disabled: key === here || disabled, onclick: async () => { UI.closeTopModal(); await run(); } },
+      h('span.sh-ico', null, UI.icon(icon, 18)), h('span.sh-ct', null, h('strong', null, title, key === here ? h('span.sh-rec', null, 'Now') : null), h('small', null, text)));
+    UI.modal('Move “' + c.name + '”', h('div.mv-loc', null,
+      h('div.mv-now', null, h('div.grow', null, h('strong', null, nowText), h('small', { title: nowPath }, short(nowPath || ''))),
+        nowPath ? h('button.btn', { onclick: () => here === 'pc' ? bp.call('open:dataFolder') : bp.call('access:folder', c.id) }, UI.icon('folder', 14), 'Show in File Explorer') : null),
+      h('div.sh-choices.col', null,
+        opt('pc', 'monitor', 'Only on this PC', w.shared ? 'Stops sharing it here. This PC keeps a copy with everything in it.' : 'Not shared with anyone.', async () => done(await SharedUI.leave(c, false), 'Now only on this PC')),
+        opt('root', 'sync', w.root ? 'The shared folder' + (w.team ? ' · ' + w.team : '') : 'Set up a shared folder…', w.root ? short(w.root) : 'Share it through OneDrive, SharePoint or a network drive.', async () => {
+          if (!w.shared) return done(await SharedUI.share(c, { noPin: true }), 'Moved to the shared folder');
+          const r = await moving('Moving “' + c.name + '”', () => bp.call('ws:moveTo', c.id, null)); done(r, 'Moved to the shared folder');
+        }, w.shared && !owner),
+        opt('own', 'folder', 'Another folder…', 'Pick any OneDrive, SharePoint or network folder. Good for keeping one campus’s workspace in that campus’s folder.', async () => {
+          const f = await bp.call('dialog:folder'); if (!f) return;
+          if (!w.shared) return done(await SharedUI.share(c, { noPin: true, base: f }), 'Moved to ' + short(f));
+          const r = await moving('Moving “' + c.name + '”', () => bp.call('ws:moveTo', c.id, f)); done(r, 'Moved to ' + short(f));
+        }, w.shared && !owner)),
+      w.shared ? h('p.hint', null, 'Other PCs that have it follow it to the new folder by themselves, as long as they can open that folder.') : null),
+      { width: 560, buttons: [{ label: 'Cancel', onClick: c2 => c2() }] });
+  };
 })();

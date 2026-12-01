@@ -554,7 +554,7 @@ function ipc() {
   // ---- Shared workspaces ----
   h('shared:status', () => { shared.publishStatus(); return shared.status; });
   h('shared:available', () => shared.available());
-  h('shared:share', (campus, pin) => { const r = shared.share(campus, pin); shared.start(); return r; });
+  h('shared:share', (campus, pin, base) => { const r = shared.share(campus, pin, base || null); shared.start(); return r; });
   h('shared:join', (id, pin, inviteId, dir) => { const r = shared.join(id, pin, inviteId, dir); shared.start(); return r; });
   h('shared:leave', id => { shared.leave(id); shared.start(); return true; });
   h('shared:unshare', (id, mode) => { try { shared.unshare(id, mode); } catch (e) { return { __error: e.message }; } shared.start(); return true; });
@@ -702,6 +702,12 @@ function ipc() {
   h('access:cancelInvite', (id, inv) => tryIt(() => shared.cancelInvite(id, inv)));
   h('shared:setTeam', (on, name) => { try { shared.setTeam(on, name); shared.start(); shared.publishStatus(); return { ok: true }; } catch (e) { return { error: e.message }; } });
   h('shared:autoAdd', on => { store.saveSettings({ shared: Object.assign({}, store.settings.shared, { autoAdd: !!on }) }); shared.start(); return true; });
+  // Where one workspace lives, and moving it
+  h('ws:where', id => {
+    const joined = shared.joined().includes(id), dir = joined ? shared.dirOf(id) : null, root = shared.root();
+    return { shared: joined, dir, inRoot: !!(dir && root && path.resolve(path.dirname(dir)) === path.resolve(root)), root, team: (shared.team() || {}).name || null, dataDir: store.dataDir, role: joined ? shared.roleOf(id) : null };
+  });
+  h('ws:moveTo', async (id, dest) => { try { return await shared.moveWs(id, dest || null); } catch (e) { return { error: e.message }; } });
   h('shared:move', async dest => { try { return await shared.moveTo(dest); } catch (e) { return { error: e.message }; } });
   h('session:clean', () => { recovered = null; return true; });
   h('bin:put', (kind, data, label) => store.binPut(kind, data, label));

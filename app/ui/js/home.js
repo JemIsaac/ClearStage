@@ -371,6 +371,7 @@
       window.SharedUI && SharedUI.isShared(c.id)
         ? { label: SharedUI.roleOf(c.id) === 'owner' ? 'Stop sharing on this PC…' : 'Leave this shared workspace…', onClick: async () => { if (await SharedUI.leave(c, false)) Home.show(); } }
         : { label: 'Share this workspace…', onClick: async () => { if (await SharedUI.share(c)) Home.show(); } },
+      { label: 'Move location…', icon: 'folder', onClick: () => SharedUI.moveLocation(c) },
       { label: 'Share with…', icon: 'mail', onClick: () => SharedUI.shareWith(c) },
       window.SharedUI && SharedUI.isShared(c.id) ? { label: 'Manage access…', icon: 'lock', onClick: () => SharedUI.manage(c) } : null,
       { label: 'Paste picture as logo', onClick: async () => { const f = await bp.call('clipboard:imageToMedia'); if (!f) return toast('Copy a picture first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Home.show(); toast('Logo updated'); } },

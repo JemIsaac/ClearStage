@@ -87,16 +87,59 @@ class Shared {
   dirOf(id) {
     const own = this.ownDir(id);
     if (own && readJSON(path.join(own, 'workspace.json'), {}).id === id) return own;
+    if (own) { const f = this.followWsMove(id, own); if (f) return f; }
     const root = this.root(); if (!root) return null;
     if (id === LIB) { const d = path.join(root, LIB_DIR); try { fs.mkdirSync(d, { recursive: true }); if (!fs.existsSync(path.join(d, 'library.json'))) writeAtomic(path.join(d, 'library.json'), JSON.stringify({ betterpresenterLibrary: 1, note: 'The shared ClearStage Library. Change it in ClearStage, not here.' })); } catch (e) { return null; } return d; }
     const cached = this._dirs && this._dirs[id];
     if (cached && readJSON(path.join(cached, 'workspace.json'), {}).id === id) return cached;
     this._dirs = {};
-    try { for (const n of fs.readdirSync(root)) { const ws = readJSON(path.join(root, n, 'workspace.json'), null); if (ws && ws.id) this._dirs[ws.id] = path.join(root, n); } } catch (e) {}
+    const moved = [];
+    try { for (const n of fs.readdirSync(root)) { const ws = readJSON(path.join(root, n, 'workspace.json'), null); if (ws && ws.id) this._dirs[ws.id] = path.join(root, n); else if (fs.existsSync(path.join(root, n, MOVED))) moved.push(path.join(root, n)); } } catch (e) {}
+    if (!this._dirs[id] && this.joined().includes(id)) for (const d of moved) { const f = this.followWsMove(id, d); if (f) return f; }
     return this._dirs[id] || null;
   }
-  freeName(name, id, except) {
-    const root = this.root(), base = Shared.safeName(name, id);
+  // A workspace folder that was moved somewhere else leaves a note behind: follow it.
+  followWsMove(id, oldDir) {
+    const m = readJSON(path.join(oldDir, MOVED), null); if (!m || m.id !== id) return null;
+    const to = [m.rel && path.resolve(oldDir, m.rel), m.movedTo].filter(Boolean).find(d => readJSON(path.join(d, 'workspace.json'), {}).id === id);
+    if (!to) return null;
+    const root = this.root(), inRoot = root && path.resolve(path.dirname(to)) === path.resolve(root);
+    const c = this.cfg(), w = Object.assign({}, c.workspaces), cur = Object.assign({}, w[id]);
+    if (inRoot) delete cur.dir; else cur.dir = to;
+    w[id] = cur; this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: w }) });
+    this.log('workspace folder moved', oldDir, '->', to);
+    return to;
+  }
+  // Move one shared workspace's folder: into `dest` (a folder you pick) or back into the shared folder (dest = null).
+  async moveWs(id, dest) {
+    const from = this.dirOf(id); if (!from) throw new Error('That workspace isn’t shared');
+    if (!this.canManage(id)) throw new Error('Only people who can edit can move it');
+    const root = this.root(), base = dest || root;
+    if (!base) throw new Error('There’s no shared folder on this PC. Choose a folder instead.');
+    if (path.resolve(path.dirname(from)) === path.resolve(base)) throw new Error('It’s already there');
+    if (isInside(base, from)) throw new Error('Choose a folder outside the workspace’s own folder');
+    const wsName = readJSON(path.join(from, 'workspace.json'), {}).name || 'Workspace';
+    const prev = path.join(base, Shared.safeName(wsName, id));         // moving back to where it was: reuse that folder
+    try { if (fs.readdirSync(prev).every(n => n === MOVED) && (readJSON(path.join(prev, MOVED), {}).id === id)) fs.rmSync(prev, { recursive: true, force: true }); } catch (e) {}
+    const to = this.freeName(wsName, id, null, base);
+    this.stop();
+    try {
+      await fsp.cp(from, to, { recursive: true, filter: s => path.basename(s) !== MOVED });
+      if (countFiles(to) < countFiles(from)) throw new Error('Not everything copied, so it hasn’t moved');
+    } catch (e) { try { fs.rmSync(to, { recursive: true, force: true }); } catch (x) {} this.start(); throw e; }
+    // Empty the old folder, leaving only a note saying where it went (so other PCs follow it)
+    this.ownWriteAt = Date.now();
+    for (const n of fs.readdirSync(from)) try { fs.rmSync(path.join(from, n), { recursive: true, force: true }); } catch (e) {}
+    writeAtomic(path.join(from, MOVED), JSON.stringify({ id, movedTo: to, rel: path.relative(from, to), at: Date.now(), by: this.pcName() }, null, 1));
+    const c = this.cfg(), w = Object.assign({}, c.workspaces), cur = Object.assign({}, w[id]);
+    if (dest && !(root && path.resolve(dest) === path.resolve(root))) cur.dir = to; else delete cur.dir;
+    w[id] = cur; this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: w }) });
+    this._dirs = {};
+    this.start();
+    return { from, to };
+  }
+  freeName(name, id, except, inDir) {
+    const root = inDir || this.root(), base = Shared.safeName(name, id);
     for (let i = 1; i < 100; i++) {
       const n = i === 1 ? base : base + ' (' + i + ')', full = path.join(root, n);
       if (full === except || !fs.existsSync(full)) return full;
@@ -214,16 +257,17 @@ class Shared {
     const a = this.accessOf(id); a.invites = a.invites.filter(i => i.id !== inviteId); this.saveAccess(id, a);
   }
 
-  share(campus, pin) {
-    const root = this.root(); if (!root) throw new Error('Choose the shared folder first.');
+  // `base`: put it in a folder of your choosing instead of the shared folder
+  share(campus, pin, base) {
+    const root = this.root(); if (!root && !base) throw new Error('Choose the shared folder first.');
     if (this.dirOf(campus.id)) throw new Error('This workspace is already shared.');
-    const dir = this.freeName(campus.name, campus.id);
+    const dir = this.freeName(campus.name, campus.id, null, base || null);
     fs.mkdirSync(dir, { recursive: true });
     const salt = crypto.randomBytes(8).toString('hex');
     const ws = Object.assign({}, campus, { sharedBy: this.pcName(), ownerPc: this.pcId(), created: Date.now() }, pin ? { pinSalt: salt, pinHash: pinHash(pin, salt) } : {});
     writeAtomic(path.join(dir, 'workspace.json'), JSON.stringify(ws, null, 1));
-    try { const f = path.join(root, ENDED), e = readJSON(f, null); if (e && e[campus.id]) { delete e[campus.id]; writeAtomic(f, JSON.stringify(e, null, 1)); } } catch (x) {}
-    this.markJoined(campus.id);
+    if (root) try { const f = path.join(root, ENDED), e = readJSON(f, null); if (e && e[campus.id]) { delete e[campus.id]; writeAtomic(f, JSON.stringify(e, null, 1)); } } catch (x) {}
+    this.markJoined(campus.id, base && !(root && path.resolve(base) === path.resolve(root)) ? dir : undefined);
     this.pin(dir);
     this.kick(200);
     return { ok: true };

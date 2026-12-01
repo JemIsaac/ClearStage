@@ -1258,3 +1258,11 @@ button.hs-row:hover { background: var(--raise); }
 .sh-auto input, .nw-team-row input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
 .sh-choices.col { display: flex; flex-direction: column; gap: 10px; }
 .nw-team-row { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--fg) !important; }
+.mv-loc { display: flex; flex-direction: column; gap: 16px; }
+.mv-now { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raise); }
+.mv-now .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mv-now small { color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sh-choice.current { border-color: color-mix(in srgb, var(--accent) 45%, var(--line2)); background: var(--accent-soft); cursor: default; }
+.sh-choice:disabled:not(.current) { opacity: .45; cursor: not-allowed; }
+.mv-loc .hint { margin: 0; }
+.mv-now .btn { display: inline-flex; align-items: center; gap: 6px; flex: none; }
