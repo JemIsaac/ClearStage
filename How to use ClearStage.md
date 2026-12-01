@@ -129,7 +129,7 @@ If phones can't connect, allow ClearStage through Windows Firewall on this PC (p
 
 Settings → Shared workspaces → **Set up sharing** walks you through it: on the first PC it makes a shared folder (OneDrive is recommended), on the others you find that same folder, then you give each PC a name. Sharing a workspace from its right-click menu starts the same steps if sharing isn't set up yet. You can share single workspaces, and the whole Library with **Shared Library**. Each PC keeps its own copy and always plays from it, so a network drop never stops a show. If both PCs change the same item, the newest change wins and the older one is kept in a backups folder.
 
-**Share with someone by email:** right-click a workspace → **Share with…**, type their email and press **Write email**. Outlook opens with the invite written; press Send. When they click the link, ClearStage opens on their PC and asks to add the workspace. It also waits under **Shared with you** on their home screen. They need access to the shared folder too: if ClearStage says it can't see it, share that folder with them in OneDrive.
+**Share with someone by email:** right-click a workspace → **Share with…**, type their email and press **Write email**. Outlook opens with a ready-made invite and a **Join workspace** button; press Send. When they click the link, ClearStage opens on their PC and asks to add the workspace. It also waits under **Shared with you** on their home screen. They need access to the shared folder too: if ClearStage says it can't see it, share that folder with them in OneDrive.
 
 ## If something goes wrong
 

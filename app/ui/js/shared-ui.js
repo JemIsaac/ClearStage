@@ -416,12 +416,9 @@
     if (!SharedUI.isShared(c.id) && !(await SharedUI.share(c, { noPin: true }))) return false;
     const to = await ask('Share “' + c.name + '” with', '', { placeholder: 'name@example.com', message: 'Outlook opens with the invite written. You just press Send. Separate more than one email with commas.', ok: 'Write email' });
     if (!to || !to.trim()) return false;
-    const r = await bp.call('invite:make', { id: c.id, name: c.name, color: c.color });
-    if (!r || r.error) { toast((r && r.error) || 'Couldn’t make the invite', 'error'); return false; }
-    const body = 'Hi,\n\nI’ve shared the ClearStage workspace “' + c.name + '” with you. Click this link to add it:\n\n' + r.url +
-      '\n\nIf ClearStage says it can’t see the shared folder, reply and I’ll share the folder with you in OneDrive.\n';
-    const ok = await bp.call('mail:open', { to: to.trim(), subject: 'ClearStage: “' + c.name + '” shared with you', body });
-    if (ok !== true) { toast('Couldn’t open your email app', 'error'); return false; }
+    toast('Writing the email…');
+    const r = await bp.call('invite:email', { to: to.trim(), ws: { id: c.id, name: c.name, color: c.color } });
+    if (!r || r.error) { toast((r && r.error) || 'Couldn’t open your email app', 'error'); return false; }
     toast('Your email is ready. Press Send in Outlook.');
     return true;
   };

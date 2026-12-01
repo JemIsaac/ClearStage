@@ -643,13 +643,31 @@ function ipc() {
     return { from, to };
   });
   // Share with…: the invite link, and an email ready to send in the PC's mail app (Outlook)
-  h('invite:make', ws => {
+  const inviteLink = ws => {
     const root = (store.settings.shared || {}).root; if (!root || !ws || !ws.id) return { error: 'Share the workspace first' };
     const d = { w: ws.id, n: String(ws.name || 'Workspace'), c: ws.color || null, f: shared.pcName(), r: root, h: require('os').homedir() };
     return { url: INVITE_PAGE + '#d=' + Buffer.from(JSON.stringify(d)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
-  });
+  };
   h('invite:taken', () => { pendingInvite = null; return true; });
-  h('mail:open', ({ to, subject, body }) => shell.openExternal('mailto:' + encodeURIComponent(to || '').replace(/%40/g, '@').replace(/%2C/gi, ',').replace(/%3B/gi, ';') + '?subject=' + encodeURIComponent(subject || '') + '&body=' + encodeURIComponent(body || '')).then(() => true, e => e.message));
+  // Write the invite email in Outlook (HTML, with a Join button). Uses classic Outlook through PowerShell;
+  // if that isn't there, falls back to a plain-text email in whatever mail app the PC uses.
+  h('invite:email', async ({ to, ws }) => {
+    const mk = inviteLink(ws); if (mk.error) return mk;
+    const { inviteEmail } = require('./invite-email');
+    const subject = 'You’re invited to “' + String(ws.name || 'Workspace') + '” on ClearStage';
+    const { html, text } = inviteEmail({ name: ws.name, color: ws.color, from: shared.pcName(), url: mk.url });
+    if (process.platform === 'win32') {
+      const dir = path.join(require('os').tmpdir(), 'ClearStage-mail'); fs.mkdirSync(dir, { recursive: true });
+      const id = Date.now().toString(36), hp = path.join(dir, id + '.html'), jp = path.join(dir, id + '.json'), sp = path.join(dir, id + '.ps1');
+      fs.writeFileSync(hp, html, 'utf8'); fs.writeFileSync(jp, JSON.stringify({ to, subject }), 'utf8');
+      fs.writeFileSync(sp, '﻿$ErrorActionPreference = "Stop"\n$j = Get-Content -Raw -Encoding UTF8 -LiteralPath "' + jp + '" | ConvertFrom-Json\n$o = New-Object -ComObject Outlook.Application\n$m = $o.CreateItem(0)\n$m.To = $j.to\n$m.Subject = $j.subject\n$m.HTMLBody = Get-Content -Raw -Encoding UTF8 -LiteralPath "' + hp + '"\n$m.Display()\n', 'utf8');
+      const ok = await new Promise(res => require('child_process').execFile('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', sp], { windowsHide: true, timeout: 45000 }, e => res(!e)));
+      setTimeout(() => { for (const f of [hp, jp, sp]) fs.rm(f, { force: true }, () => {}); }, 60000);
+      if (ok) return { ok: true, outlook: true };
+      log('invite email: Outlook not available, using mailto');
+    }
+    return shell.openExternal('mailto:' + encodeURIComponent(to || '').replace(/%40/g, '@').replace(/%2C/gi, ',').replace(/%3B/gi, ';') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text)).then(() => ({ ok: true }), e => ({ error: e.message }));
+  });
   // Find the shared folder an invite points to on this PC. OneDrive paths differ between people,
   // so try the same place under this user's folders, and under shortcuts made with "Add shortcut to My files".
   h('invite:resolve', (inv, picked) => {
