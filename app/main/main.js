@@ -601,6 +601,10 @@ function ipc() {
   h('csv:parse', p => T.parseCsvList(fs.readFileSync(p, 'utf8')));
   h('song:parseText', text => importer.textToDoc(text, 'Song', store.loadAll().library, { scope: 'playlist' }, false));
   h('open:dataFolder', () => shell.openPath(store.dataDir));
+  // Where each workspace is saved: shared ones in their folder in the shared folder, the rest in this PC's data folder
+  const wsDir = id => (shared && ((store.settings.shared || {}).workspaces || {})[id] && shared.dirOf(id)) || store.dataDir;
+  h('ws:locations', ids => Object.fromEntries((ids || []).map(id => { const d = wsDir(id); return [id, { path: d, shared: d !== store.dataDir }]; })));
+  h('ws:reveal', id => { const d = wsDir(id); if (!d || !fs.existsSync(d)) return 'That folder can’t be found'; if (d === store.dataDir) shell.openPath(d); else shell.showItemInFolder(d); return null; });
   h('session:clean', () => { recovered = null; return true; });
   h('bin:put', (kind, data, label) => store.binPut(kind, data, label));
   h('bin:list', () => store.binList());

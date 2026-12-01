@@ -31,7 +31,8 @@
             h('div.campus-info', null,
               h('div.campus-name', null, h('span.campus-dot'), c.name),
               h('div.campus-sub', null, c.subtitle || (pls.length ? pls.length + ' playlist' + (pls.length === 1 ? '' : 's') : 'No playlists yet')),
-              h('div.campus-meta', null, last ? 'Last used ' + when(last.modified) + ' · ' + last.name : c.subtitle ? 'No playlists yet' : '')),
+              h('div.campus-meta', null, last ? 'Last used ' + when(last.modified) + ' · ' + last.name : c.subtitle ? 'No playlists yet' : ''),
+              h('div.campus-where', { 'data-where': c.id, title: 'Show in File Explorer', onclick: async e => { e.stopPropagation(); const r = await bp.call('ws:reveal', c.id); if (r) toast(r, 'warn'); } }, UI.icon('folder', 13), h('span.cw-path', null, isSh(c) ? 'Shared folder' : 'On this PC'))),
             h('span.campus-more', { title: 'Options', 'aria-label': 'Options', onclick: e => { e.stopPropagation(); const r = e.currentTarget.getBoundingClientRect(); wsMenu(c, r.left, r.bottom); } }, UI.icon('settings', 15)));
           btn.addEventListener('contextmenu', e => { e.preventDefault(); wsMenu(c, e.clientX, e.clientY); });
           wrap.appendChild(btn);
@@ -56,6 +57,15 @@
       if (grouped) { const addCard = wrap.querySelector('.campus-btn.add'), shHead = [...wrap.querySelectorAll('.campus-group')].find(g => g.textContent.startsWith('Shared') && !g.classList.contains('add-shared')); if (addCard && shHead) wrap.insertBefore(addCard, shHead); }
       if (window.SharedUI) { if (SharedUI.available) paintAvail(SharedUI.available); SharedUI.refresh().then(paintAvail); }
       Home.paintContinue();
+      // Where each workspace is saved (filled in once known)
+      bp.call('ws:locations', S.library.campuses.map(c => c.id)).then(loc => {
+        for (const el of wrap.querySelectorAll('[data-where]')) {
+          const l = loc && loc[el.dataset.where]; if (!l) continue;
+          const parts = String(l.path).split(/[\\/]/).filter(Boolean);
+          el.title = l.path + '\nClick to show it in File Explorer';
+          el.querySelector('.cw-path').textContent = (l.shared ? 'Shared · ' : 'On this PC · ') + '…\\' + parts.slice(-3).join('\\');
+        }
+      }).catch(() => {});
       Home.paintSide();
       Home.tick(); clearInterval(Home.clock); Home.clock = setInterval(() => { if ($('#home').hidden) clearInterval(Home.clock); else Home.tick(); }, 15000);
     },
