@@ -1120,12 +1120,12 @@ input.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 2
 .campus-buttons { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 24px; max-width: 1600px; }
 .campus-btn { --c: #4c7dff; position: relative; display: flex; flex-direction: column; text-align: left; padding: 0; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; color: var(--fg); cursor: pointer; font: inherit; transition: border-color .15s, background-color .15s; }
 .campus-btn:hover { border-color: color-mix(in srgb, var(--c) 70%, var(--line2)); background: var(--panel2); }
-.campus-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.campus-btn:focus-visible, .hc-preview:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .campus-btn:active { transform: scale(.995); }
-.campus-screen { position: relative; aspect-ratio: 16 / 9; background: #000; display: grid; place-items: center; border-bottom: 1px solid var(--line); overflow: hidden; }
+.campus-screen { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #000; display: grid; place-items: center; border-bottom: 1px solid var(--line); overflow: hidden; }
 .campus-screen img { max-width: 56%; max-height: 56%; object-fit: contain; }
 .campus-initial { font-size: 56px; font-weight: 600; color: var(--c); line-height: 1; }
-.campus-info { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.campus-info { width: 100%; padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .campus-name { display: flex; align-items: center; gap: 8px; font-size: 18px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .campus-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--c); flex: none; }
 .campus-sub { color: var(--muted); font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1163,9 +1163,9 @@ button.hs-row:hover { background: var(--raise); }
 .hs-empty { margin: 0; color: var(--dim); font-size: 13px; line-height: 1.5; }
 @media (max-width: 1100px) { .home-body { grid-template-columns: 1fr; overflow-y: auto; } .home-main, .home-side { overflow: visible; } .home-side { border-left: 0; border-top: 1px solid var(--line); } .home-when { display: none; } .home-top { grid-template-columns: 1fr auto; } }
 .home-continue { --c: var(--accent); display: grid; grid-template-columns: minmax(260px, 440px) minmax(220px, 1fr) minmax(200px, 320px); gap: 32px; align-items: center; max-width: 1600px; padding: 24px; margin-bottom: 40px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; }
-.hc-preview { padding: 0; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; background: #000; cursor: pointer; transition: border-color .15s; }
+.hc-preview { display: block; padding: 0; border: 1px solid var(--line2); border-radius: 8px; overflow: hidden; background: #000; cursor: pointer; transition: border-color .15s; }
 .hc-preview:hover { border-color: var(--c); }
-.hc-screen { aspect-ratio: 16 / 9; position: relative; }
+.hc-screen { width: 100%; aspect-ratio: 16 / 9; position: relative; }
 .hc-info { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .hc-label { color: var(--muted); font-size: 13px; }
 .hc-title { font-size: 28px; font-weight: 600; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

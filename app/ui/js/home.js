@@ -25,7 +25,7 @@
         for (const c of list) {
           const pls = plsOf(c.id), last = pls[0];
           // Each card is a small screen showing what the audience sees when nothing is up: the workspace logo
-          const btn = h('button.campus-btn', { 'data-ws': c.id, style: { '--c': c.color || '#4c7dff' }, onclick: () => Home.enter(c.id), title: 'Open ' + c.name + ' (right-click for options)' },
+          const btn = h('div.campus-btn', { role: 'button', tabindex: '0', onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }, 'data-ws': c.id, style: { '--c': c.color || '#4c7dff' }, onclick: () => Home.enter(c.id), title: 'Open ' + c.name + ' (right-click for options)' },
             h('div.campus-screen', null, c.logo ? h('img', { src: S.mediaUrl(c.logo), alt: '' }) : h('span.campus-initial', null, (c.name || '?')[0].toUpperCase()),
               isSh(c) ? h('span.campus-shared', { title: window.SharedUI ? SharedUI.othersText(c.id) : '' }, UI.icon('sync', 12), 'Shared') : null),
             h('div.campus-info', null,
@@ -49,7 +49,7 @@
       const none = !S.library.campuses.length;
       wrap.classList.toggle('empty', none);
       $('#homeSub').textContent = none ? 'A workspace is a place you present from, like a hall, chapel or room. Each has its own playlists, logo and screen.' : 'Choose where you’re presenting';
-      wrap.appendChild(h('button.campus-btn.add' + (none ? '.first' : ''), { onclick: () => Home.add() },
+      wrap.appendChild(h('div.campus-btn.add' + (none ? '.first' : ''), { role: 'button', tabindex: '0', onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); Home.add(); } }, onclick: () => Home.add() },
         h('div.campus-screen', null, UI.icon('plus', 28)),
         h('div.campus-info', null, h('div.campus-name', null, none ? 'Create your first workspace' : 'New workspace'), h('div.campus-sub', null, 'Or drop a logo picture here'))));
       // New workspaces start local, so the + card sits with the local ones.
@@ -115,7 +115,7 @@
       }
       if (entries.length > shown) run.appendChild(h('li.hc-more', null, 'and ' + (entries.length - shown) + ' more'));
       box.appendChild(h('div.home-continue', { style: { '--c': c.color || '#4c7dff' } },
-        h('button.hc-preview', { title: 'Open ' + p.name, onclick: () => Home.openPlaylist(c.id, p.id) }, screen),
+        h('div.hc-preview', { role: 'button', tabindex: '0', title: 'Open ' + p.name, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); Home.openPlaylist(c.id, p.id); } }, onclick: () => Home.openPlaylist(c.id, p.id) }, screen),
         h('div.hc-info', null,
           h('div.hc-label', null, 'Continue where you left off'),
           h('div.hc-title', null, p.name),
