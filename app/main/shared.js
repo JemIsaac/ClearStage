@@ -187,6 +187,7 @@ class Shared {
     const salt = crypto.randomBytes(8).toString('hex');
     const ws = Object.assign({}, campus, { sharedBy: this.pcName(), ownerPc: this.pcId(), created: Date.now() }, pin ? { pinSalt: salt, pinHash: pinHash(pin, salt) } : {});
     writeAtomic(path.join(dir, 'workspace.json'), JSON.stringify(ws, null, 1));
+    try { const f = path.join(root, ENDED), e = readJSON(f, null); if (e && e[campus.id]) { delete e[campus.id]; writeAtomic(f, JSON.stringify(e, null, 1)); } } catch (x) {}
     this.markJoined(campus.id);
     this.pin(dir);
     this.kick(200);
@@ -295,7 +296,8 @@ class Shared {
       this.status.state = 'syncing'; this.publishStatus();
       let sent = 0, got = 0;
       for (const id of this.spaces()) { const r = await this.syncSpace(id); sent += r.sent; got += r.got; }
-      this.status = Object.assign(this.status, { state: 'ok', last: Date.now(), message: sent || got ? `Sent ${sent}, received ${got}` : 'Up to date' });
+      const lost = Object.keys(this.unreachable || {}).filter(id => this.joined().includes(id));
+      this.status = Object.assign(this.status, { state: lost.length ? 'error' : 'ok', last: Date.now(), message: lost.length ? 'Can’t find the folder for ' + lost.length + ' shared workspace' + (lost.length === 1 ? '' : 's') + '. It may still be downloading, or its OneDrive shortcut was removed.' : sent || got ? `Sent ${sent}, received ${got}` : 'Up to date' });
     } catch (e) {
       this.status = Object.assign(this.status, { state: 'error', message: e.message });
       this.log('shared', e);
@@ -360,21 +362,16 @@ class Shared {
   async syncSpace(wsId) {
     const dir = this.dirOf(wsId);
     if (!dir) {
-      // Deleted by the PC that shared it? Only if the place it lived is reachable and it stays missing.
-      const own = this.ownDir(wsId), parent = own ? path.dirname(own) : this.root();
-      this.missing = this.missing || {};
-      if (wsId !== LIB && parent && fs.existsSync(parent)) {
-        this.missing[wsId] = (this.missing[wsId] || 0) + 1;
-        if (this.missing[wsId] >= 3) {
-          delete this.missing[wsId];
-          const ended = (this.root() && readJSON(path.join(this.root(), ENDED), {})[wsId]) || null;
-          this.leave(wsId); this.log('shared workspace ended by its owner', wsId, ended && ended.mode);
-          if (this.onRemoved) this.onRemoved({ id: wsId, deleted: !ended || ended.mode === 'delete', stopped: !!ended && ended.mode === 'stop' });
-        }
-      }
+      // Only act when the PC that shared it left a note saying it ended it. A folder that's just missing
+      // (OneDrive busy, a drive not connected, a shortcut removed) never deletes anything here.
+      const ended = wsId !== LIB && this.root() ? readJSON(path.join(this.root(), ENDED), {})[wsId] : null;
+      if (ended && (ended.mode === 'delete' || ended.mode === 'stop') && this.joined().includes(wsId)) {
+        this.leave(wsId); this.log('shared workspace ended by its owner', wsId, ended.mode);
+        if (this.onRemoved) this.onRemoved({ id: wsId, deleted: ended.mode === 'delete', stopped: ended.mode === 'stop' });
+      } else if (wsId !== LIB) this.unreachable = Object.assign(this.unreachable || {}, { [wsId]: Date.now() });
       return { sent: 0, got: 0 };
     }
-    if (this.missing) delete this.missing[wsId];
+    if (this.unreachable) delete this.unreachable[wsId];
     const role = this.roleOf(wsId), canEdit = role !== 'view';
     if (role === 'removed') {               // removed by someone who manages it: keep this PC's copy, stop syncing
       const name = readJSON(path.join(dir, 'workspace.json'), {}).name;
