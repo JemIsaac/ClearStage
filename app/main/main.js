@@ -555,7 +555,7 @@ function ipc() {
   h('shared:status', () => { shared.publishStatus(); return shared.status; });
   h('shared:available', () => shared.available());
   h('shared:share', (campus, pin) => { const r = shared.share(campus, pin); shared.start(); return r; });
-  h('shared:join', (id, pin) => { const r = shared.join(id, pin); shared.start(); return r; });
+  h('shared:join', (id, pin, inviteId, dir) => { const r = shared.join(id, pin, inviteId, dir); shared.start(); return r; });
   h('shared:leave', id => { shared.leave(id); shared.start(); return true; });
   h('shared:unshare', id => { shared.unshare(id); shared.start(); return true; });
   h('shared:now', () => shared.run());
@@ -645,17 +645,18 @@ function ipc() {
   // Share with…: the invite link, and an email ready to send in the PC's mail app (Outlook)
   const inviteLink = ws => {
     const root = (store.settings.shared || {}).root; if (!root || !ws || !ws.id) return { error: 'Share the workspace first' };
-    const d = { w: ws.id, n: String(ws.name || 'Workspace'), c: ws.color || null, f: shared.pcName(), r: root, h: require('os').homedir() };
+    const d = { w: ws.id, n: String(ws.name || 'Workspace'), c: ws.color || null, f: shared.pcName(), r: root, h: require('os').homedir(), i: ws.invite || undefined, v: ws.role === 'view' ? 1 : undefined };
     return { url: INVITE_PAGE + '#d=' + Buffer.from(JSON.stringify(d)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
   };
   h('invite:taken', () => { pendingInvite = null; return true; });
   // Write the invite email in Outlook (HTML, with a Join button). Uses classic Outlook through PowerShell;
   // if that isn't there, falls back to a plain-text email in whatever mail app the PC uses.
-  h('invite:email', async ({ to, ws }) => {
-    const mk = inviteLink(ws); if (mk.error) return mk;
+  h('invite:email', async ({ to, ws, role }) => {
+    let inv; try { inv = shared.addInvite(ws.id, to, role); } catch (e) { return { error: e.message }; }
+    const mk = inviteLink(Object.assign({}, ws, { invite: inv.id, role: inv.role })); if (mk.error) return mk;
     const { inviteEmail } = require('./invite-email');
     const subject = 'You’re invited to “' + String(ws.name || 'Workspace') + '” on ClearStage';
-    const { html, text } = inviteEmail({ name: ws.name, color: ws.color, from: shared.pcName(), url: mk.url });
+    const { html, text } = inviteEmail({ name: ws.name, color: ws.color, from: shared.pcName(), url: mk.url, role: inv.role });
     if (process.platform === 'win32') {
       const dir = path.join(require('os').tmpdir(), 'ClearStage-mail'); fs.mkdirSync(dir, { recursive: true });
       const id = Date.now().toString(36), hp = path.join(dir, id + '.html'), jp = path.join(dir, id + '.json'), sp = path.join(dir, id + '.ps1');
@@ -671,23 +672,31 @@ function ipc() {
   // Find the shared folder an invite points to on this PC. OneDrive paths differ between people,
   // so try the same place under this user's folders, and under shortcuts made with "Add shortcut to My files".
   h('invite:resolve', (inv, picked) => {
-    const has = root => { try { return fs.readdirSync(root).some(n => { try { return JSON.parse(fs.readFileSync(path.join(root, n, 'workspace.json'), 'utf8')).id === inv.w; } catch (e) { return false; } }); } catch (e) { return false; } };
-    const cands = [];
-    if (picked) cands.push(picked, Shared.resolveRoot(picked));
-    else {
-      cands.push(inv.r);
-      const home = require('os').homedir();
-      const rel = inv.h && inv.r && isInside(inv.r, inv.h) ? path.relative(inv.h, inv.r).split(/[\\/]/) : null;
-      if (rel) {
-        const bases = [home];
-        try { for (const n of fs.readdirSync(home)) { if (n.startsWith('.') || /^(AppData|Downloads|Music|Videos|Saved Games|Searches|Links|Contacts|Favorites)$/i.test(n)) continue; const b = path.join(home, n); bases.push(b); if (!/^OneDrive/i.test(n)) try { for (const m of fs.readdirSync(b)) bases.push(path.join(b, m)); } catch (e) {} } } catch (e) {}
-        for (const b of bases) for (let i = 0; i < rel.length; i++) cands.push(path.join(b, ...rel.slice(i)));
-      }
+    // The workspace's own folder (workspace.json with this id) in `d` or one of its sub-folders
+    const isWs = d => { try { return JSON.parse(fs.readFileSync(path.join(d, 'workspace.json'), 'utf8')).id === inv.w; } catch (e) { return false; } };
+    const inside = d => { if (isWs(d)) return d; try { for (const n of fs.readdirSync(d)) { const c = path.join(d, n); if (isWs(c)) return c; } } catch (e) {} return null; };
+    const seen = new Set(), tryDir = d => { if (!d || seen.has(d)) return null; seen.add(d); return fs.existsSync(d) ? inside(d) : null; };
+    if (picked) return { dir: tryDir(picked) };
+    // 1) the same place as on the PC that shared it, or the same path under this user's folders
+    const home = require('os').homedir(), bases = [home];
+    try { for (const n of fs.readdirSync(home)) { if (n.startsWith('.') || /^(AppData|Downloads|Music|Videos|Saved Games|Searches|Links|Contacts|Favorites)$/i.test(n)) continue; const b = path.join(home, n); bases.push(b); if (!/^OneDrive/i.test(n)) try { for (const m of fs.readdirSync(b)) bases.push(path.join(b, m)); } catch (e) {} } } catch (e) {}
+    let found = tryDir(inv.r);
+    const rel = inv.h && inv.r && isInside(inv.r, inv.h) ? path.relative(inv.h, inv.r).split(/[\\/]/) : null;
+    if (!found && rel) for (const b of bases) { for (let i = 0; i < rel.length && !found; i++) found = tryDir(path.join(b, ...rel.slice(i))); if (found) break; }
+    // 2) a shortcut to just this workspace's folder ("Add shortcut to My files" in OneDrive), a couple of levels down
+    if (!found) for (const b of bases.filter(x => /OneDrive/i.test(x))) {
+      try { for (const n of fs.readdirSync(b)) { const c = path.join(b, n); if (isWs(c)) { found = c; break; } try { for (const m of fs.readdirSync(c)) if (isWs(path.join(c, m))) { found = path.join(c, m); break; } } catch (e) {} if (found) break; } } catch (e) {}
+      if (found) break;
     }
-    const seen = new Set();
-    for (const c of cands) { if (!c || seen.has(c)) continue; seen.add(c); if (fs.existsSync(c) && has(c)) return { root: c }; }
-    return { root: null };
+    return { dir: found };
   });
+  // Manage access: who can edit, who can only view, invites sent
+  const tryIt = fn => { try { const r = fn(); shared.publishStatus(); return r === undefined ? { ok: true } : r; } catch (e) { return { error: e.message }; } };
+  h('access:folder', id => { const d = shared.dirOf(id); if (!d) return { error: 'That shared workspace can’t be found' }; shell.showItemInFolder(d); return { dir: d, name: path.basename(d) }; });
+  h('access:list', id => tryIt(() => shared.accessList(id) || { error: 'That workspace isn’t shared' }));
+  h('access:setRole', (id, pc, role) => tryIt(() => shared.setRole(id, pc, role)));
+  h('access:remove', (id, pc) => tryIt(() => shared.removePc(id, pc)));
+  h('access:cancelInvite', (id, inv) => tryIt(() => shared.cancelInvite(id, inv)));
   h('shared:move', async dest => { try { return await shared.moveTo(dest); } catch (e) { return { error: e.message }; } });
   h('session:clean', () => { recovered = null; return true; });
   h('bin:put', (kind, data, label) => store.binPut(kind, data, label));
@@ -888,7 +897,7 @@ app.whenReady().then(async () => {
   if (store.settings.uoTarget && store.settings.uoTarget.url) setTimeout(() => uo.connect(store.settings.uoTarget).catch(e => { log('universal output reconnect', e.message); uo.state = { connected: false, problem: e.message, name: store.settings.uoTarget.name, url: store.settings.uoTarget.url }; uo.target = Object.assign({}, store.settings.uoTarget); uo.lost(e.message); }), 1500);
   // Whenever settings change in here (shared folder, PC name, backups…), the window gets the same copy
   { const orig = store.saveSettings.bind(store); store.saveSettings = patch => { const r = orig(patch); try { sendOp('settings:changed', store.settings); } catch (e) {} return r; }; }
-  shared = new Shared({ store, log, version: app.getVersion(), onApply: patch => { sendOp('shared:apply', patch); if (mirror) mirror.kick(); }, onStatus: st => sendOp('shared:status', st) });
+  shared = new Shared({ store, log, version: app.getVersion(), onApply: patch => { sendOp('shared:apply', patch); if (mirror) mirror.kick(); }, onStatus: st => sendOp('shared:status', st), onRemoved: w => sendOp('shared:removed', w) });
   mirror = new LibraryMirror({
     store, importer, log,
     onPatch: patch => sendOp('libfolder:patch', patch),

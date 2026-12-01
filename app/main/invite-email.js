@@ -3,7 +3,8 @@
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const DOWNLOAD = 'https://github.com/JemIsaac/ClearStage/releases/latest';
 
-function inviteEmail({ name, color, from, url }) {
+function inviteEmail({ name, color, from, url, role }) {
+  const access = role === 'view' ? 'View only: you’ll get every change, but yours stay on your PC' : 'You can edit: changes you make are shared too';
   const ws = esc(name || 'Workspace'), by = esc(from || 'another PC'), link = esc(url);
   const tint = /^#[0-9a-f]{6}$/i.test(color || '') ? color : '#4c7dff';
   const initial = esc((String(name || '?').trim()[0] || '?').toUpperCase());
@@ -38,6 +39,7 @@ function inviteEmail({ name, color, from, url }) {
               <div style="font-size:12px;line-height:16px;color:#6b7280;">Workspace</div>
               <div style="font-size:18px;line-height:24px;font-weight:600;color:#171b23;">${ws}</div>
               <div style="font-size:13px;line-height:18px;color:#6b7280;">Shared from ${by}</div>
+              <div style="font-size:13px;line-height:18px;color:#3d4452;padding-top:4px;">${access}</div>
             </td>
           </tr>
         </table>
@@ -54,7 +56,7 @@ function inviteEmail({ name, color, from, url }) {
       </td></tr>
       <tr><td style="padding:0 32px;">
         <h2 style="margin:0 0 14px 0;${font}font-size:16px;line-height:22px;font-weight:600;color:#171b23;">What happens next</h2>
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${step(1, 'Click Join workspace', 'ClearStage opens on your PC. If your browser asks, choose Open.')}${step(2, 'Choose Add workspace', `“${ws}” appears on your home screen and fills in as it syncs.`)}${step(3, 'Can’t see the shared folder?', `Reply to this email and I’ll share the OneDrive folder with you.`)}
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${step(1, 'Add the folder', `You’ll also get an email from OneDrive about “${ws}”. Open it and choose <strong>Add shortcut to My files</strong>.`)}${step(2, 'Click Join workspace', 'ClearStage opens on your PC. If your browser asks, choose Open.')}${step(3, 'Choose Add workspace', `“${ws}” appears on your home screen and fills in as it syncs.`)}
         </table>
       </td></tr>
       <tr><td style="padding:8px 32px 28px 32px;">
@@ -70,7 +72,7 @@ function inviteEmail({ name, color, from, url }) {
   </td></tr>
 </table>
 </body></html>`;
-  const text = `You're invited to a shared ClearStage workspace\n\n${name} (shared from ${from || 'another PC'})\n\nJoin workspace: ${url}\n\nWhat happens next\n1. Click the link. ClearStage opens on your PC.\n2. Choose Add workspace.\n3. Can't see the shared folder? Reply and I'll share the OneDrive folder with you.\n\nDon't have ClearStage yet? Download it: ${DOWNLOAD}\n`;
+  const text = `You're invited to a shared ClearStage workspace\n\n${name} (shared from ${from || 'another PC'})\n${access}\n\nJoin workspace: ${url}\n\nWhat happens next\n1. Open the OneDrive email about ${name} and choose Add shortcut to My files.\n2. Click the link. ClearStage opens on your PC.\n3. Choose Add workspace.\n\nDon't have ClearStage yet? Download it: ${DOWNLOAD}\n`;
   return { html, text };
 }
 

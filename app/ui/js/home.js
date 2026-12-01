@@ -28,7 +28,7 @@
           // Each card is a small screen showing what the audience sees when nothing is up: the workspace logo
           const btn = h('div.campus-btn', { role: 'button', tabindex: '0', onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); e.currentTarget.click(); } }, 'data-ws': c.id, style: { '--c': c.color || '#4c7dff' }, onclick: () => Home.enter(c.id), title: 'Open ' + c.name + ' (right-click for options)' },
             h('div.campus-screen', null, c.logo ? h('img', { src: S.mediaUrl(c.logo), alt: '' }) : h('span.campus-initial', null, (c.name || '?')[0].toUpperCase()),
-              isSh(c) ? h('span.campus-shared', { title: window.SharedUI ? SharedUI.othersText(c.id) : '' }, UI.icon('sync', 12), 'Shared') : null),
+              isSh(c) ? h('span.campus-shared', { title: window.SharedUI ? SharedUI.othersText(c.id) : '' }, UI.icon('sync', 12), SharedUI.roleOf(c.id) === 'view' ? 'Shared · view only' : 'Shared') : null),
             h('div.campus-info', null,
               h('div.campus-name', null, h('span.campus-dot'), c.name),
               h('div.campus-sub', null, c.subtitle || (pls.length ? pls.length + ' playlist' + (pls.length === 1 ? '' : 's') : 'No playlists yet')),
@@ -153,11 +153,17 @@
       const logoBtn = h('button.btn.small', { onclick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Pictures', extensions: BPModel.MEDIA_EXT.image }] }); if (!f) return; logo = await bp.call('media:copyIn', f); logoBtn.textContent = 'Change logo…'; clearLogo.hidden = false; paintPreview(); } }, 'Add a logo…');
       const clearLogo = h('button.btn.small.ghost', { hidden: true, onclick: () => { logo = null; logoBtn.textContent = 'Add a logo…'; clearLogo.hidden = true; paintPreview(); } }, 'Remove');
       name.addEventListener('input', paintPreview);
+      const shareTo = h('input.input', { type: 'email', placeholder: 'Optional: their email' });
+      let shareRole = 'edit'; const shareSeg = SharedUI.roleSeg(shareRole, v => { shareRole = v; });
       const create = async () => {
         const n = name.value.trim(); if (!n) { name.focus(); name.classList.add('shake'); setTimeout(() => name.classList.remove('shake'), 400); return; }
         if (busy) return; busy = true;
-        S.library.campuses.push({ id: BPModel.uid('ws'), name: n, subtitle: sub.value.trim(), color, logo });
+        const to = shareTo.value.trim();
+        if (to && !to.split(/[,;\s]+/).filter(Boolean).every(e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e))) { busy = false; shareTo.focus(); shareTo.classList.add('shake'); setTimeout(() => shareTo.classList.remove('shake'), 400); return; }
+        const ws = { id: BPModel.uid('ws'), name: n, subtitle: sub.value.trim(), color, logo };
+        S.library.campuses.push(ws);
         S.saveLibrary(); toast('Made “' + n + '”'); done();
+        if (to) { await S.flush(); await SharedUI.shareWith(ws, { to: to.split(/[,;\s]+/).filter(Boolean).join('; '), role: shareRole }); Home.show(); }
       };
       name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
       sub.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
@@ -184,7 +190,7 @@
           list.append(h('div.nw-join-row', { style: { '--c': a.color || '#4c7dff' } },
             h('div.campus-logo.small', null, h('span', null, (a.name || '?')[0].toUpperCase())),
             h('div.grow', null, h('div.nw-join-name', null, a.name, a.hasPin ? h('span.nw-lock', { title: 'Needs a PIN' }, UI.icon('lock', 13)) : null), h('div.nw-join-meta', null, 'Shared by ' + (a.sharedBy || 'another PC') + (pcs.length ? ' · also on ' + pcs.slice(0, 2).join(', ') + (pcs.length > 2 ? ' +' + (pcs.length - 2) : '') : ''))),
-            h('button.btn.small', { onclick: async e => { const b = e.currentTarget; b.disabled = true; if (await SharedUI.join(a)) done(); else b.disabled = false; } }, UI.icon('plus', 12), ' Add')));
+            h('button.btn.small', { onclick: async e => { const b = e.currentTarget; b.disabled = true; if (await (a.invite ? SharedUI.acceptInvite(a.invite) : SharedUI.join(a))) done(); else b.disabled = false; } }, UI.icon('plus', 12), ' Add')));
         }
       };
       if (window.SharedUI) { if (SharedUI.available) fill(SharedUI.available); SharedUI.refresh().then(av => { if (document.body.contains(list)) fill(av); }); } else fill([]);
@@ -199,7 +205,9 @@
               h('label.nw-field', null, h('span', null, 'Name'), name),
               h('label.nw-field', null, h('span', null, 'Subtitle'), sub),
               h('div.nw-field', null, h('span', null, 'Colour'), swatches),
-              h('div.nw-field', null, h('span', null, 'Logo'), h('div.row-flex', null, logoBtn, clearLogo))
+              h('div.nw-field', null, h('span', null, 'Logo'), h('div.row-flex', null, logoBtn, clearLogo)),
+              h('label.nw-field', null, h('span', null, 'Share with'), shareTo),
+              h('div.nw-field.nw-share-role', null, h('span', null, ''), shareSeg)
             )),
           join);
       }, { width: 640, buttons: [{ label: 'Cancel', onClick: c => c() }, { label: 'Create workspace', primary: true, onClick: create }] });
@@ -354,6 +362,7 @@
         ? { label: 'Stop sharing on this PC…', onClick: async () => { if (await SharedUI.leave(c, false)) Home.show(); } }
         : { label: 'Share this workspace…', onClick: async () => { if (await SharedUI.share(c)) Home.show(); } },
       { label: 'Share with…', icon: 'mail', onClick: () => SharedUI.shareWith(c) },
+      sh ? { label: 'Manage access…', icon: 'lock', onClick: () => SharedUI.manage(c) } : null,
       { label: 'Paste picture as logo', onClick: async () => { const f = await bp.call('clipboard:imageToMedia'); if (!f) return toast('Copy a picture first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Home.show(); toast('Logo updated'); } },
       { sep: true },
       { label: 'Delete workspace…', danger: true, onClick: async () => {

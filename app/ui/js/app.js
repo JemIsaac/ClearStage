@@ -172,6 +172,12 @@
     if (window.Universal) Universal.init();
     // An invite link was clicked ("Share with…" on another PC)
     bp.on('invite', inv => SharedUI.acceptInvite(inv));
+    bp.on('shared:removed', w => {
+      const ws = Object.assign({}, (S.settings.shared || {}).workspaces); delete ws[w.id];
+      S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: ws });
+      UI.toast('This PC was removed from “' + (w.name || 'a shared workspace') + '”. Its copy stays here as a workspace on this PC only.', 'warn');
+      if (!$('#home').hidden) Home.show();
+    });
     if (data.invite) setTimeout(() => SharedUI.acceptInvite(data.invite), 600);
     // First time on this PC: the setup tour (can be closed and finished later)
     if (window.Setup && Setup.needed() && !rec) setTimeout(() => Setup.open(), 350);

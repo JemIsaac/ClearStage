@@ -129,7 +129,9 @@ If phones can't connect, allow ClearStage through Windows Firewall on this PC (p
 
 Settings → Shared workspaces → **Set up sharing** walks you through it: on the first PC it makes a shared folder (OneDrive is recommended), on the others you find that same folder, then you give each PC a name. Sharing a workspace from its right-click menu starts the same steps if sharing isn't set up yet. You can share single workspaces, and the whole Library with **Shared Library**. Each PC keeps its own copy and always plays from it, so a network drop never stops a show. If both PCs change the same item, the newest change wins and the older one is kept in a backups folder.
 
-**Share with someone by email:** right-click a workspace → **Share with…**, type their email and press **Write email**. Outlook opens with a ready-made invite and a **Join workspace** button; press Send. When they click the link, ClearStage opens on their PC and asks to add the workspace. It also waits under **Shared with you** on their home screen. They need access to the shared folder too: if ClearStage says it can't see it, share that folder with them in OneDrive.
+**Share with someone by email:** right-click a workspace → **Share with…** (or fill in **Share with** when you make a new one). Type their email, choose **Can edit** or **View only**, and press **Write email**. Outlook opens with the invite ready; press Send. ClearStage then shows that workspace's folder in File Explorer: right-click it → **Share** (OneDrive), paste their email and send. Only that one workspace's folder is shared, not everything. They open the OneDrive email, choose **Add shortcut to My files**, then click **Join workspace** in the invite.
+
+**Manage access:** right-click a shared workspace → **Manage access…** to see every PC that has it, switch each between Can edit and View only, remove a PC, see invites waiting and cancel them, or invite someone else. View-only PCs get every change but never send theirs. A removed PC stops syncing and keeps its own copy. Who can open the folder itself is set in OneDrive, so remove people there too if they shouldn't see the files.
 
 ## If something goes wrong
 

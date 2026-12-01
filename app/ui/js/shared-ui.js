@@ -4,6 +4,7 @@
   const { h, toast, confirmBox, ask } = UI;
   const SharedUI = window.SharedUI = { status: {}, available: [], update: null };
 
+  SharedUI.roleOf = id => (((SharedUI.status || {}).spaces || {})[id] || {}).role || 'edit';
   SharedUI.isShared = id => !!((S.settings.shared || {}).workspaces || {})[id];
   SharedUI.refresh = async () => { try { SharedUI.available = await bp.call('shared:available'); } catch (e) { SharedUI.available = []; } return SharedUI.available; };
   const ago = t => { if (!t) return 'never'; const s = Math.round((Date.now() - t) / 1000); return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(t).toLocaleDateString(); };
@@ -39,15 +40,15 @@
   };
 
   // ---- Add a shared workspace to this PC ----
-  SharedUI.join = async item => {
+  SharedUI.join = async (item, inviteId, dir) => {
     let pin = '';
-    if (item.hasPin) { pin = await ask('PIN for “' + item.name + '”', '', { placeholder: 'PIN', ok: 'Add' }); if (pin === null) return false; }
+    if (item.hasPin && !inviteId) { pin = await ask('PIN for “' + item.name + '”', '', { placeholder: 'PIN', ok: 'Add' }); if (pin === null) return false; }
     const same = S.library.campuses.find(c => c.id !== item.id && c.name.trim().toLowerCase() === item.name.trim().toLowerCase() && !SharedUI.isShared(c.id));
     let merge = false;
     if (same) merge = await confirmBox('Combine with your “' + same.name + '”?', 'This PC already has a workspace called “' + same.name + '”. Combine them, so its playlists and library move into the shared one? Choose Cancel to add the shared one alongside it.', 'Combine');
-    const r = await bp.call('shared:join', item.id, pin);
+    const r = await bp.call('shared:join', item.id, pin, inviteId || null, dir || null);
     if (r && r.__error) { toast(r.__error, 'error'); return false; }
-    S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: Object.assign({}, (S.settings.shared || {}).workspaces, { [item.id]: { at: Date.now() } }) });
+    S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: Object.assign({}, (S.settings.shared || {}).workspaces, { [item.id]: Object.assign({ at: Date.now() }, dir ? { dir } : {}) }) });
     if (r.workspace && !S.library.campuses.some(c => c.id === item.id)) S.library.campuses.push(r.workspace);
     if (merge) SharedUI.merge(same.id, item.id);
     S.saveLibrary();
@@ -411,16 +412,99 @@
   // Share with…  Type an email, Outlook opens with the invite written, press Send.
   // The other person clicks the link, ClearStage opens and offers to add the workspace.
   // =====================================================================================
-  const sameDir = (a, b) => String(a || '').replace(/[\\/]+$/, '').toLowerCase() === String(b || '').replace(/[\\/]+$/, '').toLowerCase();
-  SharedUI.shareWith = async c => {
+  const roleSeg = (value, onPick) => {
+    const seg = h('div.seg.ma-role');
+    const opt = (v, label, tip) => { const b = h('button' + (v === value ? '.on' : ''), { type: 'button', title: tip, onclick: () => { value = v; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); onPick && onPick(v); } }, label); return b; };
+    seg.append(opt('edit', 'Can edit', 'Their changes are shared with everyone'), opt('view', 'View only', 'They get every change, but theirs stay on their PC'));
+    seg.value = () => value;
+    return seg;
+  };
+  SharedUI.roleSeg = roleSeg;
+  const emailsOf = v => String(v || '').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
+  const validEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
+  // Share with…  Type an email, Outlook opens with the invite written, press Send.
+  // `preset` ({ to, role }) skips the question, e.g. from the New workspace window.
+  SharedUI.shareWith = async (c, preset) => {
+    let to = preset && preset.to, role = (preset && preset.role) || 'edit';
+    if (!to) {
+      const input = h('input.input', { type: 'email', placeholder: 'name@example.com' });
+      const seg = roleSeg(role, v => { role = v; });
+      const ok = await new Promise(res => {
+        const send = c2 => { const list = emailsOf(input.value); if (!list.length || !list.every(validEmail)) { input.focus(); input.classList.add('shake'); setTimeout(() => input.classList.remove('shake'), 400); return; } to = list.join('; '); res(true); c2(); };
+        const m = UI.modal('Share “' + c.name + '”', h('div.ma-share', null,
+          h('label.field', null, h('span.field-label', null, 'Email'), input, h('span.field-hint', null, 'Separate more than one with commas.')),
+          h('div.field', null, h('span.field-label', null, 'They can'), seg),
+          h('p.hint', null, 'Outlook opens with the invite written. You just press Send.')), {
+          width: 480, buttons: [{ label: 'Cancel', onClick: c2 => { res(false); c2(); } }, { label: 'Write email', primary: true, onClick: send }], onClose: () => res(false) });
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); send(() => m.close()); } });
+        setTimeout(() => input.focus(), 30);
+      });
+      if (!ok) return false;
+    }
     if (!SharedUI.isShared(c.id) && !(await SharedUI.share(c, { noPin: true }))) return false;
-    const to = await ask('Share “' + c.name + '” with', '', { placeholder: 'name@example.com', message: 'Outlook opens with the invite written. You just press Send. Separate more than one email with commas.', ok: 'Write email' });
-    if (!to || !to.trim()) return false;
     toast('Writing the email…');
-    const r = await bp.call('invite:email', { to: to.trim(), ws: { id: c.id, name: c.name, color: c.color } });
+    const r = await bp.call('invite:email', { to, role, ws: { id: c.id, name: c.name, color: c.color } });
     if (!r || r.error) { toast((r && r.error) || 'Couldn’t open your email app', 'error'); return false; }
-    toast('Your email is ready. Press Send in Outlook.');
+    await SharedUI.giveFolder(c, to);
     return true;
+  };
+  // ClearStage can't press OneDrive's Share button itself, so show the workspace's folder and say what to click.
+  // Only this workspace's folder is shared, not the whole shared folder.
+  SharedUI.giveFolder = async (c, to) => {
+    const show = () => bp.call('access:folder', c.id);
+    const f = await show(); if (!f || f.error) { toast('Your email is ready. Press Send in Outlook.'); return; }
+    try { await navigator.clipboard.writeText(String(to || '').replace(/;\s*/g, ', ')); } catch (e) {}
+    const step = (n, html) => h('div.gf-step', null, h('span.gf-n', null, String(n)), h('div', null, ...html));
+    await new Promise(res => UI.modal('Last step: give them the folder', h('div.gf', null,
+      h('p', null, 'Your invite email is open in Outlook. They also need the “' + c.name + '” folder, so share just that one folder in OneDrive. File Explorer is open with it selected.'),
+      step(1, ['Right-click ', h('strong', null, f.name), ' and choose ', h('strong', null, 'Share'), ' (it has the OneDrive cloud icon).']),
+      step(2, ['Paste their email (it’s already copied), leave it on ', h('strong', null, 'Can edit'), ', then click ', h('strong', null, 'Send'), '.']),
+      step(3, ['Press ', h('strong', null, 'Send'), ' on the invite email in Outlook too.']),
+      h('p.hint', null, 'Choose Can edit in OneDrive even for view-only people. ClearStage itself stops view-only PCs from changing anything.')), {
+      width: 520, buttons: [{ label: 'Show the folder again', onClick: () => show() }, { label: 'Done', primary: true, onClick: c2 => { c2(); } }], onClose: () => res() }));
+  };
+
+  // Manage access: every PC that has the workspace, what it may do, and invites still waiting.
+  SharedUI.manage = async c => {
+    const wrap = h('div.ma');
+    const roleName = { owner: 'Owner', edit: 'Can edit', view: 'View only' };
+    const paint = async () => {
+      const d = await bp.call('access:list', c.id);
+      wrap.innerHTML = '';
+      if (!d || d.error) { wrap.append(h('p.muted', null, (d && d.error) || 'Can’t read who has access right now.')); return; }
+      const act = async (call, ...args) => { const r = await bp.call(call, c.id, ...args); if (r && r.error) toast(r.error, 'error'); await SharedUI.refresh(); paint(); };
+      if (d.canManage) {
+        const input = h('input.input', { type: 'email', placeholder: 'Invite by email' });
+        let role = 'edit'; const seg = roleSeg(role, v => { role = v; });
+        const go = async () => { const list = emailsOf(input.value); if (!list.length || !list.every(validEmail)) { input.focus(); input.classList.add('shake'); setTimeout(() => input.classList.remove('shake'), 400); return; } if (await SharedUI.shareWith(c, { to: list.join('; '), role })) { input.value = ''; paint(); } };
+        input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+        wrap.append(h('div.ma-invite', null, input, seg, h('button.btn.primary', { onclick: go }, 'Invite')));
+      } else wrap.append(h('p.hint', null, 'This PC can view only, so it can’t change who has access.'));
+      wrap.append(h('div.ma-head', null, 'PCs with access', h('small', null, String(d.pcs.length))));
+      for (const p of d.pcs) {
+        const right = p.role === 'owner' || p.me || !d.canManage
+          ? h('span.ma-tag', null, roleName[p.role] || 'Can edit')
+          : h('div.ma-acts', null,
+              roleSeg(p.role, v => act('access:setRole', p.id, v)),
+              h('button.btn.small.ghost', { title: 'Remove this PC', onclick: async () => { if (await confirmBox('Remove ' + p.name + '?', p.name + ' stops getting “' + c.name + '” and keeps its own copy as a workspace on that PC only. To add it back, send a new invite. To stop someone opening the files at all, also remove them from the folder in OneDrive.', 'Remove', true)) act('access:remove', p.id); } }, 'Remove'));
+        wrap.append(h('div.ma-row', null,
+          h('span.ma-av', null, (p.name || '?')[0].toUpperCase()),
+          h('div.grow', null, h('div.ma-name', null, p.name, p.me ? h('small', null, ' · this PC') : null),
+            h('div.ma-meta', null, [p.email, p.me ? 'Here now' : 'Last seen ' + ago(p.seen)].filter(Boolean).join(' · '))),
+          right));
+      }
+      if (d.invites.length) {
+        wrap.append(h('div.ma-head', null, 'Invites sent', h('small', null, String(d.invites.length))));
+        for (const i of d.invites) wrap.append(h('div.ma-row', null,
+          h('span.ma-av.mail', null, UI.icon('mail', 14)),
+          h('div.grow', null, h('div.ma-name', null, i.email || 'Invite'), h('div.ma-meta', null, (roleName[i.role] || 'Can edit') + ' · sent ' + ago(i.at) + (i.by ? ' from ' + i.by : ''))),
+          d.canManage ? h('button.btn.small.ghost', { title: 'The link in that email stops working', onclick: () => act('access:cancelInvite', i.id) }, 'Cancel invite') : null));
+      }
+      wrap.append(h('p.hint.ma-foot', null, 'Every PC follows this list: removed PCs stop syncing, and view-only PCs get changes but don’t send theirs. Who can open the shared folder itself is set in OneDrive.'));
+    };
+    wrap.append(h('p.muted', null, h('span.spin'), ' Loading…'));
+    UI.modal('Who has access to “' + c.name + '”', wrap, { width: 640, buttons: [{ label: 'Done', primary: true, onClick: c2 => c2() }] });
+    paint();
   };
   const keepInvite = inv => { const list = (S.settings.invites || []).filter(i => i.w !== inv.w); list.push(inv); S.saveSettings({ invites: list }); };
   const dropInvite = id => { if ((S.settings.invites || []).some(i => i.w === id)) S.saveSettings({ invites: S.settings.invites.filter(i => i.w !== id) }); };
@@ -430,20 +514,13 @@
     keepInvite(inv);   // until it's added, it waits under "Shared with you" on Home
     if (!(await confirmBox('Add “' + inv.n + '”?', (inv.f ? inv.f + ' shared' : 'Someone shared') + ' this workspace with you. Its playlists and library stay the same on both PCs.', 'Add workspace'))) { if (window.Home && !$('#home').hidden) Home.show(); return false; }
     let r = await bp.call('invite:resolve', inv);
-    if (!r.root) {
-      if (!(await confirmBox('Can’t see the shared folder yet', 'This PC can’t reach the folder “' + inv.n + '” is kept in. Ask ' + (inv.f || 'the person who shared it') + ' to share that folder with you in OneDrive, choose “Add shortcut to My files”, wait a minute, then click “' + inv.n + '” under Shared with you on the home screen. Or find the folder yourself.', 'Find the folder…'))) { if (window.Home) Home.show(); return false; }
+    if (!r.dir) {
+      if (!(await confirmBox('“' + inv.n + '” isn’t on this PC yet', 'Its folder needs to be on this PC first. Open the email from OneDrive about “' + inv.n + '” (it comes with the invite), click Open, then choose “Add shortcut to My files”. Wait a minute, then click “' + inv.n + '” under Shared with you on the home screen. Or find the folder yourself.', 'Find the folder…'))) { if (window.Home) Home.show(); return false; }
       const f = await bp.call('dialog:folder'); if (!f) return false;
       r = await bp.call('invite:resolve', inv, f);
-      if (!r.root) { toast('“' + inv.n + '” isn’t in that folder', 'warn'); return false; }
+      if (!r.dir) { toast('“' + inv.n + '” isn’t in that folder', 'warn'); return false; }
     }
-    const cur = (S.settings.shared || {}).root;
-    if (!sameDir(cur, r.root)) {
-      if (cur && Object.keys((S.settings.shared || {}).workspaces || {}).length && !(await confirmBox('Use a different shared folder?', '“' + inv.n + '” is in a different shared folder from the one this PC uses. Switch? Workspaces in the current one stop syncing here.', 'Switch'))) return false;
-      const root = await bp.call('shared:setRoot', r.root); await afterChange(root);
-    }
-    const av = await bp.call('shared:available');
-    const item = (av || []).find(a => a.id === inv.w) || { id: inv.w, name: inv.n, color: inv.c };
-    const done = await SharedUI.join(item);
+    const done = await SharedUI.join({ id: inv.w, name: inv.n, color: inv.c }, inv.i, r.dir);
     if (done) dropInvite(inv.w);
     return done;
   };

@@ -13,6 +13,7 @@
 //   <root>/<workspaceId>/media/<file>          pictures, videos, PowerPoints (content-named)
 //   <root>/<workspaceId>/deleted.json          what was deleted, so it doesn't come back
 //   <root>/<workspaceId>/pcs/<pcId>.json       which PCs use it and when they were last seen
+//   <root>/<workspaceId>/access.json           who may edit or only view, invites sent, PCs removed
 //
 // Changes are found by comparing content (not file times, which OneDrive can change), against what
 // was last synced. If both PCs changed the same item, the newer one wins and the other version goes
@@ -39,7 +40,8 @@ const isInside = (child, parent) => { const r = path.relative(parent, child); re
 const countFiles = d => { let n = 0; try { for (const e of fs.readdirSync(d, { withFileTypes: true })) n += e.isDirectory() ? countFiles(path.join(d, e.name)) : /\.tmp$/.test(e.name) ? 0 : 1; } catch (e) {} return n; };
 
 class Shared {
-  constructor({ store, log, onApply, onStatus, version }) {
+  constructor({ store, log, onApply, onStatus, onRemoved, version }) {
+    this.onRemoved = onRemoved;
     this.store = store; this.log = log || (() => {}); this.onApply = onApply; this.onStatus = onStatus; this.version = version;
     this.status = { state: 'off', last: 0, message: '', spaces: {} };
     this.timer = null; this.running = false; this.again = false; this.watcher = null; this.ownWriteAt = 0; this.seenAt = {};
@@ -78,7 +80,13 @@ class Shared {
     return n && !/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? n : id;
   }
   // Find the folder holding a workspace (by the id inside it, whatever the folder is called).
+  // A workspace added from an invite can live in its own folder (just that folder shared in OneDrive),
+  // outside this PC's shared folder.
+  ownDir(id) { const w = (this.cfg().workspaces || {})[id]; return (w && w.dir) || null; }
+  ownDirs() { return Object.values(this.cfg().workspaces || {}).map(w => w && w.dir).filter(Boolean); }
   dirOf(id) {
+    const own = this.ownDir(id);
+    if (own && readJSON(path.join(own, 'workspace.json'), {}).id === id) return own;
     const root = this.root(); if (!root) return null;
     if (id === LIB) { const d = path.join(root, LIB_DIR); try { fs.mkdirSync(d, { recursive: true }); if (!fs.existsSync(path.join(d, 'library.json'))) writeAtomic(path.join(d, 'library.json'), JSON.stringify({ betterpresenterLibrary: 1, note: 'The shared ClearStage Library. Change it in ClearStage, not here.' })); } catch (e) { return null; } return d; }
     const cached = this._dirs && this._dirs[id];
@@ -97,7 +105,7 @@ class Shared {
   }
   // Keep the folder name in step with the workspace name (best effort: skipped if a file is in use).
   renameDir(id, name) {
-    const cur = this.dirOf(id); if (!cur) return cur;
+    const cur = this.dirOf(id); if (!cur || cur === this.ownDir(id)) return cur;   // never rename a folder someone else shared
     if (path.basename(cur) === Shared.safeName(name, id)) return cur;
     const want = this.freeName(name, id, cur);
     if (want === cur) return cur;
@@ -106,36 +114,91 @@ class Shared {
 
   // ---------- what's available / sharing / joining ----------
   available() {
-    const root = this.root(); if (!root || !fs.existsSync(root)) return [];
-    const out = [];
-    for (const n of fs.readdirSync(root)) {
-      const ws = readJSON(path.join(root, n, 'workspace.json'), null);
+    const root = this.root(), out = [];
+    const dirs = [];
+    if (root && fs.existsSync(root)) for (const n of fs.readdirSync(root)) dirs.push(path.join(root, n));
+    for (const d of this.ownDirs()) if (!dirs.some(x => path.resolve(x) === path.resolve(d))) dirs.push(d);
+    for (const full of dirs) {
+      const ws = readJSON(path.join(full, 'workspace.json'), null);
       if (!ws || !ws.id) continue;
       const pcs = [];
-      try { for (const f of fs.readdirSync(path.join(root, n, 'pcs'))) { const p = readJSON(path.join(root, n, 'pcs', f), null); if (p) pcs.push({ id: f.replace(/\.json$/, ''), name: p.name, seen: p.seen, version: p.version }); } } catch (e) {}
+      try { for (const f of fs.readdirSync(path.join(full, 'pcs'))) { const p = readJSON(path.join(full, 'pcs', f), null); if (p) pcs.push({ id: f.replace(/\.json$/, ''), name: p.name, seen: p.seen, version: p.version }); } } catch (e) {}
       out.push({ id: ws.id, name: ws.name, color: ws.color, sharedBy: ws.sharedBy, created: ws.created, hasPin: !!ws.pinHash, joined: this.joined().includes(ws.id), pcs: pcs.filter(p => p.id !== this.pcId()).sort((a, b) => b.seen - a.seen) });
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
+  // ---- Who has access ----
+  // ClearStage keeps this list in the shared folder and every PC follows it: removed PCs stop syncing,
+  // view-only PCs receive changes but never send them. (Who can open the folder itself is up to OneDrive.)
+  accessOf(id, dir) { const d = dir || this.dirOf(id); const a = d ? readJSON(path.join(d, 'access.json'), {}) : {}; return { people: a.people || {}, invites: a.invites || [], removed: a.removed || {} }; }
+  saveAccess(id, a) { const d = this.dirOf(id); if (!d) throw new Error('That shared workspace can’t be found'); this.ownWriteAt = Date.now(); writeAtomic(path.join(d, 'access.json'), JSON.stringify(a, null, 1)); }
+  roleOf(id, pc = this.pcId()) {
+    if (id === LIB) return 'edit';
+    const d = this.dirOf(id); if (!d) return 'edit';
+    const a = this.accessOf(id), ws = readJSON(path.join(d, 'workspace.json'), {});
+    if (a.removed[pc]) return 'removed';
+    if (ws.ownerPc === pc) return 'owner';
+    return (a.people[pc] && a.people[pc].role) || 'edit';
+  }
+  canManage(id) { const r = this.roleOf(id); return r === 'owner' || r === 'edit'; }
+  accessList(id) {
+    const d = this.dirOf(id); if (!d) return null;
+    const a = this.accessOf(id), ws = readJSON(path.join(d, 'workspace.json'), {}), me = this.pcId();
+    const pcs = [];
+    try { for (const f of fs.readdirSync(path.join(d, 'pcs'))) { const pc = f.replace(/\.json$/, ''), p = readJSON(path.join(d, 'pcs', f), null); if (!p || a.removed[pc]) continue; pcs.push({ id: pc, name: p.name, seen: p.seen, email: (a.people[pc] || {}).email || '', role: this.roleOf(id, pc), me: pc === me }); } } catch (e) {}
+    if (!pcs.some(p => p.me)) pcs.push({ id: me, name: this.pcName(), seen: Date.now(), role: this.roleOf(id), me: true });
+    const rank = { owner: 0, edit: 1, view: 2 };
+    pcs.sort((x, y) => (rank[x.role] - rank[y.role]) || String(x.name).localeCompare(y.name));
+    return { id, name: ws.name, myRole: this.roleOf(id), canManage: this.canManage(id), pcs, invites: a.invites.slice().sort((x, y) => y.at - x.at) };
+  }
+  setRole(id, pc, role) {
+    if (!this.canManage(id)) throw new Error('Only people who can edit can change access');
+    if (this.roleOf(id, pc) === 'owner') throw new Error('The PC that shared it always keeps access');
+    const a = this.accessOf(id); a.people[pc] = Object.assign({}, a.people[pc], { role: role === 'view' ? 'view' : 'edit' }); this.saveAccess(id, a); this.kick(300);
+  }
+  removePc(id, pc) {
+    if (!this.canManage(id)) throw new Error('Only people who can edit can remove someone');
+    if (pc === this.pcId()) throw new Error('To remove this PC, choose Stop sharing on this PC');
+    if (this.roleOf(id, pc) === 'owner') throw new Error('The PC that shared it can’t be removed');
+    const a = this.accessOf(id); a.removed[pc] = Date.now(); delete a.people[pc]; this.saveAccess(id, a);
+    try { fs.unlinkSync(path.join(this.dirOf(id), 'pcs', pc + '.json')); } catch (e) {}
+    this.kick(300);
+  }
+  addInvite(id, email, role) {
+    if (!this.canManage(id)) throw new Error('Only people who can edit can invite someone');
+    const a = this.accessOf(id), inv = { id: crypto.randomBytes(6).toString('hex'), email: String(email || '').trim(), role: role === 'view' ? 'view' : 'edit', at: Date.now(), by: this.pcName() };
+    a.invites.push(inv); this.saveAccess(id, a); return inv;
+  }
+  cancelInvite(id, inviteId) {
+    if (!this.canManage(id)) throw new Error('Only people who can edit can cancel an invite');
+    const a = this.accessOf(id); a.invites = a.invites.filter(i => i.id !== inviteId); this.saveAccess(id, a);
+  }
+
   share(campus, pin) {
     const root = this.root(); if (!root) throw new Error('Choose the shared folder first.');
     if (this.dirOf(campus.id)) throw new Error('This workspace is already shared.');
     const dir = this.freeName(campus.name, campus.id);
     fs.mkdirSync(dir, { recursive: true });
     const salt = crypto.randomBytes(8).toString('hex');
-    const ws = Object.assign({}, campus, { sharedBy: this.pcName(), created: Date.now() }, pin ? { pinSalt: salt, pinHash: pinHash(pin, salt) } : {});
+    const ws = Object.assign({}, campus, { sharedBy: this.pcName(), ownerPc: this.pcId(), created: Date.now() }, pin ? { pinSalt: salt, pinHash: pinHash(pin, salt) } : {});
     writeAtomic(path.join(dir, 'workspace.json'), JSON.stringify(ws, null, 1));
     this.markJoined(campus.id);
     this.pin(dir);
     this.kick(200);
     return { ok: true };
   }
-  join(id, pin) {
-    const dir = this.dirOf(id);
+  join(id, pin, inviteId, ownDir) {
+    if (ownDir && this.root() && path.resolve(path.dirname(ownDir)).toLowerCase() === path.resolve(this.root()).toLowerCase()) ownDir = null;   // it's in this PC's shared folder anyway
+    const dir = ownDir || this.dirOf(id);
     const ws = dir && readJSON(path.join(dir, 'workspace.json'), null);
     if (!ws) throw new Error('That shared workspace can’t be found any more.');
-    if (ws.pinHash && pinHash(pin || '', ws.pinSalt) !== ws.pinHash) throw new Error('That PIN isn’t right.');
-    this.markJoined(id);
+    const a = this.accessOf(id, dir), me = this.pcId();
+    const inv = inviteId && a.invites.find(i => i.id === inviteId);
+    if (inviteId && !inv) throw new Error('This invite was cancelled. Ask for a new one.');
+    if (!inv && a.removed[me]) throw new Error('This PC was removed from “' + ws.name + '”. Ask for a new invite.');
+    if (!inv && ws.pinHash && pinHash(pin || '', ws.pinSalt) !== ws.pinHash) throw new Error('That PIN isn’t right.');
+    this.markJoined(id, ownDir);
+    if (inv) { delete a.removed[me]; a.people[me] = { role: inv.role === 'view' ? 'view' : 'edit', name: this.pcName(), email: inv.email || '' }; try { this.saveAccess(id, a); } catch (e) { this.log('access', e); } }
     this.pin(dir);
     this.kick(100);
     return { ok: true, workspace: this.campusOf(ws) };
@@ -153,30 +216,35 @@ class Shared {
     const dir = this.dirOf(id);
     if (dir && fs.existsSync(path.join(dir, 'workspace.json'))) fs.rmSync(dir, { recursive: true, force: true });
   }
-  markJoined(id) { const c = this.cfg(); this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: Object.assign({}, c.workspaces, { [id]: { at: Date.now() } }) }) }); }
-  campusOf(ws) { const c = Object.assign({}, ws); for (const k of ['sharedBy', 'created', 'pinSalt', 'pinHash']) delete c[k]; return c; }
+  markJoined(id, dir) { const c = this.cfg(); this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: Object.assign({}, c.workspaces, { [id]: Object.assign({ at: Date.now() }, dir ? { dir } : {}) }) }) }); }
+  campusOf(ws) { const c = Object.assign({}, ws); for (const k of ['sharedBy', 'ownerPc', 'created', 'pinSalt', 'pinHash']) delete c[k]; return c; }
   // Ask OneDrive to keep the shared files on this PC (so videos are never "cloud only" at showtime).
   pin(dir) { if (process.platform !== 'win32') return; try { require('child_process').spawn('attrib.exe', ['+P', '-U', dir + '\\*', '/S', '/D'], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); } catch (e) {} }
 
   // ---------- scheduling ----------
   start() {
     clearInterval(this.timer); this.stopWatch();
-    if (!this.root() || !this.spaces().length) { this.status.state = 'off'; this.publishStatus(); return; }
+    if (!this.active()) { this.status.state = 'off'; this.publishStatus(); return; }
     this.timer = setInterval(() => this.kick(0), 20000);
-    try {
-      this.watcher = fs.watch(this.root(), { recursive: true }, (ev, name) => {
-        if (!name || /\.tmp$|[\\/]pcs[\\/]/.test(name)) return;
-        if (Date.now() - this.ownWriteAt < 2500) return;                    // our own writes
-        this.kick(1500);
-      });
-      this.watcher.on('error', () => this.stopWatch());
-    } catch (e) {}
+    this.watchers = [];
+    for (const d of [this.root(), ...this.ownDirs()].filter(Boolean)) {
+      try {
+        const w = fs.watch(d, { recursive: true }, (ev, name) => {
+          if (!name || /\.tmp$|[\\/]?pcs[\\/]/.test(name)) return;
+          if (Date.now() - this.ownWriteAt < 2500) return;                  // our own writes
+          this.kick(1500);
+        });
+        w.on('error', () => { try { w.close(); } catch (e) {} });
+        this.watchers.push(w);
+      } catch (e) {}
+    }
     this.kick(1500);
   }
-  stopWatch() { try { this.watcher && this.watcher.close(); } catch (e) {} this.watcher = null; }
+  active() { return this.spaces().length > 0 && (!!this.root() || this.ownDirs().length > 0); }
+  stopWatch() { for (const w of this.watchers || []) { try { w.close(); } catch (e) {} } this.watchers = []; }
   stop() { clearInterval(this.timer); this.stopWatch(); clearTimeout(this.kickT); }
   kick(delay) {
-    if (!this.root() || !this.spaces().length) return;
+    if (!this.active()) return;
     clearTimeout(this.kickT);
     this.kickT = setTimeout(() => this.run(), delay === undefined ? 1500 : delay);
   }
@@ -213,7 +281,7 @@ class Shared {
     catch (e) { this.status = Object.assign(this.status, { state: 'error', message: e.message }); this.publishStatus(); return this.status; }
     this.running = true;
     try {
-      if (!fs.existsSync(this.root())) throw new Error('Can’t reach the shared folder: ' + this.root());
+      if (this.root() && !fs.existsSync(this.root())) throw new Error('Can’t reach the shared folder: ' + this.root());
       this.status.state = 'syncing'; this.publishStatus();
       let sent = 0, got = 0;
       for (const id of this.spaces()) { const r = await this.syncSpace(id); sent += r.sent; got += r.got; }
@@ -230,7 +298,7 @@ class Shared {
   }
   publishStatus() {
     const spaces = {};
-    try { for (const a of this.available()) if (a.joined) spaces[a.id] = { name: a.name, pcs: a.pcs }; } catch (e) {}
+    try { for (const a of this.available()) if (a.joined) spaces[a.id] = { name: a.name, pcs: a.pcs, role: this.roleOf(a.id) }; } catch (e) {}
     this.status.spaces = spaces; this.status.pcName = this.pcName(); this.status.root = this.root();
     if (this.onStatus) this.onStatus(this.status);
   }
@@ -282,6 +350,13 @@ class Shared {
   async syncSpace(wsId) {
     const dir = this.dirOf(wsId);
     if (!dir) return { sent: 0, got: 0 };
+    const role = this.roleOf(wsId), canEdit = role !== 'view';
+    if (role === 'removed') {               // removed by someone who manages it: keep this PC's copy, stop syncing
+      const name = readJSON(path.join(dir, 'workspace.json'), {}).name;
+      this.leave(wsId); this.log('removed from shared workspace', wsId);
+      if (this.onRemoved) this.onRemoved({ id: wsId, name });
+      return { sent: 0, got: 0 };
+    }
     const all = this.store.loadAll();
     const L = this.localItems(wsId, all), R = this.remoteItems(dir);
     const stAll = readJSON(this.stateFile(), {}), st = stAll[wsId] || { items: {} };
@@ -302,6 +377,7 @@ class Shared {
       const lChanged = lh !== (last.l || ''), rChanged = rh !== (last.r || '');
       // Deleted on this PC?
       if (!lo && last.l && localTomb(key) && kind !== 'workspace') {
+        if (!canEdit) { if (ro) { this.applyLocal(kind, ro, patch); got++; st.items[key] = { l: rh, r: rh }; } else delete st.items[key]; continue; }   // view only: put it back
         if (ro && !rChanged) { this.ownWriteAt = Date.now(); try { fs.unlinkSync(this.remoteFile(dir, key)); } catch (e) {} tombR[key] = Date.now(); tombChanged = true; sent++; }
         delete st.items[key]; continue;
       }
@@ -320,6 +396,7 @@ class Shared {
         const loser = push ? ro : lo;
         if (kind === 'docs' || kind === 'playlists') this.store.binPut(kind === 'docs' ? 'item' : 'playlist', loser, (loser.name || 'Item') + ' (the other version)');
       }
+      if (push && !canEdit) { if (!ro) continue; push = false; }        // view only: never send, take theirs
       if (push && lo) {
         this.ownWriteAt = Date.now();
         if (kind === 'workspace') { const cur = readJSON(path.join(dir, 'workspace.json'), {}); writeAtomic(path.join(dir, 'workspace.json'), JSON.stringify(Object.assign({}, cur, lo), null, 1)); }
@@ -347,16 +424,16 @@ class Shared {
     fs.mkdirSync(rMedia, { recursive: true });
     const haveL = new Set(fs.readdirSync(mediaDir)), haveR = new Set(fs.readdirSync(rMedia));
     const refs = objs => { const out = new Set(); const s = JSON.stringify(objs); for (const m of s.matchAll(/"([A-Za-z0-9_-]+\.[A-Za-z0-9]{2,5})"/g)) out.add(m[1]); return out; };
-    for (const f of refs(Object.values(L))) if (haveL.has(f) && !haveR.has(f)) { this.ownWriteAt = Date.now(); await this.copy(path.join(mediaDir, f), path.join(rMedia, f)); this.ownWriteAt = Date.now(); sent++; }
+    if (canEdit) for (const f of refs(Object.values(L))) if (haveL.has(f) && !haveR.has(f)) { this.ownWriteAt = Date.now(); await this.copy(path.join(mediaDir, f), path.join(rMedia, f)); this.ownWriteAt = Date.now(); sent++; }
     let newMedia = false;
     for (const f of refs(Object.values(R))) if (haveR.has(f) && !haveL.has(f)) { try { await this.copy(path.join(rMedia, f), path.join(mediaDir, f)); newMedia = true; got++; } catch (e) { this.log('shared media', e); } }
 
     if (tombChanged) { this.ownWriteAt = Date.now(); writeAtomic(path.join(dir, 'deleted.json'), JSON.stringify(tombR)); }
     stAll[wsId] = st; writeAtomic(this.stateFile(), JSON.stringify(stAll));
     // Say hello (at most once a minute, so the folder isn't constantly changing)
-    if (!this.seenAt[wsId] || Date.now() - this.seenAt[wsId] > 60000) { this.seenAt[wsId] = Date.now(); this.ownWriteAt = Date.now(); writeAtomic(path.join(dir, 'pcs', this.pcId() + '.json'), JSON.stringify({ name: this.pcName(), seen: Date.now(), version: this.version })); }
+    if (!this.seenAt[wsId] || Date.now() - this.seenAt[wsId] > 60000) { try { this.seenAt[wsId] = Date.now(); this.ownWriteAt = Date.now(); writeAtomic(path.join(dir, 'pcs', this.pcId() + '.json'), JSON.stringify({ name: this.pcName(), seen: Date.now(), version: this.version })); } catch (e) {} }
     // Name the folder after the workspace (uses the agreed name, after this sync)
-    if (wsId !== LIB) this.renameDir(wsId, readJSON(path.join(dir, 'workspace.json'), {}).name);
+    if (wsId !== LIB && canEdit) this.renameDir(wsId, readJSON(path.join(dir, 'workspace.json'), {}).name);
     if (newMedia) patch.media = true;
     if (Object.values(patch).some(v => v === true || (Array.isArray(v) && v.length))) this.onApply && this.onApply(patch);
     return { sent, got };
