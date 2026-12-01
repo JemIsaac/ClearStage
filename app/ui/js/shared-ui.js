@@ -490,12 +490,14 @@
         input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
         wrap.append(h('div.ma-invite', null, input, seg, h('button.btn.primary', { onclick: go }, 'Invite')));
       } else wrap.append(h('p.hint', null, 'This PC can view only, so it can’t change who has access.'));
+      if (!d.hasOwner && d.canManage) wrap.append(h('div.ma-note', null, h('div.grow', null, h('strong', null, 'No owner yet'), h('div.ma-meta', null, 'This was shared before ClearStage kept track of owners. The owner is the only PC that can delete it for everyone.')), h('button.btn', { onclick: () => act('access:owner', d.pcs.find(p => p.me).id) }, 'Make this PC the owner')));
       wrap.append(h('div.ma-head', null, 'PCs with access', h('small', null, String(d.pcs.length))));
       for (const p of d.pcs) {
         const right = p.role === 'owner' || p.me || !d.canManage
           ? h('span.ma-tag', null, roleName[p.role] || 'Can edit')
           : h('div.ma-acts', null,
               roleSeg(p.role, v => act('access:setRole', p.id, v)),
+              d.myRole === 'owner' ? h('button.btn.small.ghost', { title: 'Make ' + p.name + ' the owner instead of this PC', onclick: async () => { if (await confirmBox('Make ' + p.name + ' the owner?', p.name + ' becomes the owner of “' + c.name + '”: it can delete it for everyone and change who has access. This PC keeps Can edit.', 'Transfer ownership')) act('access:owner', p.id); } }, 'Make owner') : null,
               h('button.btn.small.ghost', { title: 'Remove this PC', onclick: async () => { if (await confirmBox('Remove ' + p.name + '?', p.name + ' stops getting “' + c.name + '” and keeps its own copy as a workspace on that PC only. To add it back, send a new invite. To stop someone opening the files at all, also remove them from the folder in OneDrive.', 'Remove', true)) act('access:remove', p.id); } }, 'Remove'));
         wrap.append(h('div.ma-row', null,
           h('span.ma-av', null, (p.name || '?')[0].toUpperCase()),

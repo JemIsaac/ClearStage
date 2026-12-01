@@ -697,6 +697,7 @@ function ipc() {
   h('access:folder', id => { const d = shared.dirOf(id); if (!d) return { error: 'That shared workspace can’t be found' }; shell.showItemInFolder(d); return { dir: d, name: path.basename(d) }; });
   h('access:list', id => tryIt(() => shared.accessList(id) || { error: 'That workspace isn’t shared' }));
   h('access:setRole', (id, pc, role) => tryIt(() => shared.setRole(id, pc, role)));
+  h('access:owner', (id, pc) => tryIt(() => shared.setOwner(id, pc)));
   h('access:remove', (id, pc) => tryIt(() => shared.removePc(id, pc)));
   h('access:cancelInvite', (id, inv) => tryIt(() => shared.cancelInvite(id, inv)));
   h('shared:move', async dest => { try { return await shared.moveTo(dest); } catch (e) { return { error: e.message }; } });

@@ -16,6 +16,29 @@
     d.hidden = !st.state || st.state === 'off';
     d.onclick = () => Settings.open('sync');
   };
+  // Media copying to or from the shared folder: say so, with how far along it is.
+  const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB';
+  App.transferText = t => (t.dir === 'up' ? 'Sending ' : 'Downloading ') + (t.total === 1 ? '1 file' : (t.done + 1 > t.total ? t.total : t.done + 1) + ' of ' + t.total + ' files') + (t.totalBytes ? ' · ' + mb(t.bytes) + ' of ' + mb(t.totalBytes) : '');
+  App.paintTransfer = () => {
+    const t = ((window.SharedUI && SharedUI.status) || {}).transfer;
+    const pct = t ? Math.min(100, Math.round(t.totalBytes ? t.bytes / t.totalBytes * 100 : t.done / t.total * 100)) : 0;
+    const pill = $('#syncXfer');
+    if (pill) {
+      pill.hidden = !t;
+      if (t) { pill.innerHTML = ''; pill.style.setProperty('--p', pct + '%'); pill.append(UI.icon(t.dir === 'up' ? 'upload' : 'download', 13), h('span', null, (t.dir === 'up' ? 'Sending ' : 'Downloading ') + t.name + ' · ' + pct + '%')); pill.title = App.transferText(t) + (t.file ? '\nNow: ' + t.file : ''); pill.onclick = () => Settings.open('sync'); }
+    }
+    // On the home screen, the workspace card shows it too
+    for (const el of document.querySelectorAll('.campus-dl')) if (!t || el.closest('[data-ws]').dataset.ws !== t.id) el.remove();
+    if (t) {
+      const card = document.querySelector('.campus-btn[data-ws="' + t.id + '"] .campus-screen');
+      if (card) {
+        let el = card.querySelector('.campus-dl');
+        if (!el) { el = h('div.campus-dl', null, h('div.campus-dl-text'), h('div.campus-dl-bar', null, h('span'))); card.appendChild(el); }
+        el.querySelector('.campus-dl-text').textContent = App.transferText(t);
+        el.querySelector('.campus-dl-bar span').style.width = pct + '%';
+      }
+    }
+  };
   App.paintCampus = () => {
     const c = S.campusObj();
     const b = $('#campusBtn'); b.innerHTML = ''; b.style.setProperty('--c', c.color || '#2a4fd6');
@@ -114,7 +137,7 @@
     bp.on('output:preview', on => { S.previewOut = !!on; Live.renderPanel(); });
     bp.call('output:preview').then(on => { S.previewOut = !!on; Live.renderPanel(); }).catch(() => {});
     bp.on('output:gameInput', d => UI.quietly(() => Live.gameOp(d.elId, d.op, d.args)));
-    bp.on('shared:status', st => { SharedUI.status = st; App.paintSync(); });
+    bp.on('shared:status', st => { SharedUI.status = st; App.paintSync(); App.paintTransfer(); });
     bp.on('shared:apply', patch => SharedUI.apply(patch));
     // Settings changed by ClearStage itself (shared folder, PC name, backups…): keep this window's copy the same
     bp.on('settings:changed', s => { if (s && typeof s === 'object') Object.assign(S.settings, s); });

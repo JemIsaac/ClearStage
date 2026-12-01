@@ -61,6 +61,7 @@
       if (window.SharedUI) { if (SharedUI.available) paintAvail(SharedUI.available); SharedUI.refresh().then(paintAvail); }
       Home.paintContinue();
       Home.paintSide();
+      if (window.App && App.paintTransfer) App.paintTransfer();
       Home.tick(); clearInterval(Home.clock); Home.clock = setInterval(() => { if ($('#home').hidden) clearInterval(Home.clock); else Home.tick(); }, 15000);
     },
     tick() {
@@ -331,6 +332,8 @@
         cs = Object.assign({}, cs, choice === 'none' ? {} : choice === 'window' ? { outputWindowed: true } : { outputDisplayId: choice, outputWindowed: false }, r.remember ? { rememberScreen: true, rememberChoice: choice } : {});
         all[id] = cs;
       } else if (cs.rememberScreen) choice = cs.rememberChoice;
+      const tr = window.SharedUI && (SharedUI.status || {}).transfer;
+      if (tr && tr.id === id && tr.dir === 'down') toast('“' + tr.name + '” is still downloading (' + tr.done + ' of ' + tr.total + ' files so far). Videos and pictures appear as they arrive.', 'warn');
       S.campus = id;
       const patch = { campus: id, campusSettings: all, inWorkspace: true };
       if (cs.outputDisplayId !== undefined && cs.outputDisplayId !== S.settings.outputDisplayId) patch.outputDisplayId = cs.outputDisplayId;

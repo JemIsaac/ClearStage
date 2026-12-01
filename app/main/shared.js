@@ -150,7 +150,7 @@ class Shared {
     if (!pcs.some(p => p.me)) pcs.push({ id: me, name: this.pcName(), seen: Date.now(), role: this.roleOf(id), me: true });
     const rank = { owner: 0, edit: 1, view: 2 };
     pcs.sort((x, y) => (rank[x.role] - rank[y.role]) || String(x.name).localeCompare(y.name));
-    return { id, name: ws.name, myRole: this.roleOf(id), canManage: this.canManage(id), pcs, invites: a.invites.slice().sort((x, y) => y.at - x.at) };
+    return { id, name: ws.name, myRole: this.roleOf(id), canManage: this.canManage(id), hasOwner: !!ws.ownerPc, pcs, invites: a.invites.slice().sort((x, y) => y.at - x.at) };
   }
   setRole(id, pc, role) {
     if (!this.canManage(id)) throw new Error('Only people who can edit can change access');
@@ -163,6 +163,17 @@ class Shared {
     if (this.roleOf(id, pc) === 'owner') throw new Error('The PC that shared it can’t be removed');
     const a = this.accessOf(id); a.removed[pc] = Date.now(); delete a.people[pc]; this.saveAccess(id, a);
     try { fs.unlinkSync(path.join(this.dirOf(id), 'pcs', pc + '.json')); } catch (e) {}
+    this.kick(300);
+  }
+  // Hand the workspace to another PC (only the owner can), or claim it when no owner was ever recorded.
+  setOwner(id, pc) {
+    const d = this.dirOf(id); if (!d) throw new Error('That shared workspace can’t be found');
+    const f = path.join(d, 'workspace.json'), ws = readJSON(f, null); if (!ws) throw new Error('That shared workspace can’t be read right now');
+    const me = this.pcId();
+    if (ws.ownerPc ? ws.ownerPc !== me : !this.canManage(id)) throw new Error('Only the owner can hand it to another PC');
+    const a = this.accessOf(id); if (a.removed[pc]) throw new Error('That PC was removed. Invite it again first.');
+    ws.ownerPc = pc; this.ownWriteAt = Date.now(); writeAtomic(f, JSON.stringify(ws, null, 1));
+    if (a.people[pc]) { a.people[pc].role = 'edit'; this.saveAccess(id, a); }
     this.kick(300);
   }
   addInvite(id, email, role) {
@@ -308,7 +319,8 @@ class Shared {
     }
     return this.status;
   }
-  publishStatus() {
+  publishStatus(light) {
+    if (light && this.status.spaces) { if (this.onStatus) this.onStatus(this.status); return; }   // progress ticks: skip re-reading the folders
     const spaces = {};
     try { for (const a of this.available()) if (a.joined) spaces[a.id] = { name: a.name, pcs: a.pcs, role: this.roleOf(a.id) }; } catch (e) {}
     this.status.spaces = spaces; this.status.pcName = this.pcName(); this.status.root = this.root();
@@ -446,9 +458,12 @@ class Shared {
     fs.mkdirSync(rMedia, { recursive: true });
     const haveL = new Set(fs.readdirSync(mediaDir)), haveR = new Set(fs.readdirSync(rMedia));
     const refs = objs => { const out = new Set(); const s = JSON.stringify(objs); for (const m of s.matchAll(/"([A-Za-z0-9_-]+\.[A-Za-z0-9]{2,5})"/g)) out.add(m[1]); return out; };
-    if (canEdit) for (const f of refs(Object.values(L))) if (haveL.has(f) && !haveR.has(f)) { this.ownWriteAt = Date.now(); await this.copy(path.join(mediaDir, f), path.join(rMedia, f)); this.ownWriteAt = Date.now(); sent++; }
+    const wsName = wsId === LIB ? 'Library' : (readJSON(path.join(dir, 'workspace.json'), {}).name || 'Workspace');
+    const up = canEdit ? [...refs(Object.values(L))].filter(f => haveL.has(f) && !haveR.has(f)) : [];
+    await this.transfer('up', wsId, wsName, up.map(f => [path.join(mediaDir, f), path.join(rMedia, f)]), () => { sent++; });
     let newMedia = false;
-    for (const f of refs(Object.values(R))) if (haveR.has(f) && !haveL.has(f)) { try { await this.copy(path.join(rMedia, f), path.join(mediaDir, f)); newMedia = true; got++; } catch (e) { this.log('shared media', e); } }
+    const down = [...refs(Object.values(R))].filter(f => haveR.has(f) && !haveL.has(f));
+    await this.transfer('down', wsId, wsName, down.map(f => [path.join(rMedia, f), path.join(mediaDir, f)]), () => { newMedia = true; got++; });
 
     if (tombChanged) { this.ownWriteAt = Date.now(); writeAtomic(path.join(dir, 'deleted.json'), JSON.stringify(tombR)); }
     stAll[wsId] = st; writeAtomic(this.stateFile(), JSON.stringify(stAll));
@@ -472,7 +487,35 @@ class Shared {
     else if (kind === 'playlists') { this.store.binPut('playlist', Object.assign({}, o, { __docs: [] }), o.name); try { fs.unlinkSync(this.store.p('playlists', o.id + '.json')); } catch (e) {} patch.removePlaylists.push(o.id); }
     else if (kind === 'folders') patch.removeFolders.push(o.id);
   }
-  async copy(src, dst) { const tmp = dst + '.' + process.pid + '.tmp'; await fsp.copyFile(src, tmp); await fsp.rename(tmp, dst); }
+  async copy(src, dst, onBytes) {
+    const tmp = dst + '.' + process.pid + '.tmp';
+    if (!onBytes) { await fsp.copyFile(src, tmp); await fsp.rename(tmp, dst); return; }
+    await new Promise((ok, bad) => {
+      const r = fs.createReadStream(src), w = fs.createWriteStream(tmp);
+      r.on('data', b => onBytes(b.length)); r.on('error', bad); w.on('error', bad); w.on('finish', ok);
+      r.pipe(w);
+    });
+    await fsp.rename(tmp, dst);
+  }
+  // Copy media files, telling the app how far along it is (so a big download isn't a mystery).
+  async transfer(dir, wsId, name, pairs, onDone) {
+    if (!pairs.length) return;
+    const size = f => { try { return fs.statSync(f).size; } catch (e) { return 0; } };
+    const t = { dir, id: wsId, name, done: 0, total: pairs.length, bytes: 0, totalBytes: pairs.reduce((n, [src]) => n + size(src), 0) };
+    let last = 0;
+    const tell = force => { if (force || Date.now() - last > 400) { last = Date.now(); this.status.transfer = Object.assign({}, t); this.publishStatus(true); } };
+    tell(true);
+    for (const [src, dst] of pairs) {
+      t.file = path.basename(src);
+      try {
+        if (dir === 'up') this.ownWriteAt = Date.now();
+        await this.copy(src, dst, n => { t.bytes += n; if (dir === 'up') this.ownWriteAt = Date.now(); tell(); });
+        onDone();
+      } catch (e) { this.log('shared media', e); }
+      t.done++; tell();
+    }
+    delete this.status.transfer; this.publishStatus();
+  }
 }
 
 // ---------- Finding a shared folder, for people who don't know where theirs is ----------
