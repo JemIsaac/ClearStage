@@ -164,8 +164,8 @@
       Live.push();
       toast('ClearStage closed unexpectedly — your show has been restored.', 'warn');
       bp.call('session:clean');
-    } else if (S.settings.campus && S.library.campuses.length === 1) {
-      Home.enter(S.library.campuses[0].id);
+    } else if (S.settings.inWorkspace && S.library.campuses.some(c => c.id === S.settings.campus)) {
+      Home.enter(S.settings.campus);   // closed while in a workspace: open it again
     } else {
       Home.show();
     }

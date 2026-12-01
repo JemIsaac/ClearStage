@@ -8,6 +8,7 @@
   const Home = window.Home = {
     show() {
       $('#app').hidden = true; $('#home').hidden = false;
+      if (S.settings.inWorkspace) S.saveSettings({ inWorkspace: false });   // closing from here opens on Home next time
       // Nothing on the audience screens while choosing a workspace.
       if (Home.wasEntered && Home.showing()) Live.act('clearAll'); // leaving takes everything off, so it doesn't reappear on return
       if (S.outputOpen || Home.wasEntered) { bp.call('output:close').catch(() => {}); S.outputOpen = false; if (window.App && App.paintOutputBtn) App.paintOutputBtn(); }
@@ -328,7 +329,7 @@
         all[id] = cs;
       } else if (cs.rememberScreen) choice = cs.rememberChoice;
       S.campus = id;
-      const patch = { campus: id, campusSettings: all };
+      const patch = { campus: id, campusSettings: all, inWorkspace: true };
       if (cs.outputDisplayId !== undefined && cs.outputDisplayId !== S.settings.outputDisplayId) patch.outputDisplayId = cs.outputDisplayId;
       if (choice === 'window' || (choice && choice !== 'none')) patch.outputWindowed = choice === 'window';
       await S.saveSettings(patch);
