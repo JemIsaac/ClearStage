@@ -210,6 +210,7 @@
     } else {
       Home.show();
     }
+    (data.goneDocs || []).forEach(id => S.goneDocs.add(id)); S.pruneGone();
     if (window.Universal) Universal.init();
     // An invite link was clicked ("Share with…" on another PC)
     bp.on('invite', inv => SharedUI.acceptInvite(inv));

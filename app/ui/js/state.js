@@ -36,7 +36,15 @@
   };
   // Save anything still waiting (used before the app closes).
   S.flush = async () => { const jobs = []; for (const k in timers) { clearTimeout(timers[k]); delete timers[k]; const fn = pendingFns[k]; delete pendingFns[k]; if (fn) jobs.push(Promise.resolve().then(fn).catch(() => {})); } await Promise.all(jobs); return true; };
-  S.deleteDoc = (id, noBin) => { History.track('d', id, null); delete S.docs[id]; bp.call('delete:doc', id, !!noBin); };
+  S.goneDocs = new Set();     // items deleted on this PC or by sync: playlist rows pointing at them get tidied away
+  S.deleteDoc = (id, noBin) => { History.track('d', id, null); delete S.docs[id]; S.goneDocs.add(id); bp.call('delete:doc', id, !!noBin); };
+  // Drop playlist rows whose item was deleted (they'd otherwise show as a crossed-out "Missing item").
+  S.pruneGone = () => {
+    for (const pl of Object.values(S.playlists)) {
+      const keep = pl.entries.filter(e => e.type !== 'doc' || S.docs[e.docId] || !S.goneDocs.has(e.docId));
+      if (keep.length !== pl.entries.length) { pl.entries = keep; bp.call('save:playlist', pl); }
+    }
+  };
   // ---- Each workspace has its own library; items and folders can be shared with others ----
   // workspaces: undefined (older content: everywhere) | '*' (every workspace, incl. new ones) | [ids]
   S.inWs = (w, ws = S.campus) => w === undefined || w === null || w === '*' || (Array.isArray(w) && w.includes(ws));

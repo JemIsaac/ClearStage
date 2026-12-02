@@ -92,7 +92,8 @@
   SharedUI.apply = patch => {
     for (const d of patch.docs || []) S.docs[d.id] = d;
     for (const p of patch.playlists || []) S.playlists[p.id] = p;
-    for (const id of patch.removeDocs || []) delete S.docs[id];
+    for (const id of patch.removeDocs || []) { delete S.docs[id]; S.goneDocs && S.goneDocs.add(id); }
+    if ((patch.removeDocs || []).length || (patch.playlists || []).length) S.pruneGone && S.pruneGone();
     for (const id of patch.removePlaylists || []) delete S.playlists[id];
     const upsert = (arr, o) => { const i = arr.findIndex(x => x.id === o.id); if (i >= 0) arr[i] = Object.assign({}, arr[i], o); else arr.push(o); };
     for (const f of patch.folders || []) upsert(S.library.folders, f);

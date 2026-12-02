@@ -423,7 +423,7 @@ function quitForUpdate() { forceClose = true; if (operatorWin && !operatorWin.is
 
 function ipc() {
   const h = (ch, fn) => ipcMain.handle(ch, async (e, ...a) => { try { return await fn(...a); } catch (err) { log(ch, err); return { __error: err.message || String(err) }; } });
-  h('init', async () => Object.assign(store.loadAll(), { invite: pendingInvite, mediaBase: mediaBase(), thumbsBase: thumbsBase(), displays: displays(), recovered, version: app.getVersion(), remote: remote.info(), appDir: APP_DIR, instance: INSTANCE }));
+  h('init', async () => Object.assign(store.loadAll(), { goneDocs: (() => { try { return Object.keys(JSON.parse(fs.readFileSync(store.p('deleted.json'), 'utf8'))).filter(k => k.startsWith('docs/')).map(k => k.slice(5, -5)); } catch (e) { return []; } })(), invite: pendingInvite, mediaBase: mediaBase(), thumbsBase: thumbsBase(), displays: displays(), recovered, version: app.getVersion(), remote: remote.info(), appDir: APP_DIR, instance: INSTANCE }));
   const kick = () => { if (shared) shared.kick(); };
   const kickLib = () => { if (mirror) mirror.kick(); };
   h('save:doc', d => { store.saveDoc(d); kick(); if (d && d.scope === 'library') kickLib(); });

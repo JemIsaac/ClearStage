@@ -107,10 +107,11 @@
     }
     let sectionCount = 0, lastHeader = null;
     const counts = {};
-    for (const e of pl.entries) { if (e.type === 'header') lastHeader = e.id; else if (e.type === 'doc' && lastHeader) counts[lastHeader] = (counts[lastHeader] || 0) + 1; }
+    for (const e of pl.entries) { if (e.type === 'header') lastHeader = e.id; else if (e.type === 'doc' && lastHeader && S.docs[e.docId]) counts[lastHeader] = (counts[lastHeader] || 0) + 1; }
     const liveEntry = S.live && S.live.entryId;
     const selSection = S.selEntryId ? (S.sectionOf(S.selEntryId).header || {}).id : null;
     for (const e of pl.entries) {
+      if (e.type === 'doc' && !S.docs[e.docId]) continue;   // its item was deleted, or hasn't synced to this PC yet
       let row;
       if (e.type === 'header') {
         sectionCount++;
