@@ -13,6 +13,7 @@
   const INDEX = [
     ['general', 'pptx', 'PowerPoint import', 'ppt pptx slides exact editable powerpoint import fonts keynote ask each time remember'],
     ['display', 'accent', 'Highlight colour', 'accent colour color highlight theme blue green buttons selection appearance'],
+    ['display', 'clock', 'Clock and date', 'clock time date 24 hour 12 hour seconds format home screen'],
     ['uo', 'control', 'Control another PC’s screens', 'universal output another pc remote screens network control other computer hall drive'],
     ['uo', 'allow', 'Let other PCs use this PC’s screens', 'universal output allow other pc control my screens take over pin'],
     ['about', 'updates', 'App updates', 'update upgrade new version check for updates install latest'],
@@ -189,6 +190,17 @@
         h('div.acc-row', null, ...ACC.map(([c, n]) => h('button.acc-sw' + (c === acc ? '.on' : ''), { style: { '--sw': c }, title: n, 'aria-label': n, onclick: () => pick(c) })),
           h('label.acc-custom', null, custom, h('span', null, ACC.some(x => x[0] === acc) ? 'Custom…' : 'Custom'))),
         h('div.row-flex', null, h('button.btn.small.primary', null, 'Example button'), h('span.hint', null, ACC.find(x => x[0] === acc) ? ACC.find(x => x[0] === acc)[1] : acc.toUpperCase()))));
+      // Clock and date on the home screen
+      const ck = Object.assign({ show: true, h24: 'auto', seconds: false, date: 'auto' }, S.settings.clock);
+      const setCk = async patch => { await save({ clock: Object.assign({}, ck, patch) }); if (window.Home && !$('#home').hidden) Home.tick(true); repaint(); };
+      const seg = (opts, val, on) => h('div.seg', null, ...opts.map(([v, l]) => h('button' + (v === val ? '.on' : ''), { type: 'button', onclick: () => on(v) }, l)));
+      const prev = window.Home && Home.clockText ? Home.clockText(new Date(), ck) : { time: '', date: '' };
+      p.appendChild(card('clock', 'Clock and date', 'The big clock on the home screen. Automatic follows this PC’s Windows region settings.',
+        h('div.ck-preview', null, h('div.ck-time', null, prev.time || '—'), prev.date ? h('div.ck-date', null, prev.date) : null),
+        chk('Show the clock on the home screen', ck.show, v => setCk({ show: v })),
+        h('div.ck-row', null, h('span.t-label', null, 'Time'), seg([['auto', 'Automatic (Windows)'], [false, '12-hour'], [true, '24-hour']], ck.h24, v => setCk({ h24: v }))),
+        chk('Show seconds', ck.seconds, v => setCk({ seconds: v })),
+        h('div.ck-row', null, h('span.t-label', null, 'Date'), seg([['auto', 'Automatic (Windows)'], ['long', 'Thursday 3 December'], ['short', 'Thu 3 Dec'], ['numeric', '03/12/2026'], ['none', 'Hide']], ck.date, v => setCk({ date: v })))));
       const cur = Math.round((S.settings.uiScale || 1) * 100);
       const label = h('span.scale-val', null, cur + '%');
       const range = h('input.scale-range', { type: 'range', min: 60, max: 160, step: 5, value: cur });

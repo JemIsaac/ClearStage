@@ -474,6 +474,19 @@ function ipc() {
     const file = await importer.copyIn(path.join(bgDir, it.file));      // stored like any other media, so it works offline and syncs
     return { file, kind: it.kind, title: it.title, path: path.join(bgDir, it.file) };
   });
+  // Windows' own time and date formats (Settings → Time & language → Region), for the "Automatic" clock
+  let sysClock = null;
+  h('clock:system', async () => {
+    if (sysClock) return sysClock;
+    const out = { locale: app.getSystemLocale ? app.getSystemLocale() : app.getLocale() };
+    if (process.platform === 'win32') {
+      await new Promise(res => require('child_process').execFile('reg', ['query', 'HKCU\\Control Panel\\International'], { windowsHide: true, timeout: 4000 }, (e, so) => {
+        if (!e) for (const m of String(so).matchAll(/^\s+(sShortTime|sTimeFormat|sShortDate|sLongDate)\s+REG_SZ\s+(.*)$/gm)) out[m[1]] = m[2].trim();
+        res();
+      }));
+    }
+    return (sysClock = out);
+  });
   h('open:url', u => { if (/^https:\/\/[a-z0-9.-]+\//i.test(String(u))) shell.openExternal(u); return true; });
   h('bible:download', async () => { await bible.loadKjv(); return bible.translations(); });
   h('bible:importFile', p => { bible.importKjvFile(p); return bible.translations(); });

@@ -58,12 +58,37 @@
       Home.paintStatus();
       Home.paintTip();
       if (window.App && App.paintTransfer) App.paintTransfer();
-      Home.tick(); clearInterval(Home.clock); Home.clock = setInterval(() => { if ($('#home').hidden) clearInterval(Home.clock); else Home.tick(); }, 5000);
+      Home.tick(true);
     },
-    tick() {
-      const d = new Date();
-      $('#homeDate').textContent = d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
-      $('#homeClock').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?(am|pm)$/i, m => ' ' + m.trim().toUpperCase());
+    // Clock text for the settings chosen in Settings → Appearance → Clock and date
+    // Format with a Windows pattern such as "h:mm tt" or "dddd, d MMMM yyyy"
+    winFormat(d, pat) {
+      const z = n => String(n).padStart(2, '0'), h12 = d.getHours() % 12 || 12, loc = (Home.sys || {}).locale || undefined;
+      const map = { dddd: () => d.toLocaleDateString(loc, { weekday: 'long' }), ddd: () => d.toLocaleDateString(loc, { weekday: 'short' }), dd: () => z(d.getDate()), d: () => d.getDate(),
+        MMMM: () => d.toLocaleDateString(loc, { month: 'long' }), MMM: () => d.toLocaleDateString(loc, { month: 'short' }), MM: () => z(d.getMonth() + 1), M: () => d.getMonth() + 1,
+        yyyy: () => d.getFullYear(), yy: () => z(d.getFullYear() % 100), HH: () => z(d.getHours()), H: () => d.getHours(), hh: () => z(h12), h: () => h12,
+        mm: () => z(d.getMinutes()), m: () => d.getMinutes(), ss: () => z(d.getSeconds()), s: () => d.getSeconds(), tt: () => (d.getHours() < 12 ? 'AM' : 'PM'), t: () => (d.getHours() < 12 ? 'A' : 'P') };
+      return String(pat).replace(/'([^']*)'|dddd|ddd|dd|d|MMMM|MMM|MM|M|yyyy|yy|HH|H|hh|h|mm|m|ss|s|tt|t/g, (tok, lit) => lit !== undefined ? lit : String(map[tok]()));
+    },
+    clockText(d, ck) {
+      ck = Object.assign({ show: true, h24: 'auto', seconds: false, date: 'auto' }, ck || S.settings.clock);
+      const sys = Home.sys || {};
+      if (!Home.sys && !Home.sysAsked) { Home.sysAsked = true; bp.call('clock:system').then(x => { Home.sys = x || {}; if (!$('#home').hidden) Home.tick(); }).catch(() => {}); }
+      let time;
+      if (ck.h24 === 'auto' && (sys.sShortTime || sys.sTimeFormat)) time = Home.winFormat(d, ck.seconds ? (sys.sTimeFormat || sys.sShortTime) : (sys.sShortTime || String(sys.sTimeFormat).replace(/[:.]s{1,2}/, '')));
+      else time = d.toLocaleTimeString(ck.h24 === 'auto' ? (sys.locale || undefined) : 'en-AU', Object.assign({ hour: ck.h24 === true ? '2-digit' : 'numeric', minute: '2-digit' }, ck.h24 === 'auto' ? {} : { hour12: !ck.h24 }, ck.seconds ? { second: '2-digit' } : {}));
+      time = time.replace(/\s?(am|pm)$/i, m => ' ' + m.trim().toUpperCase());
+      const date = ck.date === 'none' ? '' : ck.date === 'auto' ? (sys.sLongDate ? Home.winFormat(d, sys.sLongDate) : d.toLocaleDateString(sys.locale || undefined, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })) : ck.date === 'short' ? d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/,/g, '')
+        : ck.date === 'numeric' ? d.toLocaleDateString('en-AU', { day: '2-digit', month: '2-digit', year: 'numeric' }) : d.toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/,/g, '');
+      return { time, date, show: ck.show !== false, seconds: !!ck.seconds };
+    },
+    tick(restart) {
+      const t = Home.clockText(new Date());
+      const box = document.querySelector('#home .home-clock'); if (box) box.hidden = !t.show;
+      $('#homeClock').textContent = t.time; $('#homeDate').textContent = t.date; $('#homeDate').hidden = !t.date;
+      // Tick every second when seconds are shown, otherwise every 5 seconds
+      const every = t.seconds ? 1000 : 5000;
+      if (restart || Home.clockEvery !== every) { Home.clockEvery = every; clearInterval(Home.clock); Home.clock = setInterval(() => { if ($('#home').hidden) clearInterval(Home.clock); else Home.tick(); }, every); }
     },
     // One short line under each workspace: where it lives and whether it's up to date.
     stateOf(c) {
