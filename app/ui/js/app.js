@@ -155,7 +155,7 @@
     bp.on('output:preview', on => { S.previewOut = !!on; Live.renderPanel(); });
     bp.call('output:preview').then(on => { S.previewOut = !!on; Live.renderPanel(); }).catch(() => {});
     bp.on('output:gameInput', d => UI.quietly(() => Live.gameOp(d.elId, d.op, d.args)));
-    bp.on('shared:status', st => { SharedUI.status = st; App.paintSync(); App.paintTransfer(); App.paintSyncBar(); });
+    bp.on('shared:status', st => { SharedUI.status = st; App.paintSync(); App.paintTransfer(); App.paintSyncBar(); if (!$('#home').hidden && window.Home) { Home.paintStatus(); Home.paintStates(); } });
     bp.on('shared:apply', patch => SharedUI.apply(patch));
     // Settings changed by ClearStage itself (shared folder, PC name, backups…): keep this window's copy the same
     bp.on('settings:changed', s => { if (s && typeof s === 'object') Object.assign(S.settings, s); });
