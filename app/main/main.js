@@ -571,7 +571,7 @@ function ipc() {
   h('setup:info', () => {
     // Suggested Library backup folder: next to the shared folder, or in OneDrive (never next to the installer)
     const sh = (store.settings.shared || {}).root, base = Shared.cloudBases()[0];
-    const suggestedBackup = sh ? path.join(path.dirname(sh), 'ClearStage Library backups') : base ? path.join(base.path, 'ClearStage Library backups') : null;
+    const suggestedBackup = null;   // Library backups stay on each PC now
     return {
       suggestedBackup,
       hostname: require('os').hostname(), pcName: (store.settings.shared || {}).pcName || '', sharedRoot: (store.settings.shared || {}).root || null,
@@ -918,11 +918,20 @@ app.whenReady().then(async () => {
     onProgress: ev => sendOp('import:progress', Object.assign({ job: 'libfolder', label: 'Adding from the Library folder' }, ev)),
     trash: p => shell.trashItem(p)
   });
-  // Installs from before 0.21 kept Library backups next to the folder they were installed from:
-  // remember that folder explicitly, because nothing is kept next to the installer any more.
-  if (!store.settings.libraryBackupDir && !store.settings.freshInstall) {
-    const src = Shared.installSource(path.dirname(process.execPath), APP_DIR);
-    if (src && fs.existsSync(path.join(src, 'Library backups'))) store.saveSettings({ libraryBackupDir: path.join(src, 'Library backups') });
+  // Library backups used to go in the shared folder (or next to the installer). Each PC now keeps its
+  // own with its other ClearStage data: bring this PC's backups home and tidy them out of the shared folder.
+  {
+    const old = store.settings.libraryBackupDir;
+    if (old && /Library backups$/i.test(old) && !isInside(old, store.userDataDir)) {
+      const local = path.join(store.userDataDir, 'Library backups');
+      store.saveSettings({ libraryBackupDir: null });
+      const pc = String((store.settings.shared || {}).pcName || require('os').hostname()).replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/[. ]+$/, '').trim().slice(0, 60) || 'This PC';
+      const from = path.join(old, pc), to = path.join(local, pc);
+      fs.promises.cp(from, to, { recursive: true, force: false, errorOnExist: false })
+        .then(() => fs.promises.rm(from, { recursive: true, force: true }))
+        .then(() => { try { if (!fs.readdirSync(old).length) fs.rmdirSync(old); } catch (e) {} log('library backups moved to', to); })
+        .catch(e => log('library backups move', e));
+    }
   }
   libBackup = new LibraryBackup({ store, log });
   // The old folder sync (one folder for everything) is replaced by shared workspaces.

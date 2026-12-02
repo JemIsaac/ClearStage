@@ -140,7 +140,7 @@ Settings → Shared workspaces → **Set up sharing** walks you through it: on t
 
 **Manage access:** right-click a shared workspace → **Manage access…** to see every PC that has it, switch each between Can edit and View only, remove a PC, see invites waiting and cancel them, or invite someone else. View-only PCs get every change but never send theirs. A removed PC stops syncing and keeps its own copy. Who can open the folder itself is set in OneDrive, so remove people there too if they shouldn't see the files. The owner can hand ownership to another PC with **Make owner**. Workspaces shared before owners were recorded show **Make this PC the owner**.
 
-**Downloading:** while a shared workspace's pictures and videos are copying to this PC, its card on the home screen shows a progress bar and the top bar shows **Downloading … %**.
+**Seeing sync happen:** whenever ClearStage is syncing, a blue bar runs along the top of the window and a card in the bottom-right corner shows what it's doing, with a progress bar (which workspace, or how many files and MB are downloading). When it finishes, the card says what changed and fades away.
 
 **Workspaces shared with you:** they appear under **Shared with you** on the home screen. Click one to add it, or the **×** to decline. An invite asks **Add workspace**, **Not now** or **Decline**. To leave one you've added, right-click it → **Leave this shared workspace…** (or the **Leave** button in Manage access). This PC keeps a copy, stops syncing and is taken off the access list. To take the folder out of your OneDrive too, right-click it there → **Remove shortcut**.
 
@@ -157,6 +157,7 @@ Settings → Shared workspaces → **Set up sharing** walks you through it: on t
 
 - **The app:** `%LOCALAPPDATA%\Programs\ClearStage` (like most apps that install just for you).
 - **Your playlists, library, media and settings:** `%APPDATA%\ClearStage` (Settings → Backups & data → Open folder).
-- **Shared workspaces and Library backups:** the folders you choose in Settings → Shared workspaces and Settings → Backups & data, usually in OneDrive.
+- **Shared workspaces:** the folder you choose in Settings → Shared workspaces, usually in OneDrive or SharePoint.
+- **Library backups:** each PC keeps its own daily copy with its other ClearStage data (Settings → Backups & data → Open folder). Nothing goes in the shared folder.
 - **Nothing is kept in the folder you downloaded,** so it's safe to delete.
 - **To move where things are kept:** Settings → Backups & data → **Move…** copies this PC's data to the folder you pick, checks the copy, then uses it. Settings → Shared workspaces → **Move…** does the same for the shared folder, and other PCs follow it by themselves when they can reach the new place. The old folders are kept until you delete them.

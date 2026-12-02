@@ -376,10 +376,19 @@ class Shared {
       const t0 = Date.now(); this.status.state = 'syncing'; this.status.since = t0; this.publishStatus(true);
       let sent = 0, got = 0;
       try { this.autoAdd(); } catch (e) { this.log('team', e); }
-      for (const id of this.spaces()) { const r = await this.syncSpace(id); sent += r.sent; got += r.got; }
+      const list = this.spaces();
+      for (let i = 0; i < list.length; i++) {
+        const id = list[i];
+        this.status.progress = { done: i, total: list.length, name: id === LIB ? 'Library' : (readJSON(path.join(this.dirOf(id) || '', 'workspace.json'), {}).name || 'Workspace'), sent, got };
+        this.publishStatus(true);
+        const r = await this.syncSpace(id); sent += r.sent; got += r.got;
+      }
+      this.status.lastResult = { sent, got, at: Date.now() };
+      delete this.status.progress;
       const lost = Object.keys(this.unreachable || {}).filter(id => this.joined().includes(id));
       this.status = Object.assign(this.status, { state: lost.length ? 'error' : 'ok', last: Date.now(), message: lost.length ? 'Can’t find the folder for ' + lost.length + ' shared workspace' + (lost.length === 1 ? '' : 's') + '. It may still be downloading, or its OneDrive shortcut was removed.' : sent || got ? `Sent ${sent}, received ${got}` : 'Up to date' });
     } catch (e) {
+      delete this.status.progress;
       this.status = Object.assign(this.status, { state: 'error', message: e.message });
       this.log('shared', e);
     } finally {

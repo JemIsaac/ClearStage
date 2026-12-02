@@ -515,7 +515,7 @@
       let lb = { list: [] };
       try { lb = (await bp.call('libbackup:list')) || lb; } catch (e) {}
       if (!Array.isArray(lb.list)) lb.list = [];
-      const lc = card('librarybackup', 'Library backup (off this PC)', 'A daily copy in the shared folder, kept for 30 days. Restoring only adds what’s missing.');
+      const lc = card('librarybackup', 'Library backup', 'A daily copy of this PC’s Library, kept with its other ClearStage data for 30 days. Restoring only adds what’s missing.');
       lc.appendChild(h('div.row-flex.wrap', null,
         h('button.btn.primary', { disabled: !lb.dir, onclick: async () => { toast('Backing up the Library…'); const r = await bp.call('libbackup:now'); if (r && r.error) toast(r.error, 'error'); else toast('Library backed up'); repaint(); } }, 'Back up Library now'),
         h('button.btn', { disabled: !lb.dir, onclick: () => bp.call('libbackup:open') }, 'Open folder'),

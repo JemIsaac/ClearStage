@@ -19,28 +19,66 @@
   // Media copying to or from the shared folder: say so, with how far along it is.
   const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB';
   App.transferText = t => (t.dir === 'up' ? 'Sending ' : 'Downloading ') + (t.total === 1 ? '1 file' : (t.done + 1 > t.total ? t.total : t.done + 1) + ' of ' + t.total + ' files') + (t.totalBytes ? ' · ' + mb(t.bytes) + ' of ' + mb(t.totalBytes) : '');
-  // A thin bar along the top of the window while syncing (only if it takes a moment, so quick checks don't flicker).
-  let syncShowT = null;
-  App.paintSyncBar = () => {
-    const st = (window.SharedUI && SharedUI.status) || {}, t = st.transfer;
+  // Sync activity: a thin bar along the top of the window and a small card in the corner with a progress bar.
+  // Quick checks that finish within a moment show nothing, so it never flickers; real work always shows.
+  let syncShowT = null, syncDoneT = null;
+  App.syncVisible = false;
+  const pctOf = t => Math.min(100, Math.round(t.totalBytes ? t.bytes / t.totalBytes * 100 : t.done / Math.max(1, t.total) * 100));
+  const ensureSyncUi = () => {
     let bar = document.getElementById('syncBar');
-    if (!bar) { bar = h('div#syncBar', { hidden: true, title: 'Syncing shared workspaces' }, h('span')); document.body.appendChild(bar); }
+    if (!bar) { bar = h('div#syncBar', { hidden: true }, h('span')); document.body.appendChild(bar); }
+    let card = document.getElementById('syncCard');
+    if (!card) {
+      card = h('div#syncCard', { hidden: true, role: 'status', 'aria-live': 'polite', onclick: () => Settings.open('sync') },
+        h('div.sc-head', null, h('span.sc-ico'), h('span.sc-title'), h('span.sc-pct')),
+        h('div.sc-sub'), h('div.sc-bar', null, h('span')));
+      document.body.appendChild(card);
+    }
+    return { bar, card };
+  };
+  App.paintSyncBar = () => {
+    const st = (window.SharedUI && SharedUI.status) || {}, t = st.transfer, pr = st.progress;
+    const { bar, card } = ensureSyncUi();
     const busy = st.state === 'syncing' || !!t;
-    if (t) {
+    const show = () => {
+      App.syncVisible = true; clearTimeout(syncDoneT); syncDoneT = null;
+      bar.hidden = false; card.hidden = false; card.classList.remove('done', 'fade');
+      const s2 = SharedUI.status || {}, t2 = s2.transfer, p2 = s2.progress;
+      let pct = null, title, sub, icon = 'sync';
+      if (t2) { pct = pctOf(t2); icon = t2.dir === 'up' ? 'upload' : 'download'; title = (t2.dir === 'up' ? 'Sending ' : 'Downloading ') + t2.name; sub = App.transferText(t2).replace(/^(Downloading|Sending) /, ''); }
+      else if (p2 && p2.total) { pct = Math.round((p2.done + 0.5) / p2.total * 100); title = 'Syncing shared workspaces'; sub = p2.name + ' · ' + (p2.done + 1) + ' of ' + p2.total; }
+      else { title = 'Syncing shared workspaces'; sub = 'Checking for changes…'; }
+      card.querySelector('.sc-ico').replaceChildren(UI.icon(icon, 15));
+      card.querySelector('.sc-title').textContent = title;
+      card.querySelector('.sc-sub').textContent = sub;
+      card.querySelector('.sc-pct').textContent = pct == null ? '' : pct + '%';
+      bar.classList.toggle('indet', pct == null); card.classList.toggle('indet', pct == null);
+      bar.firstChild.style.width = card.querySelector('.sc-bar span').style.width = pct == null ? '' : pct + '%';
+    };
+    if (busy) {
+      if (App.syncVisible || t) show();
+      else if (!syncShowT) syncShowT = setTimeout(() => { syncShowT = null; const s2 = SharedUI.status || {}; if (s2.state === 'syncing' || s2.transfer) { show(); if (window.Home && !$('#home').hidden) Home.paintStatus(); } }, 700);
+    } else {
       clearTimeout(syncShowT); syncShowT = null;
-      bar.hidden = false; bar.classList.remove('indet');
-      bar.firstChild.style.width = Math.min(100, Math.round(t.totalBytes ? t.bytes / t.totalBytes * 100 : t.done / t.total * 100)) + '%';
-      bar.title = App.transferText(t);
-    } else if (busy) {
-      if (bar.hidden && !syncShowT) syncShowT = setTimeout(() => { syncShowT = null; const s2 = (SharedUI.status || {}); if (s2.state === 'syncing' || s2.transfer) { bar.hidden = false; bar.classList.add('indet'); bar.firstChild.style.width = ''; bar.title = 'Syncing shared workspaces…'; App.paintSyncBar(); } }, 600);
-    } else { clearTimeout(syncShowT); syncShowT = null; bar.hidden = true; }
-    const pill = $('#syncXfer');
-    if (pill && !t) { pill.hidden = !(busy && !bar.hidden); if (!pill.hidden) { pill.innerHTML = ''; pill.style.setProperty('--p', '0%'); pill.append(h('span.spin'), h('span', null, 'Syncing…')); pill.title = 'Syncing shared workspaces'; pill.onclick = () => Settings.open('sync'); } }
+      if (App.syncVisible) {
+        App.syncVisible = false; bar.hidden = true;
+        const r = st.lastResult || {}, n = (r.got || 0) + (r.sent || 0);
+        card.classList.add('done'); card.classList.remove('indet');
+        card.querySelector('.sc-ico').replaceChildren(UI.icon(st.state === 'error' ? 'alert' : 'check', 15));
+        card.querySelector('.sc-title').textContent = st.state === 'error' ? 'Sync needs attention' : 'Up to date';
+        card.querySelector('.sc-sub').textContent = st.state === 'error' ? (st.message || '') : n ? (r.got ? r.got + ' change' + (r.got === 1 ? '' : 's') + ' received' : '') + (r.got && r.sent ? ' · ' : '') + (r.sent ? r.sent + ' sent' : '') : 'Everything matches';
+        card.querySelector('.sc-pct').textContent = '';
+        card.querySelector('.sc-bar span').style.width = '100%';
+        syncDoneT = setTimeout(() => { card.classList.add('fade'); syncDoneT = setTimeout(() => { card.hidden = true; card.classList.remove('fade', 'done'); }, 400); }, st.state === 'error' ? 6000 : 2200);
+        if (window.Home && !$('#home').hidden) Home.paintStatus();
+      }
+    }
+    const pill = $('#syncXfer'); if (pill) pill.hidden = true;   // the corner card replaces the old pill
   };
   App.paintTransfer = () => {
     const t = ((window.SharedUI && SharedUI.status) || {}).transfer;
     const pct = t ? Math.min(100, Math.round(t.totalBytes ? t.bytes / t.totalBytes * 100 : t.done / t.total * 100)) : 0;
-    const pill = $('#syncXfer');
+    const pill = null;
     if (pill) {
       pill.hidden = !t;
       if (t) { pill.innerHTML = ''; pill.style.setProperty('--p', pct + '%'); pill.append(UI.icon(t.dir === 'up' ? 'upload' : 'download', 13), h('span', null, (t.dir === 'up' ? 'Sending ' : 'Downloading ') + t.name + ' · ' + pct + '%')); pill.title = App.transferText(t) + (t.file ? '\nNow: ' + t.file : ''); pill.onclick = () => Settings.open('sync'); }

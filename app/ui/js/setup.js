@@ -131,13 +131,13 @@
       const box = h('div.setup-gap');
       const draw = () => {
         box.innerHTML = '';
-        box.append(h('h3.setup-h3', null, 'Library backup somewhere else'));
-        box.append(h('p.setup-sub', null, 'A daily copy of your Library — folders, songs, pictures and videos — kept off this PC, so it survives even if this PC breaks. OneDrive is ideal.'));
+        box.append(h('h3.setup-h3', null, 'Library backup'));
+        box.append(h('p.setup-sub', null, 'A daily copy of your Library (folders, songs, pictures and videos), kept on this PC with its other ClearStage data. You can choose another folder if you like.'));
         box.append(info.backupDir ? status(true, 'Kept in: ' + shortPath(info.backupDir)) : status(false, 'Not set up'));
         const btns = h('div.setup-btns');
         btns.append(h('button.btn', { onclick: async () => { const d = await bp.call('libbackup:chooseDir'); if (d) { info.backupDir = d; draw(); } } }, UI.icon('folder', 13), info.backupDir ? ' Choose a different folder…' : ' Choose a folder…'));
         if (info.suggestedBackup && info.suggestedBackup !== info.backupDir) btns.append(h('button.btn', { title: info.suggestedBackup, onclick: async () => { info.backupDir = await bp.call('libbackup:setDir', info.suggestedBackup); draw(); } }, 'Use the folder I installed from'));
-        if (info.backupDir) btns.append(h('button.btn.ghost', { onclick: async () => { info.backupDir = await bp.call('libbackup:setDir', null); draw(); } }, 'Turn off'));
+        if (info.backupDir) btns.append(h('button.btn.ghost', { onclick: async () => { info.backupDir = await bp.call('libbackup:setDir', null); draw(); } }, 'Use the default'));
         box.append(btns);
       };
       draw(); b.append(box);

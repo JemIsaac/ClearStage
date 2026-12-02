@@ -21,10 +21,8 @@ class LibraryBackup {
   pcName() { return safe((this.store.settings.shared || {}).pcName || os.hostname()); }
   // Root holding every PC's Library backups
   root() {
-    const custom = this.store.settings.libraryBackupDir;
-    if (custom) return custom;
-    const src = this.sourceDir && this.sourceDir();
-    return src ? path.join(src, 'Library backups') : null;
+    // Each PC keeps its own, with the rest of its ClearStage data (not in a shared folder)
+    return this.store.settings.libraryBackupDir || path.join(this.store.userDataDir, 'Library backups');
   }
   dir() { const r = this.root(); return r ? path.join(r, this.pcName()) : null; }
 
