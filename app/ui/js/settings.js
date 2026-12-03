@@ -261,6 +261,7 @@
             h('div.row-flex.wrap', null, h('label.color-lab', null, col, 'Colour'),
               h('button.btn.small', { onclick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images', extensions: BPModel.MEDIA_EXT.image }] }); if (!f) return; c.logo = await bp.call('media:copyIn', f); S.saveLibrary(); Live.push(); repaint(); } }, c.logo ? 'Change logo…' : 'Set logo…'),
               SharedUI.isShared(c.id) ? h('button.btn.small', { title: SharedUI.othersText(c.id), onclick: () => Settings.open('sync', 'mine') }, UI.icon('sync', 13), ' Shared') : h('button.btn.small', { onclick: async () => { if (await SharedUI.share(c)) repaint(); } }, 'Share…'),
+              h('button.btn.small', { title: 'Use a photo you copied in a playlist, the Library or File Explorer', onclick: async () => { const f = await Select.pastePicture(); if (!f) return UI.toast('Copy a photo first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Live.push(); repaint(); UI.toast('Logo updated for “' + c.name + '”'); } }, 'Paste logo'),
               c.logo ? h('button.btn.small', { onclick: () => { c.logo = null; S.saveLibrary(); Live.push(); repaint(); } }, 'Remove logo') : null,
               h('span.grow'),
               h('button.btn.small.danger', { onclick: async () => {

@@ -121,6 +121,7 @@
     grid.addEventListener('contextmenu', e => {
       if (e.target.closest('.thumb:not(.add)')) return;
       e.preventDefault(); Select.panel = 'grid';
+      if (Grid.previewFolderId) { const f = S.library.folders.find(x => x.id === Grid.previewFolderId); if (f) return menu(e.clientX, e.clientY, C.libraryItems(f.id)); }
       const block = e.target.closest('.doc-block'), en = block && block.dataset.entry && S.entry(block.dataset.entry);
       let doc = en && S.docs[en.docId];
       if (!doc) { const sel = S.selEntryId && S.entry(S.selEntryId); doc = sel && S.docs[sel.docId]; }

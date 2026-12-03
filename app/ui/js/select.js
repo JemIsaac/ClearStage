@@ -101,11 +101,16 @@
       d.groups = JSON.parse(JSON.stringify(c.groups || []));
       d.slides = c.slides.map(x => { const s2 = JSON.parse(JSON.stringify(x)); s2.id = BPModel.uid('s'); (s2.elements || []).forEach(e => e.id = BPModel.uid('e')); return s2; });
       S.saveDoc(stamp(d)); n = 1;
+    } else if (c.cut) {
+      // Cut from the Library: move the same items, then the clipboard is used up
+      for (const it of c.items) { const d = it.docId && S.docs[it.docId]; if (d && d.scope === 'library') { S.saveDoc(stamp(d)); n++; } }
+      if (n) Sel.clip = null;
     } else for (const it of c.items) if (it.type === 'doc' && it.doc) { const d = S.cloneDoc(it.doc, { scope: 'library' }); S.saveDoc(stamp(d)); n++; }
     if (!n) return toast('Only presentations, songs and media can go in the Library', 'warn');
     if (folderId && window.Library) Library.open[folderId] = true;
     S.emit('library');
-    toast('Pasted ' + n + ' item' + (n === 1 ? '' : 's') + ' into the Library');
+    toast((c.cut && c.kind === 'entries' ? 'Moved ' : 'Pasted ') + n + ' item' + (n === 1 ? '' : 's') + ' into ' + (folderId && S.library.folders.find(f => f.id === folderId) ? '“' + S.library.folders.find(f => f.id === folderId).name + '”' : 'the Library'));
+    if (window.Grid && Grid.previewFolderId) S.emit('grid');
   }
   // Ctrl V: files or a folder copied in File Explorer come in first (songs can become one playlist tile),
   // otherwise whatever was copied inside ClearStage
@@ -124,7 +129,50 @@
   Sel.pasteEntries = linked => pasteEntries(linked);
   Sel.pasteSlides = () => pasteSlides();
   Sel.pasteToLibrary = folderId => pasteToLibrary(folderId);
-  Sel.copyDocs = (docs, cut) => { bp.call('clipboard:mark').catch(() => {}); Sel.clip = { kind: 'entries', items: docs.map(d => ({ type: 'doc', docId: d.id, doc: JSON.parse(JSON.stringify(d)) })) }; toast('Copied ' + docs.length + ' item' + (docs.length === 1 ? '' : 's') + ' — right-click a playlist or the Library to paste'); };
+  // Library items: Copy, or Cut (pasting into a Library folder then moves them; pasting into a playlist adds them)
+  Sel.copyDocs = (docs, cut) => {
+    bp.call('clipboard:mark').catch(() => {});
+    Sel.clip = { kind: 'entries', cut: !!cut, items: docs.map(d => ({ type: 'doc', docId: d.id, doc: JSON.parse(JSON.stringify(d)) })) };
+    toast((cut ? 'Cut ' : 'Copied ') + docs.length + ' item' + (docs.length === 1 ? '' : 's') + (cut ? ' — right-click a Library folder and choose Paste to move ' + (docs.length === 1 ? 'it' : 'them') : ' — right-click a playlist or the Library to paste'));
+  };
+  // The picture in what was last copied inside ClearStage: a photo item, or a slide that is one picture
+  Sel.clipPicture = () => {
+    const c = Sel.clip; if (!c) return null;
+    const isImg = f => f && BPModel.MEDIA_EXT.image.includes(String(f).split('.').pop().toLowerCase());
+    const fromSlide = sl => { const el = (sl && sl.elements || []).find(e => e.kind === 'image' && e.src); return el ? el.src : (sl && sl.background && isImg(sl.background.image) ? sl.background.image : null); };
+    if (c.kind === 'slides') return fromSlide(c.slides[0]);
+    for (const it of c.items) {
+      const d = (it.docId && S.docs[it.docId]) || it.doc; if (!d) continue;
+      if (d.type === 'media' && (d.kind === 'image' || isImg(d.file))) return d.file;
+      if (d.slides && d.slides.length === 1) { const f = fromSlide(d.slides[0]); if (f) return f; }
+    }
+    return null;
+  };
+  // A picture to use as a logo: copied in ClearStage, or a picture / picture file copied in Windows
+  Sel.pastePicture = async () => {
+    try { const f = await bp.call('clipboard:imageToMedia'); if (f) return f; } catch (e) {}
+    try {
+      const files = (await bp.call('clipboard:files')) || [];
+      const pic = files.find(f => BPModel.MEDIA_EXT.image.includes(String(f).split('.').pop().toLowerCase()));
+      if (pic) return await bp.call('media:copyIn', pic);
+    } catch (e) {}
+    return Sel.clipPicture();
+  };
+  Sel.copyEntries = cut => copyEntries(cut);
+  Sel.copySlides = cut => copySlides(cut);
+  Sel.duplicateEntries = () => duplicateEntries();
+  // Cut / Copy / Paste / Duplicate for one item in the main area (or the whole selection if it's part of it)
+  Sel.itemClipItems = entryId => {
+    const pick = () => { if (!Sel.entries.has(entryId)) { Sel.entries = new Set([entryId]); Sel.anchor = entryId; Sel.paintEntries(); } };
+    const n = Sel.entries.has(entryId) ? Sel.selectedEntries().length : 1, what = n > 1 ? n + ' items' : 'item';
+    const c = Sel.clip;
+    return [
+      { label: 'Cut ' + what, hint: 'Ctrl X', onClick: () => { pick(); copyEntries(true); } },
+      { label: 'Copy ' + what, hint: 'Ctrl C', onClick: () => { pick(); copyEntries(false); } },
+      { label: 'Paste after this' + (c ? ' (' + Sel.clipLabel() + ')' : ''), hint: 'Ctrl V', disabled: !c || c.kind !== 'entries', onClick: () => { Sel.entries = new Set([entryId]); Sel.anchor = entryId; pasteEntries(false); } },
+      { label: 'Duplicate ' + what, hint: 'Ctrl D', onClick: () => { pick(); duplicateEntries(); } }
+    ];
+  };
   Sel.selectAllEntries = () => { Sel.entries = new Set(order()); Sel.panel = 'playlist'; Sel.paintEntries(); };
   Sel.clipLabel = () => { const c = Sel.clip; if (!c) return ''; const n = c.kind === 'slides' ? c.slides.length : c.items.length; return n + ' ' + (c.kind === 'slides' ? 'slide' : 'item') + (n === 1 ? '' : 's'); };
   function duplicateEntries() { const save = Sel.clip; copyEntries(false); pasteEntries(false); Sel.clip = save; }
@@ -349,6 +397,12 @@
     else if (e.shiftKey && !ctrl && lr) extendSlides(e.key === 'ArrowLeft' ? -1 : 1);
     else if (ctrl && k === 'z' && !e.shiftKey) History.doUndo();
     else if ((ctrl && k === 'z' && e.shiftKey) || (ctrl && k === 'y')) History.doRedo();
+    else if (ctrl && (k === 'c' || k === 'x') && Sel.panel === 'library' && window.Library && Library.picked && Library.picked.size) {
+      const docs = [...Library.picked].map(id => S.docs[id]).filter(Boolean);
+      const locked = docs.some(d => Library.folderOf && Library.folderOf(d) && Library.folderOf(d).locked);
+      if (k === 'x' && locked) toast('Items in a locked folder can’t be cut. Copied instead.', 'warn');
+      Sel.copyDocs(docs, k === 'x' && !locked);
+    }
     else if (ctrl && k === 'c') { if (!(Sel.panel === 'grid' && copySlides(false))) copyEntries(false); }
     else if (ctrl && k === 'x') { if (!(Sel.panel === 'grid' && copySlides(true))) copyEntries(true); }
     else if (ctrl && k === 'v') { e.preventDefault(); pasteFromAnywhere(e.shiftKey); }

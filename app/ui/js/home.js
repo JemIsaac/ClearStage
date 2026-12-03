@@ -427,7 +427,7 @@
       { label: 'Move location…', icon: 'folder', onClick: () => SharedUI.moveLocation(c) },
       { label: 'Share with…', icon: 'mail', onClick: () => SharedUI.shareWith(c) },
       window.SharedUI && SharedUI.isShared(c.id) ? { label: 'Manage access…', icon: 'lock', onClick: () => SharedUI.manage(c) } : null,
-      { label: 'Paste picture as logo', onClick: async () => { const f = await bp.call('clipboard:imageToMedia'); if (!f) return toast('Copy a picture first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Home.show(); toast('Logo updated'); } },
+      { label: 'Paste picture as logo' + (Select.clipPicture() ? ' (copied photo)' : ''), onClick: async () => { const f = await Select.pastePicture(); if (!f) return toast('Copy a photo first (in a playlist, the Library or File Explorer), then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Home.show(); toast('Logo updated'); } },
       { sep: true },
       { label: window.SharedUI && SharedUI.isShared(c.id) && SharedUI.roleOf(c.id) !== 'owner' ? 'Delete from this PC…' : 'Delete workspace…', danger: true, onClick: async () => { if (await SharedUI.deleteWorkspace(c)) Home.show(); } }
     ]);

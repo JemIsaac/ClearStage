@@ -283,6 +283,19 @@
       doc.kind !== 'audio' ? h('button.tr-chip', { title: 'Transition for this item', onclick: ev => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); UI.menu(r.left, r.bottom + 4, [{ label: 'Transition for this item', disabled: true }, ...G.trSub(doc.transition, t => G.setItemTransition(doc, t)), ...(entry ? [{ sep: true }, { label: 'Apply to the whole section', sub: G.trSub(null, t => G.setSectionTransition(entry.id, t)) }] : [])]); } }, UI.icon('layers', 12), ' ' + G.trLabel(doc.transition)) : null,
       h('button.icon-btn.small', { title: Music.isPlaylist(doc) ? 'Open the playlist' : 'Edit', onclick: () => Music.isPlaylist(doc) ? Music.open(doc.id) : Editor.open(doc.id) }, UI.icon(Music.isPlaylist(doc) ? 'music' : 'pencil', 13)));
     head.addEventListener('click', e => { if (entry && e.target === head) Playlist.select(entry.id); });
+    head.addEventListener('contextmenu', e => {
+      e.preventDefault(); e.stopPropagation();
+      if (!entry) return Library.itemMenu && Library.itemMenu(doc, e.clientX, e.clientY);
+      Select.panel = 'grid';
+      const multi = Select.entries.size > 1 && Select.entries.has(entry.id);
+      menu(e.clientX, e.clientY, [
+        multi ? { label: Select.entries.size + ' items selected', disabled: true } : { label: doc.name, disabled: true },
+        ...Select.itemClipItems(entry.id),
+        { sep: true },
+        { label: 'Edit', icon: 'pencil', onClick: () => Music.isPlaylist(doc) ? Music.open(doc.id) : Editor.open(doc.id) },
+        { label: multi ? 'Remove ' + Select.entries.size + ' items' : 'Remove from playlist', danger: true, hint: 'Del', onClick: () => { if (!multi) { Select.entries = new Set([entry.id]); Select.anchor = entry.id; } Select.deleteKey(); } }
+      ]);
+    });
     if (!entry && doc.scope === 'library') {
       head.draggable = true; head.classList.add('drag-out'); head.title = 'Drag into the playlist';
       head.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-doc', doc.id); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: [doc.id] }; });
@@ -402,7 +415,7 @@
             h('div.thumb-img.ft-box', null, h('span.ft-ico', { style: { color: f.color || '' } }, UI.icon('folder', 56))),
             h('div.thumb-meta', null, h('span.lt-ico', { style: { color: f.color || '#e0b04a' } }, UI.icon('folder', 14)), h('span.lt-name', null, f.name), h('span.flex'),
               h('span.lt-n', null, [kids ? kids + ' folder' + (kids === 1 ? '' : 's') : '', n + ' item' + (n === 1 ? '' : 's')].filter(Boolean).join(' · '))));
-          t.addEventListener('contextmenu', e => { e.preventDefault(); if (window.ContextMenus) ContextMenus.libraryArea(e.clientX, e.clientY); });
+          t.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (window.Library && Library.folderMenu) Library.folderMenu(f, e.clientX, e.clientY); });
           t.addEventListener('dragover', e => { e.preventDefault(); t.classList.add('drop'); });
           t.addEventListener('dragleave', () => t.classList.remove('drop'));
           t.addEventListener('drop', async e => {
@@ -477,8 +490,12 @@
     ];
     if (doc.type !== 'media') {
       const real = doc.slides.indexOf(slide);
-      items.push({ label: 'Copy slide', hint: 'Ctrl C', onClick: () => { Select.slides = { docId: doc.id, idx: new Set([i]), anchor: i }; Select.panel = 'grid'; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'c', ctrlKey: true })); } });
-      if (Select.clip && Select.clip.kind === 'slides' && Importer.canTakeSlides(doc)) items.push({ label: 'Paste slides after this', hint: 'Ctrl V', onClick: () => { Select.slides = { docId: doc.id, idx: new Set([i]), anchor: i }; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'v', ctrlKey: true })); } });
+      const pickSlide = () => { Select.slides = { docId: doc.id, idx: new Set([i]), anchor: i }; Select.panel = 'grid'; Select.paintSlides(); };
+      items.push({ sep: true });
+      items.push({ label: 'Cut slide', hint: 'Ctrl X', onClick: () => { pickSlide(); Select.copySlides(true); } });
+      items.push({ label: 'Copy slide', hint: 'Ctrl C', onClick: () => { pickSlide(); Select.copySlides(false); } });
+      if (Select.clip && Select.clip.kind === 'slides' && Importer.canTakeSlides(doc)) items.push({ label: 'Paste ' + Select.clipLabel() + ' after this', hint: 'Ctrl V', onClick: () => { pickSlide(); Select.pasteSlides(); } });
+      if (entryId) items.push({ label: 'Whole item', sub: Select.itemClipItems(entryId) });
       items.push({ label: 'Duplicate slide', onClick: () => { const c = JSON.parse(JSON.stringify(slide)); c.id = BPModel.uid('s'); c.elements.forEach(e => e.id = BPModel.uid('e')); doc.slides.splice(real + 1, 0, c); S.saveDoc(doc); G.render(); } });
       items.push({ label: 'Group', sub: [...(doc.groups || []).map(g => ({ label: g.name, onClick: () => { slide.groupId = g.id; S.saveDoc(doc); G.render(); } })), { sep: true }, { label: 'New group…', onClick: async () => { const n = await UI.ask('Group name', 'Verse 1'); if (!n) return; const g = { id: BPModel.uid('g'), name: n, color: BPModel.groupColor(n) }; doc.groups = doc.groups || []; doc.groups.push(g); slide.groupId = g.id; S.saveDoc(doc); G.render(); } }, { label: 'No group', onClick: () => { slide.groupId = null; S.saveDoc(doc); G.render(); } }] });
       items.push({ label: slide.heading ? 'Rename heading…' : 'Add heading above…', onClick: () => G.setMarker(doc, slide, 'heading') });
@@ -496,11 +513,17 @@
       if (Music.isPlaylist(doc)) items.push({ label: 'When a song ends', sub: Object.entries(Music.REPEATS).map(([k, l]) => ({ label: l, checked: (doc.repeat || 'all') === k, onClick: () => Music.setRepeat(doc, k) })) });
       else items.push({ label: doc.loop || doc.end === 'loop' ? 'Stop looping' : 'Loop', onClick: () => { const on = !(doc.loop || doc.end === 'loop'); doc.loop = on; doc.end = on ? 'loop' : 'stop'; S.saveDoc(doc); G.render(); } });
       items.push({ sep: true });
+      if (entryId) items.push(...Select.itemClipItems(entryId));
+      else items.push({ label: 'Copy', hint: 'Ctrl C', onClick: () => Select.copyDocs([doc]) });
+      if (doc.kind === 'image' && S.library.campuses.length) items.push({ label: 'Use as workspace logo', sub: S.library.campuses.map(c => ({ label: c.name, checked: c.logo === doc.file, onClick: () => G.useAsLogo(c, doc.file) })) });
+      items.push({ sep: true });
       const en = entryId && S.entry(entryId);
       items.push({ label: en ? 'Delete' : 'Delete from the Library', danger: true, hint: 'Del', onClick: () => en ? Playlist.removeWithConfirm(en) : Library.deleteDoc && Library.deleteDoc(doc) });
     }
     menu(x, y, items);
   }
+
+  G.useAsLogo = (c, file) => { c.logo = file; S.saveLibrary(); if (window.Live && Live.push) Live.push(); UI.toast('Logo updated for “' + c.name + '”'); };
 
   G.deleteSlide = async (doc, entryId, slide) => {
     if (doc.slides.length <= 1) {
