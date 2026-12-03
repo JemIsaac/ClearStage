@@ -45,6 +45,7 @@
     ...C.libraryItems(null),
     { sep: true },
     { label: 'Open Library folder in File Explorer', icon: 'folder', onClick: C.openLibraryFolder },
+    { label: 'Check the Library folder now', icon: 'sync', onClick: () => { bp.call('libfolder:rescan'); toast('Checking the Library folder…'); } },
     { label: 'Expand all folders', onClick: () => { S.library.folders.forEach(f => Library.open[f.id] = true); Library.render(); } },
     { label: 'Collapse all folders', onClick: () => { Library.open = {}; Library.render(); } }
   ]);

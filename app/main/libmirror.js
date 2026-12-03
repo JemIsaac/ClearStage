@@ -293,7 +293,9 @@ class LibraryMirror {
       // a folder with this name is wanted again (made again in ClearStage): keep it
       if (Object.values(mf.dirs).some(d => d.rel === rel)) { delete mf.removed[rel]; continue; }
       this.ownWriteAt = Date.now();
-      if (await this.removeDir(abs)) delete mf.removed[rel]; else retry = true;
+      if (await this.removeDir(abs)) delete mf.removed[rel];
+      else if (Date.now() - mf.removed[rel] > 5 * 60 * 1000) { delete mf.removed[rel]; this.log('library folder: couldn’t remove ' + rel + ' - showing it again'); }   // still there: the app should show what's on disk
+      else retry = true;
     }
     // items
     const libDocs = Object.values(all.docs).filter(d => d.scope === 'library');
@@ -341,6 +343,12 @@ class LibraryMirror {
   }
 
   // Remove a whole folder: Windows Recycle Bin when possible, otherwise ClearStage's own bin folder.
+  // "Check the Library folder now": anything still on disk that ClearStage was trying to remove comes back
+  rescan() {
+    let mf; try { mf = JSON.parse(fs.readFileSync(this.mfFile(), 'utf8')); } catch (e) { mf = null; }
+    if (mf && mf.removed) { for (const rel of Object.keys(mf.removed)) if (fs.existsSync(path.join(this.root(), rel))) delete mf.removed[rel]; fs.writeFileSync(this.mfFile(), JSON.stringify(mf)); }
+    this.kick(0);
+  }
   async removeDir(abs) {
     try { if (this.trash) { await this.trash(abs); if (!fs.existsSync(abs)) return true; } } catch (e) {}
     try {

@@ -1343,3 +1343,8 @@ button.hs-row:hover { background: var(--raise); }
 #library .row.folder.drop-into { box-shadow: inset 0 0 0 2px var(--accent); }
 #library .row.lib-item.in-folder { padding-left: calc(40px + var(--depth, 0) * 16px); }
 #library .row.lib-item.in-folder::before { left: calc(25px + var(--depth, 0) * 16px); }
+#library .row.lib-others { color: var(--muted); font-size: 12.5px; margin-top: 8px; border-top: 1px solid var(--line); padding-top: 6px; cursor: pointer; }
+#library .row.lib-others .caret { width: 10px; font-size: 10px; }
+#library .row.folder.elsewhere { opacity: .6; font-weight: 500; }
+#library .row.folder.elsewhere:hover { opacity: 1; }
+#library .lib-where { margin-left: auto; font-size: 11.5px; color: var(--dim); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }

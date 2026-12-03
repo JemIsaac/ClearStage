@@ -61,6 +61,24 @@
       if (f.type) { if (!L.text && S.inWs(f.workspaces)) box.appendChild(f.type === 'divider' ? dividerRow(f) : headingRow(f)); continue; }
       if (isTop(f)) drawFolder(f, 0, seen);
     }
+    // Folders kept for other workspaces are still in the Library folder in File Explorer: list them here too
+    // (folded away), so what you see matches what's on disk.
+    const elsewhere = real.filter(f => !S.folderVisible(f) && isTop(f) && !L.text);
+    if (elsewhere.length) {
+      const openO = !!L.open.__others;
+      box.appendChild(h('div.row.lib-others' + (openO ? '.open' : ''), { title: 'Folders that are only shown in other workspaces', onclick: () => { L.open.__others = !openO; L.render(); } },
+        h('span.caret', null, openO ? '▾' : '▸'), h('span.name', null, 'In other workspaces'), h('span.count', null, String(elsewhere.length))));
+      if (openO) for (const f of elsewhere) {
+        const names = (Array.isArray(f.workspaces) ? f.workspaces : []).map(id => (S.library.campuses.find(c => c.id === id) || {}).name).filter(Boolean);
+        const r = h('div.row.folder.elsewhere', { title: 'Right-click to show it in this workspace too' },
+          h('span.caret'), h('span.fico', { style: { color: f.color || '' } }, UI.icon('folder', 15)), h('span.name', null, f.name),
+          h('span.lib-where', null, names.length ? 'Only in ' + names.join(', ') : 'Hidden here'));
+        const showHere = () => { f.workspaces = Array.isArray(f.workspaces) ? [...new Set([...f.workspaces, S.campus])] : '*'; S.saveLibrary(); L.render(); toast('“' + f.name + '” now shows in this workspace too'); };
+        r.addEventListener('click', showHere);
+        r.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: 'Show in this workspace too', onClick: showHere }, { label: 'Show in every workspace', onClick: () => { f.workspaces = '*'; S.saveLibrary(); L.render(); } }]); });
+        box.appendChild(r);
+      }
+    }
     const loose = libDocs.filter(d => !folders.some(f => f.id === d.folderId) && matches(d));
     for (const d of loose) box.appendChild(itemRow(d));
     if (!folders.length && !loose.length) box.appendChild(h('div.empty.lib-empty', null, UI.icon('folder', 22), h('div', null, 'Your library is empty'), h('div.muted.small', null, 'Drop files here, or use ⋯ to make a folder')));
