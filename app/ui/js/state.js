@@ -43,7 +43,7 @@
   S.pruneGone = () => {
     for (const pl of Object.values(S.playlists)) {
       const keep = pl.entries.filter(e => e.type !== 'doc' || S.docs[e.docId] || !S.goneDocs.has(e.docId));
-      if (keep.length !== pl.entries.length) { pl.entries = keep; bp.call('save:playlist', pl); }
+      if (keep.length !== pl.entries.length) { bp.call('log', 'tidied deleted items from playlist', pl.name, pl.entries.length - keep.length); pl.entries = keep; bp.call('save:playlist', pl); }
     }
   };
   // ---- Each workspace has its own library; items and folders can be shared with others ----
@@ -160,6 +160,7 @@
 
   // Docs that only live in a playlist get deleted with it (library items never do).
   S.removeEntry = id => {
+    try { const e0 = (S.playlist() || { entries: [] }).entries.find(e => e.id === id); bp.call('log', 'remove entry', id, e0 && e0.docId, new Error().stack.split('\n').slice(2, 5).join(' < ')); } catch (x) {}
     const pl = S.playlist(); if (!pl) return;
     const i = pl.entries.findIndex(e => e.id === id); if (i < 0) return;
     const [e] = pl.entries.splice(i, 1);

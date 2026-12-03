@@ -465,6 +465,7 @@ function ipc() {
   h('bible:freeList', () => bible.freeList());
   // ---- Built-in backgrounds (photos and looping videos that come with ClearStage) ----
   const bgDir = path.join(APP_DIR, 'assets', 'backgrounds');
+  h('log', (...a) => { log('app:', ...a.map(x => String(x).slice(0, 300))); return true; });
   h('libfolder:rescan', () => { if (mirror) mirror.rescan(); return true; });
   h('bg:refresh', async () => {
     try {

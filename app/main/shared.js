@@ -502,7 +502,7 @@ class Shared {
       }
       // Deleted on another PC?
       if (!ro && last.r && tombR[key] && kind !== 'workspace') {
-        if (lo && !lChanged) { this.removeLocal(kind, lo, patch); got++; }
+        if (lo && !lChanged) { this.log('sync: removed here (deleted on another PC)', wsId, key, lo.name); this.removeLocal(kind, lo, patch); got++; }
         delete st.items[key]; continue;
       }
       let push;
@@ -512,6 +512,7 @@ class Shared {
       else if (rChanged && !lChanged) push = false;
       else {                                                               // both changed: newer wins, the other goes to the bin
         push = (lo.modified || 0) >= (ro.modified || 0);
+        this.log('sync: both PCs changed', wsId, key, push ? 'keeping mine' : 'keeping theirs');
         const loser = push ? ro : lo;
         if (kind === 'docs' || kind === 'playlists') this.store.binPut(kind === 'docs' ? 'item' : 'playlist', loser, (loser.name || 'Item') + ' (the other version)');
       }
@@ -523,6 +524,7 @@ class Shared {
         if (tombR[key]) { delete tombR[key]; tombChanged = true; }
         sent++;
       } else if (!push && ro) {
+        if (kind === 'playlists' || kind === 'docs') this.log('sync: took the other PC’s copy', wsId, key, ro.name, 'theirs', ro.modified, 'mine', lo && lo.modified, lChanged ? 'both changed' : '', (ro.entries || []).length, lo && (lo.entries || []).length);
         this.applyLocal(kind, ro, patch); got++;
       }
       st.items[key] = { l: rh || lh, r: rh || lh };
