@@ -68,9 +68,17 @@
     const items = [{ label: (pcName || 'This PC') + ' (controlling now)', on: true, onClick: () => {} }];
     for (const p of peers.sort((a, b) => a.name.localeCompare(b.name))) items.push({ label: p.name + (p.pin ? ' · PIN' : ''), onClick: () => switchTo(p) });
     if (!peers.length) items.push({ label: 'No other ClearStage PCs found on this network', onClick: () => {} });
+    // One link for the home screen that works even where .local names don't: a page on the web that keeps
+    // this list of PCs on the phone and opens the one you tap
+    const self = (cur && cur.self) || (home && home.self);
+    items.push({ label: '★ Save my one link (every PC above)', primary: true, onClick: () => {
+      const list = [Object.assign({}, self || { name: pcName || 'ClearStage PC', url: (BASE || location.origin) + '/' }, { current: true }), ...peers.map(p => ({ name: p.name, url: p.url }))];
+      const enc = btoa(unescape(encodeURIComponent(JSON.stringify(list)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      location.href = 'https://jemisaac.github.io/ClearStage/remote.html#add=' + enc;
+    } });
     sheet('ClearStage PCs', items);
     const box = $('sheetBox');
-    const tip = h('div.sheet-tip', null, 'Tip: on this Wi-Fi you can also open ', h('b', null, (r && r.names && r.names[0] ? r.names[0] : 'clearstage.local') + ':' + (location.port || '80')), ' in the browser instead of typing an address. Add it to your home screen to come back quickly.');
+    const tip = h('div.sheet-tip', null, 'Tap a PC to control it from this page. “Save my one link” keeps every PC on a page you can add to your home screen.');
     box.insertBefore(tip, box.lastChild);
   }
   $('wsBtn').addEventListener('click', showPCs);

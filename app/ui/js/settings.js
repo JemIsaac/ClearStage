@@ -423,7 +423,8 @@
           c.appendChild(h('p.hint', null, 'Or on the same Wi-Fi, without the numbers (iPhone, iPad and most Android phones):'));
           c.appendChild(urlRow({ url: 'http://' + info.localNames[1] + ':' + info.port + '/', name: 'this PC' }));
           c.appendChild(urlRow({ url: 'http://' + info.localNames[0] + ':' + info.port + '/', name: 'any ClearStage PC' }));
-          c.appendChild(h('p.hint', null, 'On the phone, tap the name at the top of the remote to see every ClearStage PC on the network and switch between them.'));
+          if (info.nameState && info.nameState !== 'on') c.appendChild(h('p.hint.warn', null, 'This PC couldn’t start answering to its name (' + info.nameState.replace(/^error: /, '') + '). Use the address above, or the one link below.'));
+          c.appendChild(h('p.hint', null, h('b', null, 'One link for every PC: '), 'open the remote on your phone, tap the PC name at the top, then “Save my one link”. Add the page it opens to your home screen. It works even if the school network blocks the names above.'));
         }
         if (nets.length > 1) { const more = h('details.remote-more', null, h('summary', null, 'Other addresses on this PC (' + (nets.length - 1) + ')')); nets.slice(1).forEach(n => more.appendChild(urlRow(n))); c.appendChild(more); }
         // Live status: has any phone actually reached this PC?

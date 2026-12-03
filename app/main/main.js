@@ -338,7 +338,7 @@ async function startRemote() {
     const info = await remote.start(r.port || defaultPort());
     // Let phones find this PC by name, and see the other ClearStage PCs on the network
     try {
-      if (!discovery) { const { Discovery } = require('./discovery'); const { lanList } = require('./remote'); discovery = new Discovery({ lanList, log, getInfo: () => ({ name: shared.pcName(), port: remote.port, version: app.getVersion(), pin: !!(store.settings.remote || {}).pin }) }); remote.getPeers = () => discovery.list(); remote.getLocalNames = () => discovery.names(); }
+      if (!discovery) { const { Discovery } = require('./discovery'); const { lanList } = require('./remote'); discovery = new Discovery({ lanList, log, getInfo: () => ({ name: shared.pcName(), port: remote.port, version: app.getVersion(), pin: !!(store.settings.remote || {}).pin }) }); remote.getPeers = () => discovery.list(); remote.getLocalNames = () => discovery.names(); remote.getNameState = () => discovery.mdnsState || 'starting'; }
       if (r.enabled) discovery.start(); else discovery.stop();
     } catch (e) { log('discovery', e.message); }
     return Object.assign(info, discovery && r.enabled ? { localNames: discovery.names() } : {});

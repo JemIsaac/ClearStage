@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ClearStage remote</title>
+<meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ClearStage">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f1218">
+<style>
+  :root { --bg: #0f1218; --card: #171b23; --line: rgba(255,255,255,.08); --fg: #e8ebf1; --muted: #9aa3b2; --accent: #4c7dff; }
+  @media (prefers-color-scheme: light) { :root { --bg: #f4f5f8; --card: #fff; --line: rgba(0,0,0,.08); --fg: #171b23; --muted: #5d6573; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--fg); font: 16px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif; padding: max(20px, env(safe-area-inset-top)) 16px 32px; }
+  main { max-width: 480px; margin: 0 auto; }
+  h1 { font-size: 22px; font-weight: 600; margin: 8px 0 4px; }
+  p { margin: 0 0 16px; color: var(--muted); }
+  .pc { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px; margin: 0 0 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+  .pc:active { transform: scale(.99); }
+  .pc .name { font-size: 18px; font-weight: 600; flex: 1; min-width: 0; }
+  .pc .addr { display: block; font-size: 12px; font-weight: 400; color: var(--muted); }
+  .pc .last { font-size: 12px; color: var(--accent); white-space: nowrap; }
+  .x { border: 0; background: none; color: var(--muted); font-size: 22px; padding: 4px 8px; cursor: pointer; }
+  .note { margin-top: 24px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px; color: var(--muted); }
+  .note b { color: var(--fg); font-weight: 600; }
+  .ok { padding: 12px 14px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 18%, transparent); margin: 0 0 16px; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>ClearStage remote</h1>
+  <p>Choose a PC to control.</p>
+  <div id="saved" class="ok" hidden></div>
+  <div id="list"></div>
+  <div class="note" id="help"></div>
+</main>
+<script>
+  // One link for every ClearStage PC. This page only lives on your phone: the list of PCs is kept in this
+  // browser and is never sent anywhere. The remote on a PC adds itself (and the other PCs it can see) here.
+  var KEY = 'cs-pcs';
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) { return []; } }
+  function save(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) {} }
+  var pcs = load();
+  var hash = location.hash.replace(/^#/, ''), m = hash.match(/(?:^|&)add=([^&]+)/);
+  if (m) {
+    try {
+      var add = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
+      var n = 0;
+      add.forEach(function (p) {
+        if (!p || !/^http:\/\//.test(p.url || '')) return;
+        var name = String(p.name || 'ClearStage PC').slice(0, 60);
+        pcs = pcs.filter(function (x) { return x.name !== name && x.url !== p.url; });
+        pcs.push({ name: name, url: p.url, used: p.current ? Date.now() : 0 }); n++;
+      });
+      save(pcs);
+      var s = document.getElementById('saved'); s.hidden = false;
+      s.textContent = 'Saved ' + n + ' PC' + (n === 1 ? '' : 's') + '. Add this page to your home screen: it’s your one link for every ClearStage PC.';
+    } catch (e) {}
+    history.replaceState(null, '', location.pathname);
+  }
+  function paint() {
+    var box = document.getElementById('list'); box.innerHTML = '';
+    pcs.sort(function (a, b) { return (b.used || 0) - (a.used || 0) || a.name.localeCompare(b.name); });
+    pcs.forEach(function (p, i) {
+      var b = document.createElement('div'); b.className = 'pc';
+      var nm = document.createElement('span'); nm.className = 'name'; nm.textContent = p.name;
+      var ad = document.createElement('span'); ad.className = 'addr'; ad.textContent = p.url.replace(/^http:\/\//, '').replace(/\/$/, ''); nm.appendChild(ad);
+      b.appendChild(nm);
+      if (i === 0 && p.used) { var l = document.createElement('span'); l.className = 'last'; l.textContent = 'Last used'; b.appendChild(l); }
+      var x = document.createElement('button'); x.className = 'x'; x.setAttribute('aria-label', 'Remove ' + p.name); x.textContent = '×';
+      x.onclick = function (e) { e.stopPropagation(); pcs = pcs.filter(function (q) { return q !== p; }); save(pcs); paint(); };
+      b.appendChild(x);
+      b.onclick = function () { p.used = Date.now(); save(pcs); location.href = p.url; };
+      box.appendChild(b);
+    });
+    document.getElementById('help').innerHTML = pcs.length
+      ? 'A PC missing or moved? Open the remote on any ClearStage PC and tap <b>Save my one link</b> again (tap the PC name at the top first).'
+      : '<b>No PCs saved on this phone yet.</b><br>Open the address shown in ClearStage › Settings › Remote on one PC, tap the PC name at the top of the remote, then tap <b>Save my one link</b>. Every ClearStage PC it can see is saved here.';
+  }
+  paint();
+</script>
+</body>
+</html>

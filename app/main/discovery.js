@@ -78,7 +78,7 @@ class Discovery {
     if (this.mdns) return;
     try {
       const s = this.mdns = dgram.createSocket({ type: 'udp4', reuseAddr: true });
-      s.on('error', e => { this.log('mdns', e.message); try { s.close(); } catch (x) {} this.mdns = null; });
+      s.on('error', e => { this.log('mdns', e.message); this.mdnsState = 'error: ' + e.message; try { s.close(); } catch (x) {} this.mdns = null; });
       s.on('message', (msg, rinfo) => {
         if (msg.length < 12 || (msg.readUInt16BE(2) & 0x8000)) return;   // questions only
         const qd = msg.readUInt16BE(4); let off = 12; const mine = this.names();
@@ -96,7 +96,8 @@ class Discovery {
         }
       });
       s.bind(MDNS.port, () => {
-        for (const a of this.lanList()) { try { s.addMembership(MDNS.addr, a.address); } catch (e) {} }
+        let joined = 0; for (const a of this.lanList()) { try { s.addMembership(MDNS.addr, a.address); joined++; } catch (e) { this.log('mdns join', a.address, e.message); } }
+        this.mdnsState = joined ? 'on' : 'error: could not join the network';
         try { s.setMulticastTTL(255); } catch (e) {}
       });
     } catch (e) { this.log('mdns', e.message); }
