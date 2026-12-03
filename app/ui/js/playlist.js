@@ -441,6 +441,28 @@
   };
 
   // ---- Run sheet ----
+  // Does a run sheet line mean an existing heading? Same words, one inside the other ("Welcome" / "Welcome & acknowledgement"),
+  // or most of the important words shared ("Principal's address" / "Address from the Principal"). Times and filler words are ignored.
+  const STOP = new Set(['the', 'a', 'an', 'and', 'of', 'to', 'for', 'by', 'from', 'with', 'in', 'on', 'at', 'mr', 'mrs', 'ms', 'dr', 'am', 'pm']);
+  const rsNorm = s => String(s || '').toLowerCase().replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm)?\b/g, ' ').replace(/[’']s\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const rsWords = s => rsNorm(s).split(' ').filter(w => w.length > 1 && !STOP.has(w)).map(w => w.replace(/s$/, ''));
+  function rsScore(a, b) {
+    const na = rsNorm(a), nb = rsNorm(b); if (!na || !nb) return 0;
+    if (na === nb) return 1;
+    if ((na.includes(nb) && nb.length > 3) || (nb.includes(na) && na.length > 3)) return 0.9;
+    const wa = rsWords(a), wb = rsWords(b); if (!wa.length || !wb.length) return 0;
+    const shared = wa.filter(w => wb.includes(w)).length;
+    return shared / Math.min(wa.length, wb.length) >= 0.6 && shared >= 1 ? 0.6 + 0.2 * shared / Math.max(wa.length, wb.length) : 0;
+  }
+  // Pair each run sheet line with at most one existing heading (best matches first)
+  function rsMatch(items, headers) {
+    const pairs = [];
+    items.forEach((it, i) => headers.forEach((hd, j) => { const sc = rsScore(it.name, hd.name); if (sc) pairs.push({ i, j, sc }); }));
+    pairs.sort((a, b) => b.sc - a.sc);
+    const byItem = new Map(), usedH = new Set();
+    for (const p of pairs) if (!byItem.has(p.i) && !usedH.has(p.j)) { byItem.set(p.i, p.j); usedH.add(p.j); }
+    return byItem;
+  }
   window.RunSheet = {
     open(prefill) {
       UI.modal('Import run sheet', (body, close) => {
@@ -452,9 +474,16 @@
         const show = () => {
           preview.innerHTML = '';
           if (!items.length) { preview.appendChild(h('div.muted', null, 'Sections will appear here.')); return; }
+          // Show which lines move a heading that's already in the playlist (with everything under it)
+          const pl = S.playlist(), heads = pl ? pl.entries.filter(e => e.type === 'header') : [];
+          const m = rsMatch(items, heads);
           items.forEach((it, i) => {
             const cb = h('input', { type: 'checkbox', checked: true }); cb.addEventListener('change', () => it.skip = !cb.checked);
-            preview.appendChild(h('label.rs-item', null, cb, h('span.rs-name', null, it.name), it.note ? h('span.rs-note', null, it.note) : null));
+            const hd = m.has(i) ? heads[m.get(i)] : null;
+            const n = hd ? (() => { const k = pl.entries.indexOf(hd); let c = 0; for (let q = k + 1; q < pl.entries.length && pl.entries[q].type !== 'header'; q++) if (pl.entries[q].type === 'doc') c++; return c; })() : 0;
+            preview.appendChild(h('label.rs-item', null, cb, h('span.rs-name', null, it.name),
+              hd ? h('span.rs-tag.move', { title: 'Your heading “' + hd.name + '” and what’s under it move to this spot' }, 'Moves “' + hd.name + '”' + (n ? ' + ' + n + ' item' + (n === 1 ? '' : 's') : '')) : h('span.rs-tag', null, 'New heading'),
+              it.note ? h('span.rs-note', null, it.note) : null));
           });
         };
         ta.addEventListener('input', parse);
@@ -485,23 +514,24 @@
       if (!items.length) return;
       let pl = S.playlist();
       if (!pl) pl = P.create(S.defaultPlaylistName(), []);
-      const norm = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       // Split the playlist into sections (pre-header items stay at the top).
       const sections = []; let cur = { header: null, items: [] };
       for (const e of pl.entries) { if (e.type === 'header') { sections.push(cur); cur = { header: e, items: [] }; } else cur.items.push(e); }
       sections.push(cur);
       const top = sections.shift();
-      const used = new Set();
-      const ordered = [];
-      for (const it of items) {
-        const match = sections.find(s => !used.has(s) && s.header && (norm(s.header.name) === norm(it.name) || norm(it.name).includes(norm(s.header.name)) && norm(s.header.name).length > 3));
-        if (match) { used.add(match); if (it.note && !match.header.note) match.header.note = it.note; ordered.push(match); }
+      // Existing headings that match a run sheet line move there, with everything under them; the rest stay after, in their order
+      const used = new Set(), ordered = [];
+      const m = rsMatch(items, sections.map(s => s.header));
+      let moved = 0;
+      items.forEach((it, i) => {
+        const match = m.has(i) ? sections[m.get(i)] : null;
+        if (match) { used.add(match); moved++; if (it.note && !match.header.note) match.header.note = it.note; ordered.push(match); }
         else ordered.push({ header: S.newEntry('header', { name: it.name, note: it.note || '' }), items: [] });
-      }
+      });
       for (const s of sections) if (!used.has(s)) ordered.push(s);
       pl.entries = [...top.items, ...ordered.flatMap(s => [s.header, ...s.items])];
       S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
-      toast('Run sheet applied: ' + items.length + ' sections');
+      toast('Run sheet applied: ' + (moved ? moved + ' heading' + (moved === 1 ? '' : 's') + ' moved with their items, ' : '') + (items.length - moved) + ' new');
     }
   };
 
