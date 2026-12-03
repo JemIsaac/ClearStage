@@ -29,13 +29,38 @@
     // A wheel, name picker or game: open with it selected so its settings show straight away
     { const sl = doc.slides[st.idx], one = sl && (sl.elements.find(e => e.kind === 'wheel' || e.kind === 'picker' || e.kind === 'game') || (sl.elements.length === 1 && ['image', 'video'].includes(sl.elements[0].kind) ? sl.elements[0] : null)); if (one) st.sel = one.id; }
     build();
+    sideOpen(sideWanted());
     paintAll();
   };
+  // Borrow the real playlist / Library column while the editor is open, and put it back afterwards
+  const sideWanted = () => { try { return localStorage.getItem('cs.edSide') === '1'; } catch (e) { return false; } };
+  function sideOpen(on) {
+    if (!st) return;
+    st.sideOn = on;
+    try { localStorage.setItem('cs.edSide', on ? '1' : '0'); } catch (e) {}
+    const left = document.querySelector('aside.left');
+    if (on && left && left.parentNode !== st.side) {
+      if (!st.ph) { st.ph = document.createElement('div'); st.ph.className = 'left-ph'; left.replaceWith(st.ph); }
+      st.side.appendChild(left);
+    }
+    if (!on) sideReturn();
+    st.root.classList.toggle('side-on', on);
+    st.sideBtn.title = on ? 'Tuck the playlist and Library away' : 'Show the playlist and Library';
+    requestAnimationFrame(() => paintCanvas());
+  }
+  function sideReturn() {
+    if (!st || !st.ph) return;
+    const left = st.side.querySelector('aside.left');
+    if (left) st.ph.replaceWith(left); else st.ph.remove();
+    st.ph = null;
+  }
+  E.sideOpen = on => sideOpen(on);
 
   E.close = () => {
     if (!st) return;
     finishTextEdit();
     save(true);
+    try { sideReturn(); } catch (e) {}
     st.root.remove();
     document.removeEventListener('keydown', onKey, true);
     st = null;
@@ -90,7 +115,23 @@
     const fitTools = () => { if (!toolsEl.isConnected) return; toolsEl.classList.remove('compact'); if (toolsEl.scrollWidth > toolsEl.clientWidth + 1) toolsEl.classList.add('compact'); };
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => requestAnimationFrame(fitTools)).observe(top);
     requestAnimationFrame(fitTools);
-    st.root = h('div.editor', null, top, h('div.ed-body', null, st.slidesBox, h('div.ed-center', null, st.canvasWrap, st.reflowBox), st.inspector));
+    // The playlist and Library from the main window, tucked away on the left; click the strip to open them
+    st.side = h('div.ed-side');
+    st.sideBtn = h('button.ed-side-tab', { title: 'Show the playlist and Library', onclick: () => sideOpen(!st.sideOn) }, UI.icon('layers', 15), h('span', null, 'Playlist & Library'));
+    // Click an item in the borrowed playlist or Library to edit it here (Ctrl / Shift still select as usual)
+    st.side.addEventListener('click', ev => {
+      if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.target.closest('input, button, .count, .badge')) return;
+      const pr = ev.target.closest('#playlist .row[data-id]'), lr = ev.target.closest('#library .row.lib-item[data-did]');
+      let id = null;
+      if (pr) { const en = S.entry(pr.dataset.id); id = en && en.type === 'doc' && en.docId; }
+      else if (lr) id = lr.dataset.did;
+      const d = id && S.docs[id];
+      if (!d || d === st.doc || (d.type === 'media' && d.kind !== 'image' && d.kind !== 'video')) return;
+      ev.stopPropagation(); ev.preventDefault();
+      if (pr) Playlist.select && Playlist.select(pr.dataset.id);
+      E.open(d.id);
+    }, true);
+    st.root = h('div.editor', null, top, h('div.ed-body', null, h('div.ed-sidewrap', null, st.sideBtn, st.side), st.slidesBox, h('div.ed-center', null, st.canvasWrap, st.reflowBox), st.inspector));
     document.body.appendChild(st.root);
     document.addEventListener('keydown', onKey, true);
     st.canvasWrap.addEventListener('mousedown', e => { if (e.target === st.canvasWrap || e.target === st.canvas) { finishTextEdit(); st.sel = null; paintCanvas(); paintInspector(); } });
@@ -98,6 +139,15 @@
     st.canvasWrap.addEventListener('dragover', e => e.preventDefault());
     st.canvasWrap.addEventListener('drop', async e => {
       e.preventDefault(); e.stopPropagation();
+      const ids = (e.dataTransfer.getData('application/x-bp-docs') || e.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(Boolean);
+      const ents = (e.dataTransfer.getData('application/x-bp-entries') || e.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean).map(id => S.entry(id)).filter(Boolean).map(en => en.docId);
+      const media = [...ids, ...ents].map(id => S.docs[id]).filter(d => d && d.type === 'media' && (d.kind === 'image' || d.kind === 'video'));
+      if (ids.length || ents.length) {
+        if (!media.length) return toast('Only photos and videos can be dropped onto a slide.');
+        snapshot();
+        for (const d of media) slide().elements.push({ id: M.uid('e'), kind: d.kind, name: d.name, x: 0, y: 0, w: 1920, h: 1080, src: d.file, fit: d.scale || 'fit', loop: d.kind === 'video' && !!d.loop, muted: d.kind !== 'video' });
+        st.sel = slide().elements[slide().elements.length - 1].id; commit(); paintInspector(); return;
+      }
       const paths = (await Importer.dropPaths(e));
       for (const p of paths) {
         const k = M.kindOf(p);

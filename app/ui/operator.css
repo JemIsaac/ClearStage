@@ -1407,3 +1407,16 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .icon-btn.tiny:disabled { opacity: .25; cursor: default; }
 .icon-btn.tiny.dim { opacity: .35; }
 .row.drop-into-doc.merge::after { content: 'Layer on top'; }
+
+/* Editor: the playlist and Library, tucked away on the left */
+.ed-body { grid-template-columns: auto 200px minmax(0, 1fr) 320px; }
+.ed-sidewrap { display: flex; min-height: 0; border-right: 1px solid var(--line); background: var(--panel); }
+.ed-side-tab { width: 30px; flex: none; border: 0; background: none; color: var(--muted); cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px 0; font: inherit; font-size: 12px; }
+.ed-side-tab span { writing-mode: vertical-rl; transform: rotate(180deg); white-space: nowrap; }
+.ed-side-tab:hover { color: var(--fg); background: rgba(255,255,255,.04); }
+.editor.side-on .ed-side-tab { color: var(--fg); border-right: 1px solid var(--line); }
+.ed-side { display: none; width: 280px; min-height: 0; }
+.editor.side-on .ed-side { display: flex; }
+.ed-side > aside.left { flex: 1; min-width: 0; border-right: 0; }
+@media (max-width: 1100px) { .ed-body { grid-template-columns: auto 150px minmax(0, 1fr) 280px; } .ed-side { width: 240px; } }
+@media (max-width: 860px) { .ed-body { grid-template-columns: auto 120px minmax(0, 1fr) 250px; } }
