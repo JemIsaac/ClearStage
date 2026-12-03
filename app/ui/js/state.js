@@ -48,7 +48,8 @@
   };
   // ---- Each workspace has its own library; items and folders can be shared with others ----
   // workspaces: undefined (older content: everywhere) | '*' (every workspace, incl. new ones) | [ids]
-  S.inWs = (w, ws = S.campus) => w === undefined || w === null || w === '*' || (Array.isArray(w) && w.includes(ws));
+  // For now every Library item and folder shows in every workspace (Settings › Workspaces can turn this off)
+  S.inWs = (w, ws = S.campus) => (S.settings && S.settings.libraryEverywhere !== false) || w === undefined || w === null || w === '*' || (Array.isArray(w) && w.includes(ws));
   // Real folders only (not headings / dividers); a folder inside a hidden one is hidden too
   const folderShown = (f, depth) => { if (f.type || !S.inWs(f.workspaces)) return false; const p = f.parentId && depth < 20 && S.library.folders.find(x => x.id === f.parentId); return p ? folderShown(p, depth + 1) : true; };
   S.folderVisible = f => folderShown(f, 0);

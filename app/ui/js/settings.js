@@ -273,6 +273,8 @@
       }
       p.appendChild(card('list', 'Workspaces', 'Each workspace has its own playlists, logo and output screen.',
         list, h('div.row-flex', null, h('button.btn', { onclick: () => Home.add(repaint) }, '＋ New workspace'), h('span.hint', null, 'Logos show when the screen is cleared. 1920×1080 works best.'))));
+      p.appendChild(card('libeverywhere', 'Library in every workspace', 'Show every Library folder and item in every workspace, whichever workspace it was added in.',
+        chk('Show the whole Library in every workspace', S.settings.libraryEverywhere !== false, async v => { await save({ libraryEverywhere: v }); S.emit('library'); S.emit('grid'); repaint(); })));
       const lic = h('input.input', { value: S.library.ccliLicence || '', placeholder: 'e.g. 123456' }); lic.addEventListener('change', () => { S.library.ccliLicence = lic.value.trim(); S.saveLibrary(); });
       p.appendChild(card('ccli', 'CCLI licence', 'Shown on the first and last lyric slide.', field('CCLI licence number', lic)));
     },

@@ -167,7 +167,7 @@
     card.addEventListener('click', ev => { if (Select.clickSlide(doc, i, ev, entryId)) return; Live.goLive(entryId, doc.id, i); });
     card.addEventListener('dblclick', () => Music.isPlaylist(doc) ? Music.open(doc.id) : Editor.open(doc.id, { slideIndex: i }));
     if (Music.isPlaylist(doc)) { card.title = 'Click to play · double-click to see the whole playlist'; card.appendChild(h('div.mp-now', { dataset: { mpNow: doc.id }, hidden: true })); }
-    card.addEventListener('contextmenu', e => { e.preventDefault(); if (Select.multiSlides() && Select.slideSelected(doc.id, i)) return Select.slideMenu(e.clientX, e.clientY); slideMenu(doc, entryId, slide, i, e.clientX, e.clientY); });
+    card.addEventListener('contextmenu', e => { e.preventDefault(); if (Select.multiSlides() && (Select.slideSelected(doc.id, i) || (entryId && Select.mediaPicked.has(entryId)))) return Select.slideMenu(e.clientX, e.clientY); slideMenu(doc, entryId, slide, i, e.clientX, e.clientY); });
     if (entryId && doc.type === 'media') {
       // A photo/video item: drag it onto a presentation to add it as a slide.
       card.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-entry', entryId); e.dataTransfer.effectAllowed = 'move'; Importer.drag = { kind: 'entry', docIds: [doc.id], entryIds: [entryId] }; });

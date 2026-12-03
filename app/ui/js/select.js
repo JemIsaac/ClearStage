@@ -5,7 +5,8 @@
 // "Paste linked" is there for the rare case you do want two places to share one item.
 (function () {
   const { h, $, toast, menu, confirmBox } = UI;
-  const Sel = window.Select = { panel: null, entries: new Set(), anchor: null, slides: null, clip: null };
+  const Sel = window.Select = { panel: null, entries: new Set(), anchor: null, slides: null, clip: null, extra: new Map(), mediaPicked: new Set() };
+  // Slides picked in other presentations (Ctrl / Shift + click across items) and photo/video items picked with them
 
   // Which panel the keyboard talks to: whichever was clicked last.
   document.addEventListener('mousedown', e => {
@@ -247,12 +248,15 @@
   Sel.multiEntryMenu = (x, y) => menu(x, y, [{ label: Sel.selectedEntries().length + ' items selected', disabled: true }, ...Sel.entryMenuItems()]);
 
   // ---------- Slides in the main area ----------
-  Sel.slideSelected = (docId, i) => !!(Sel.slides && Sel.slides.docId === docId && Sel.slides.idx.has(i));
+  Sel.slideSelected = (docId, i) => !!(Sel.slides && Sel.slides.docId === docId && Sel.slides.idx.has(i)) || !!(Sel.extra.get(docId) && Sel.extra.get(docId).has(i));
+  Sel.cross = () => !!(Sel.slides && (Sel.extra.size || Sel.mediaPicked.size));
   Sel.paintSlides = () => {
+    if (!Sel.slides) { Sel.extra.clear(); Sel.mediaPicked.clear(); }
+    for (const [k, v] of [...Sel.extra]) if (!v.size || !S.docs[k]) Sel.extra.delete(k);
     const entryIds = Sel.entries.size > 1 ? Sel.entries : null;
     document.querySelectorAll('#grid .thumb[data-doc]').forEach(t => {
       const block = t.closest('.doc-block');
-      const bySlide = Sel.slideSelected(t.dataset.doc, +t.dataset.index) && Sel.slides.idx.size > 0;
+      const bySlide = (Sel.slideSelected(t.dataset.doc, +t.dataset.index) && (Sel.slides.idx.size > 0 || Sel.extra.size > 0)) || !!(block && Sel.mediaPicked.has(block.dataset.entry));
       const byEntry = !!(entryIds && block && entryIds.has(block.dataset.entry));
       t.classList.toggle('msel', bySlide || byEntry);
     });
@@ -268,6 +272,8 @@
   S.on('grid', () => setTimeout(Sel.paintSlides, 0));
   // Returns true when the click was a selection click (so the thumbnail shouldn't go live).
   Sel.clickSlide = (doc, i, ev, entryId) => {
+    if ((ev.ctrlKey || ev.metaKey || ev.shiftKey) && crossClick(doc, i, ev, entryId)) return true;
+    if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) { Sel.extra.clear(); Sel.mediaPicked.clear(); }
     if (doc.type === 'media') {
       // Photos / videos are items of their own: Ctrl/Shift+click selects the items.
       if (!entryId || !(ev.ctrlKey || ev.metaKey || ev.shiftKey)) { if (entryId) { Sel.anchor = entryId; Sel.entries = new Set([entryId]); Sel.slides = null; Sel.panel = 'grid'; Sel.paintEntries(); Sel.paintSlides(); } return false; }
@@ -289,6 +295,107 @@
     return false;
   };
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
+  // Ctrl / Shift + click that reaches into another presentation (or a photo/video item) once slides are picked
+  function crossClick(doc, i, ev, entryId) {
+    const s = Sel.slides; if (!s || (!ev.shiftKey && !s.idx.size && !Sel.extra.size)) return false;
+    const other = s.docId !== doc.id || doc.type === 'media';
+    if (!other && !Sel.cross()) return false;                       // plain picking inside one presentation
+    Sel.panel = 'grid';
+    if (ev.shiftKey) {
+      // Everything between the last picked slide and this one, in the order they appear here
+      const thumbs = [...document.querySelectorAll('#grid .doc-block[data-entry] .thumb[data-doc][data-index]')];
+      const key = t => t.dataset.doc + ':' + t.dataset.index;
+      const a = thumbs.findIndex(t => key(t) === s.docId + ':' + s.anchor), b = thumbs.findIndex(t => key(t) === doc.id + ':' + i);
+      if (a < 0 || b < 0) return false;
+      Sel.extra.clear(); Sel.mediaPicked.clear();
+      const pick = new Map();
+      for (const t of thumbs.slice(Math.min(a, b), Math.max(a, b) + 1)) {
+        const d = S.docs[t.dataset.doc]; if (!d) continue;
+        if (d.type === 'media') { const en = t.closest('.doc-block').dataset.entry; if (en) Sel.mediaPicked.add(en); continue; }
+        if (!pick.has(d.id)) pick.set(d.id, new Set()); pick.get(d.id).add(+t.dataset.index);
+      }
+      const anchorDoc = s.docId, anchor = s.anchor;
+      Sel.slides = { docId: anchorDoc, idx: pick.get(anchorDoc) || new Set(), anchor };
+      for (const [k, v] of pick) if (k !== anchorDoc) Sel.extra.set(k, v);
+      Sel.paintSlides(); return true;
+    }
+    // Ctrl + click: add or remove just this one
+    if (doc.type === 'media') { if (!entryId) return false; Sel.mediaPicked.has(entryId) ? Sel.mediaPicked.delete(entryId) : Sel.mediaPicked.add(entryId); Sel.paintSlides(); return true; }
+    if (s.docId !== doc.id) {
+      if (s.idx.size) Sel.extra.set(s.docId, new Set([...(Sel.extra.get(s.docId) || []), ...s.idx]));
+      Sel.slides = { docId: doc.id, idx: Sel.extra.get(doc.id) || new Set(), anchor: i }; Sel.extra.delete(doc.id);
+    }
+    Sel.slides.idx.has(i) ? Sel.slides.idx.delete(i) : Sel.slides.idx.add(i);
+    Sel.slides.anchor = i; Sel.paintSlides(); return true;
+  }
+  // Everything picked across presentations: [{ doc, idx }] in the order shown, plus picked photo/video items
+  function crossList() {
+    const groups = new Map();
+    const add = (id, set) => { const d = S.docs[id]; if (d && set && set.size) groups.set(id, { doc: d, idx: [...new Set([...(groups.get(id) ? groups.get(id).idx : []), ...set])].filter(i => i < d.slides.length).sort((a, b) => a - b) }); };
+    if (Sel.slides) add(Sel.slides.docId, Sel.slides.idx);
+    for (const [k, v] of Sel.extra) add(k, v);
+    const p = pl(); const pos = id => p ? p.entries.findIndex(e => e.docId === id) : 0;
+    const list = [...groups.values()].filter(g => g.idx.length).sort((a, b) => pos(a.doc.id) - pos(b.doc.id));
+    const media = [...Sel.mediaPicked].map(id => S.entry(id)).filter(e => e && S.docs[e.docId]);
+    return { list, media, n: list.reduce((t, g) => t + g.idx.length, 0) + media.length };
+  }
+  const crossSlides = c => {
+    const out = [];
+    const p = pl(), pos = id => p ? p.entries.findIndex(e => e.docId === id) : 0;
+    const items = [...c.list.map(g => ({ at: pos(g.doc.id), g })), ...c.media.map(e => ({ at: p ? p.entries.indexOf(e) : 0, e }))].sort((a, b) => a.at - b.at);
+    for (const it of items) {
+      if (it.g) for (const i of it.g.idx) out.push(JSON.parse(JSON.stringify(it.g.doc.slides[i])));
+      else out.push(Importer.slideFromMedia(S.docs[it.e.docId]));
+    }
+    return out;
+  };
+  function clearCross() { Sel.slides = null; Sel.extra.clear(); Sel.mediaPicked.clear(); }
+  async function deleteCross(skipAsk) {
+    const c = crossList(); if (!c.n) return false;
+    const docs = c.list.length + c.media.length;
+    if (!skipAsk && !(await confirmBox('Delete ' + c.n + ' slide' + (c.n === 1 ? '' : 's') + '?', 'From ' + docs + ' item' + (docs === 1 ? '' : 's') + '. Items left with no slides are removed from the playlist. You can undo with Ctrl+Z.', 'Delete ' + c.n, true))) return true;
+    for (const g of c.list) {
+      if (g.idx.length >= g.doc.slides.length) { const p = pl(); (p ? p.entries.filter(e => e.docId === g.doc.id) : []).forEach(e => S.removeEntry(e.id)); continue; }
+      for (const i of g.idx.slice().reverse()) g.doc.slides.splice(i, 1);
+      S.saveDoc(g.doc);
+    }
+    for (const e of c.media) S.removeEntry(e.id);
+    clearCross(); S.emit('grid'); S.emit('playlist');
+    toast('Deleted ' + c.n + ' slide' + (c.n === 1 ? '' : 's'), '', { label: 'Undo', fn: () => History.doUndo() });
+    return true;
+  }
+  function copyCross(cut) {
+    const c = crossList(); if (!c.n) return false;
+    bp.call('clipboard:mark').catch(() => {});
+    const groups = []; for (const g of c.list) for (const gr of (g.doc.groups || [])) if (!groups.some(x => x.id === gr.id)) groups.push(JSON.parse(JSON.stringify(gr)));
+    Sel.clip = { kind: 'slides', fromDoc: c.list[0] ? c.list[0].doc.id : null, slides: crossSlides(c), groups };
+    if (cut) deleteCross(true); else toast('Copied ' + c.n + ' slide' + (c.n === 1 ? '' : 's') + ' from ' + (c.list.length + c.media.length) + ' items');
+    return true;
+  }
+  function crossToNew() {
+    const c = crossList(); if (!c.n) return;
+    const pres = BPModel.newPresentation('Combined slides', { scope: 'playlist' });
+    pres.slides = crossSlides(c).map(x => { x.id = BPModel.uid('s'); (x.elements || []).forEach(e => e.id = BPModel.uid('e')); return x; });
+    S.saveDoc(pres);
+    const first = c.list[0] ? pl().entries.find(e => e.docId === c.list[0].doc.id) : c.media[0];
+    S.insertDocs([pres], first ? { afterEntryId: first.id } : undefined);
+    toast('Made “' + pres.name + '” with ' + pres.slides.length + ' slides (the originals are still there)');
+  }
+  function crossMenu(x, y) {
+    const c = crossList();
+    const setTr = t => { for (const g of c.list) { for (const i of g.idx) g.doc.slides[i].transition = t; S.saveDoc(g.doc); } for (const e of c.media) { const d = S.docs[e.docId]; d.transition = t; S.saveDoc(d); } S.emit('grid'); toast('Transition changed on ' + c.n + ' slide' + (c.n === 1 ? '' : 's')); };
+    menu(x, y, [
+      { label: c.n + ' slides selected in ' + (c.list.length + c.media.length) + ' items', disabled: true },
+      { label: 'Copy', hint: 'Ctrl C', onClick: () => copyCross(false) },
+      { label: 'Cut', hint: 'Ctrl X', onClick: () => copyCross(true) },
+      { label: 'Copy into a new presentation', onClick: crossToNew },
+      { label: 'Transition', sub: Grid.trSub(null, setTr) },
+      c.list.length ? { label: 'Auto-advance…', onClick: async () => { const v = await UI.ask('Seconds before moving on (0 = off)', '0'); if (v === null) return; for (const g of c.list) { for (const i of g.idx) g.doc.slides[i].autoAdvance = Math.max(0, +v || 0); S.saveDoc(g.doc); } S.emit('grid'); } } : null,
+      { label: 'Clear selection', hint: 'Esc', onClick: () => { clearCross(); Sel.paintSlides(); } },
+      { sep: true },
+      { label: 'Delete ' + c.n + ' slides', danger: true, hint: 'Del', onClick: () => deleteCross() }
+    ].filter(Boolean));
+  }
   function extendSlides(dir, vertical) {
     if (vertical) dir *= columns(Sel.slides ? Sel.slides.docId : (S.live && S.live.docId));
     let s = Sel.slides;
@@ -365,6 +472,7 @@
     toast('Made “' + pres.name + '” with ' + pres.slides.length + ' slides (the originals are still there)');
   }
   Sel.slideMenu = (x, y) => {
+    if (Sel.cross()) return crossMenu(x, y);
     const sel = selSlideList(); const n = sel ? sel.idx.length : 0;
     menu(x, y, [
       { label: n + ' slides selected', disabled: true },
@@ -377,10 +485,11 @@
       { label: 'Delete ' + n + ' slides', danger: true, hint: 'Del', onClick: deleteSlides },
     ]);
   };
-  Sel.multiSlides = () => !!(Sel.slides && Sel.slides.idx.size > 1);
+  Sel.multiSlides = () => !!(Sel.slides && (Sel.slides.idx.size > 1 || Sel.cross()));
 
   // ---------- Keyboard ----------
   Sel.deleteKey = async () => {
+    if (Sel.panel === 'grid' && Sel.cross()) return deleteCross();
     if (Sel.panel === 'grid' && Sel.slides && Sel.slides.idx.size) return deleteSlides();
     return deleteEntries();
   };
@@ -405,13 +514,13 @@
       if (k === 'x' && locked) toast('Items in a locked folder can’t be cut. Copied instead.', 'warn');
       Sel.copyDocs(docs, k === 'x' && !locked);
     }
-    else if (ctrl && k === 'c') { if (!(Sel.panel === 'grid' && copySlides(false))) copyEntries(false); }
-    else if (ctrl && k === 'x') { if (!(Sel.panel === 'grid' && copySlides(true))) copyEntries(true); }
+    else if (ctrl && k === 'c') { if (!(Sel.panel === 'grid' && (Sel.cross() ? copyCross(false) : copySlides(false)))) copyEntries(false); }
+    else if (ctrl && k === 'x') { if (!(Sel.panel === 'grid' && (Sel.cross() ? copyCross(true) : copySlides(true)))) copyEntries(true); }
     else if (ctrl && k === 'v') { e.preventDefault(); pasteFromAnywhere(e.shiftKey); }
     else if (ctrl && k === 'd') { if (Sel.panel === 'grid' && Sel.slides && Sel.slides.idx.size) { const save = Sel.clip; copySlides(false); pasteSlides(); Sel.clip = save; } else duplicateEntries(); }
     else if (ctrl && k === 'a' && Sel.panel === 'playlist') { Sel.entries = new Set(order()); Sel.paintEntries(); }
     else if (ctrl && k === 'a' && Sel.panel === 'grid') { const d = Sel.slides ? S.docs[Sel.slides.docId] : (S.live && S.docs[S.live.docId]); if (d && d.type !== 'media') { Sel.slides = { docId: d.id, idx: new Set(range(0, d.slides.length - 1)), anchor: 0 }; Sel.paintSlides(); } }
-    else if (e.key === 'Escape' && (Sel.entries.size > 1 || (Sel.slides && Sel.slides.idx.size))) { Sel.entries = new Set(S.selEntryId ? [S.selEntryId] : []); Sel.slides = null; Sel.paintEntries(); Sel.paintSlides(); }
+    else if (e.key === 'Escape' && (Sel.entries.size > 1 || (Sel.slides && Sel.slides.idx.size) || Sel.cross())) { Sel.entries = new Set(S.selEntryId ? [S.selEntryId] : []); clearCross(); Sel.paintEntries(); Sel.paintSlides(); }
     else done = false;
     if (done) { e.preventDefault(); e.stopImmediatePropagation(); }
   }, true);
