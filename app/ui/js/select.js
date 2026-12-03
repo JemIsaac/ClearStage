@@ -351,6 +351,31 @@
     }
     return out;
   };
+  // Dragging a picked slide when several are picked (in one presentation or across several): they all go together
+  Sel.dragBundle = (docId, i, entryId) => {
+    const inSel = entryId && Sel.mediaPicked.has(entryId) || Sel.slideSelected(docId, i);
+    if (!inSel) return null;
+    const c = crossList(); if (c.n < 2) return null;
+    return { kind: 'slides', groups: c.list.map(g => ({ docId: g.doc.id, idx: g.idx.slice() })), media: c.media.map(e => e.id), n: c.n };
+  };
+  // Take the bundle out of where it is and return the slides (photo/video items become slides); at = index in target, adjusted
+  Sel.takeBundle = (b, target, at) => {
+    const p = pl(); const out = [];
+    const order = [...b.groups.map(g => ({ k: p ? p.entries.findIndex(e => e.docId === g.docId) : 0, g })), ...b.media.map(id => ({ k: p ? p.entries.findIndex(e => e.id === id) : 0, id }))].sort((x, y) => x.k - y.k);
+    for (const o of order) {
+      if (o.g) { const d = S.docs[o.g.docId]; if (!d) continue; for (const i of o.g.idx) if (d.slides[i]) out.push(d.slides[i]); }
+      else { const en = S.entry(o.id), d = en && S.docs[en.docId]; if (d) out.push(Importer.slideFromMedia(d)); }
+    }
+    for (const g of b.groups) {
+      const d = S.docs[g.docId]; if (!d) continue;
+      for (const i of g.idx.slice().sort((x, y) => y - x)) { if (!d.slides[i]) continue; d.slides.splice(i, 1); if (target && d === target && at != null && i < at) at--; }
+      S.saveDoc(d);
+      if (!d.slides.length && d !== target) (p ? p.entries.filter(e => e.docId === d.id) : []).forEach(e => S.removeEntry(e.id));
+    }
+    for (const id of b.media) S.removeEntry(id);
+    clearCross(); Sel.entries.clear();
+    return { slides: out, at };
+  };
   function clearCross() { Sel.slides = null; Sel.extra.clear(); Sel.mediaPicked.clear(); }
   async function deleteCross(skipAsk) {
     const c = crossList(); if (!c.n) return false;

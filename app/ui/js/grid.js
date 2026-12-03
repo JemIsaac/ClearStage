@@ -170,7 +170,7 @@
     card.addEventListener('contextmenu', e => { e.preventDefault(); if (Select.multiSlides() && (Select.slideSelected(doc.id, i) || (entryId && Select.mediaPicked.has(entryId)))) return Select.slideMenu(e.clientX, e.clientY); slideMenu(doc, entryId, slide, i, e.clientX, e.clientY); });
     if (entryId && doc.type === 'media') {
       // A photo/video item: drag it onto a presentation to add it as a slide.
-      card.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-entry', entryId); e.dataTransfer.effectAllowed = 'move'; Importer.drag = { kind: 'entry', docIds: [doc.id], entryIds: [entryId] }; });
+      card.addEventListener('dragstart', e => { const b = Select.dragBundle(doc.id, i, entryId); if (b) { e.dataTransfer.setData('application/x-bp-slide', doc.id + ':0'); e.dataTransfer.effectAllowed = 'move'; Importer.drag = b; G.dragCount(e, b.n); return; } e.dataTransfer.setData('application/x-bp-entry', entryId); e.dataTransfer.effectAllowed = 'move'; Importer.drag = { kind: 'entry', docIds: [doc.id], entryIds: [entryId] }; });
     }
     if (!entryId && doc.scope === 'library') {
       // Looking at a Library item: drag any of its pictures/slides into the playlist to add the item
@@ -179,7 +179,7 @@
       card.addEventListener('dragend', () => { Importer.drag = null; });
     }
     if (entryId && doc.type !== 'media') {
-      card.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-slide', doc.id + ':' + i); e.dataTransfer.effectAllowed = 'move'; Importer.drag = { kind: 'slide', docId: doc.id, index: i }; });
+      card.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-slide', doc.id + ':' + i); e.dataTransfer.effectAllowed = 'move'; Importer.drag = Select.dragBundle(doc.id, i, null) || { kind: 'slide', docId: doc.id, index: i }; if (Importer.drag.kind === 'slides') G.dragCount(e, Importer.drag.n); });
       card.addEventListener('dragend', () => clearSlideMarks());
     }
     return card;
@@ -323,6 +323,11 @@
       grid.addEventListener('dragover', e => {
         const g = Importer.drag;
         const spot = slideSpot(grid, e);
+        if (g && g.kind === 'slides') {
+          if (!Importer.canTakeSlides(doc) || doc.arrangement) { clearSlideMarks(); return; }
+          e.preventDefault(); e.stopPropagation(); hideLine(); block.classList.remove('drop-target');
+          clearSlideMarks(); if (spot) spot.card.classList.add(spot.after || spot.merge && (e.clientX - spot.card.getBoundingClientRect().left) > spot.card.getBoundingClientRect().width / 2 ? 'drop-after-x' : 'drop-before-x'); return;
+        }
         if (spot && spot.merge && Importer.dragMergesSlide(e, doc, +spot.card.dataset.index)) {
           e.preventDefault(); e.stopPropagation();
           hideLine(); block.classList.remove('drop-target');
@@ -342,6 +347,16 @@
       grid.addEventListener('dragleave', e => { if (!grid.contains(e.relatedTarget)) clearSlideMarks(); });
       grid.addEventListener('drop', e => {
         const g = Importer.drag;
+        if (g && g.kind === 'slides') {
+          e.preventDefault(); e.stopPropagation();
+          const side = grid.querySelector('.thumb.drop-before-x, .thumb.drop-after-x');
+          let at = side ? +side.dataset.index + (side.classList.contains('drop-after-x') ? 1 : 0) : doc.slides.length;
+          clearSlideMarks();
+          const r = Select.takeBundle(g, doc, at);
+          doc.slides.splice(Math.min(r.at, doc.slides.length), 0, ...r.slides); S.saveDoc(doc);
+          UI.toast('Moved ' + r.slides.length + ' slides into “' + doc.name + '”', '', { label: 'Undo', fn: () => History.doUndo() });
+          S.emit('playlist'); G.render(); return;
+        }
         const mc = grid.querySelector('.thumb.merge-x');
         if (mc) { e.preventDefault(); e.stopPropagation(); clearSlideMarks(); Importer.mergeIntoSlide(doc, +mc.dataset.index, e); return; }
         const side = grid.querySelector('.thumb.drop-before-x, .thumb.drop-after-x');
@@ -609,6 +624,12 @@
     menu(x, y, items);
   }
 
+  // Drag image showing how many things are going
+  G.dragCount = (e, n) => {
+    const ghost = h('div.drag-count', null, n + ' slides'); document.body.appendChild(ghost);
+    try { e.dataTransfer.setDragImage(ghost, 20, 14); } catch (x) {}
+    setTimeout(() => ghost.remove(), 0);
+  };
   G.useAsLogo = (c, file) => { c.logo = file; S.saveLibrary(); if (window.Live && Live.push) Live.push(); UI.toast('Logo updated for “' + c.name + '”'); };
 
   G.deleteSlide = async (doc, entryId, slide) => {
@@ -720,6 +741,12 @@
       const g = Importer.drag;
       const plugin = e.dataTransfer.getData('application/x-bp-plugin');
       if (plugin) return Plugins.addById(plugin, { where, x: e.clientX, y: e.clientY });
+      if (g && g.kind === 'slides') { // several picked slides dragged into a gap: one new presentation here
+        const r = Select.takeBundle(g, null, null); if (!r.slides.length) return;
+        const pres = BPModel.newPresentation('Combined slides', { scope: 'playlist' }); pres.slides = r.slides;
+        S.saveDoc(pres); S.insertDocs([pres], where);
+        UI.toast('Made a new presentation from ' + r.slides.length + ' slides', '', { label: 'Undo', fn: () => History.doUndo() }); return;
+      }
       if (g && g.kind === 'slide') { // a slide dragged out of its presentation becomes a new presentation here
         const src = S.docs[g.docId]; if (!src || !src.slides[g.index]) return;
         const [sl] = src.slides.splice(g.index, 1);

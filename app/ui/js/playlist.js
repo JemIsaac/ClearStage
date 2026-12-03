@@ -202,6 +202,11 @@
       const libDocs = (ev.dataTransfer.getData('application/x-bp-docs') || '').split(',').map(id => S.docs[id]).filter(Boolean);
       if (libDocs.length > 1) { S.insertDocs(libDocs, where); return; }
       if (libDoc && S.docs[libDoc]) { S.insertDocs([S.docs[libDoc]], where); return; }
+      if (Importer.drag && Importer.drag.kind === 'slides') {   // several picked slides: one new presentation here
+        const r = Select.takeBundle(Importer.drag, null, null); if (!r.slides.length) return;
+        const pres = BPModel.newPresentation('Combined slides', { scope: 'playlist' }); pres.slides = r.slides; S.saveDoc(pres); S.insertDocs([pres], where);
+        toast('Made a new presentation from ' + r.slides.length + ' slides', '', { label: 'Undo', fn: () => History.doUndo() }); return;
+      }
       if (slideDrag) return;
       const paths = (await Importer.dropPaths(ev));
       if (!paths.length) return;

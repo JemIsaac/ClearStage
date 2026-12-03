@@ -79,6 +79,7 @@
     if (Importer.isFileDrag(types)) return true;
     const g = Importer.drag; if (!g) return false;
     if (g.kind === 'slide') return g.docId !== target.id;
+    if (g.kind === 'slides') return !target.arrangement;
     if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]) && id !== target.id);
     return false;
   };
@@ -86,6 +87,12 @@
   // at: put the new slides at this position (otherwise at the end)
   Importer.dropOnPresentation = async (target, ev, at) => {
     let pos = at == null ? null : Math.max(0, Math.min(at, target.slides.length));
+    if (Importer.drag && Importer.drag.kind === 'slides') {   // several picked slides (maybe from several presentations)
+      const r = Select.takeBundle(Importer.drag, target, pos == null ? target.slides.length : pos);
+      target.slides.splice(Math.min(r.at, target.slides.length), 0, ...r.slides); S.saveDoc(target);
+      UI.toast('Moved ' + r.slides.length + ' slides into “' + target.name + '”', '', { label: 'Undo', fn: () => History.doUndo() }); S.emit('playlist'); S.emit('grid');
+      return r.slides.length;
+    }
     const add = slides => { if (!slides.length) return 0; if (pos == null) target.slides.push(...slides); else { target.slides.splice(pos, 0, ...slides); pos += slides.length; } S.saveDoc(target); return slides.length; };
     let n = 0;
     const slide = ev.dataTransfer.getData('application/x-bp-slide');
