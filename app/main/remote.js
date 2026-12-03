@@ -117,6 +117,15 @@ class RemoteServer {
     const u = new URL(req.url, 'http://x');
     const p = decodeURIComponent(u.pathname);
     if (p.startsWith('/uo/')) return this.handleUO(req, res, p, ip);
+    // One phone link for every PC: the remote page loaded from one ClearStage PC may talk to another one
+    // on the same network. Only pages from local addresses (192.168.x, 10.x, 172.16-31.x, *.local) are allowed.
+    const origin = req.headers.origin;
+    if (origin && /^http:\/\/(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+\.local|localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Headers', 'x-pin, content-type'); res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Private-Network', 'true');
+      if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+    }
     // The phone remote's pages and API only answer while the phone remote is turned on
     if (!this.getPhoneEnabled()) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('The phone remote is turned off on this PC'); }
     if (p === '/' || p === '/index.html') return this.file(res, path.join(this.appDir, 'remote', 'index.html'));
@@ -132,7 +141,7 @@ class RemoteServer {
     }
     if (p === '/api/hello') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ needsPin: !!this.getPin(), ok: this.authed(req), name: this.getName ? this.getName() : '' })); }
     // Other ClearStage PCs on this network (names and addresses only), so the phone can switch PCs without typing an IP
-    if (p === '/api/peers') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ peers: this.getPeers ? this.getPeers() : [], names: this.getLocalNames ? this.getLocalNames() : [] })); }
+    if (p === '/api/peers') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ self: { name: this.getName ? this.getName() : 'ClearStage PC', url: 'http://' + String(req.headers.host || '') + '/', pin: !!this.getPin() }, peers: this.getPeers ? this.getPeers() : [], names: this.getLocalNames ? this.getLocalNames() : [] })); }
     if (!this.authed(req)) { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end('{"error":"pin"}'); }
     if (p === '/api/state') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.getState())); }
     if (p === '/api/events') {

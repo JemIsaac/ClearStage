@@ -1,10 +1,16 @@
 // ClearStage phone / iPad remote. Full control of the session over the school network.
 (function () {
   const $ = id => document.getElementById(id);
-  let pin = new URLSearchParams(location.search).get('pin') || localStorage.getItem('bp-pin') || '';
+  // One link, every PC: the page stays where it was opened (e.g. clearstage.local) and talks to the PC you pick.
+  // BASE is that PC's address ('' = the PC this page came from). Each PC keeps its own PIN.
+  const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
+  let target = (() => { try { return JSON.parse(store.get('cs-target') || 'null'); } catch (e) { return null; } })();   // { name, url }
+  let BASE = target && target.url ? target.url.replace(/\/$/, '') : '';
+  const pinKey = () => 'bp-pin' + (BASE ? ':' + BASE : '');
+  let pin = new URLSearchParams(location.search).get('pin') || store.get(pinKey()) || store.get('bp-pin') || '';
   let state = null, tab = localStorage.getItem('bp-tab') || 'slides', es = null, openFolder = null, libQ = '';
   if (!['slides', 'playlist', 'library', 'live', 'controls'].includes(tab)) tab = 'slides';
-  const mediaUrl = f => /^(https?|data|blob):/.test(f) ? f : '/media/' + encodeURIComponent(f) + (pin ? '?pin=' + encodeURIComponent(pin) : '');
+  const mediaUrl = f => /^(https?|data|blob):/.test(f) ? f : BASE + '/media/' + encodeURIComponent(f) + (pin ? '?pin=' + encodeURIComponent(pin) : '');
 
   // ---------- tiny helpers ----------
   function h(tag, attrs, ...kids) {
@@ -29,7 +35,7 @@
   };
   const ic = (n, s) => h('span.ic', { html: `<svg viewBox="0 0 24 24" width="${s || 18}" height="${s || 18}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${P[n] || ''}</svg>` });
   let tt; function toast(m) { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 1800); }
-  const api = (p, opts = {}) => fetch(p, Object.assign({}, opts, { headers: Object.assign({ 'x-pin': pin, 'Content-Type': 'application/json' }, opts.headers || {}) }));
+  const api = (p, opts = {}) => fetch(BASE + p, Object.assign({}, opts, { headers: Object.assign({ 'x-pin': pin, 'Content-Type': 'application/json' }, opts.headers || {}) }));
   async function cmd(action, extra) {
     if (navigator.vibrate) navigator.vibrate(10);
     try { const r = await api('/api/cmd', { method: 'POST', body: JSON.stringify(Object.assign({ action }, extra || {})) }); if (r.status === 401) askPin(); }
@@ -50,11 +56,17 @@
   const remember = list => { try { localStorage.setItem('cs-peers', JSON.stringify(list)); } catch (e) {} };
   const remembered = () => { try { return JSON.parse(localStorage.getItem('cs-peers') || '[]'); } catch (e) { return []; } };
   async function showPCs() {
-    const r = await fetch('/api/peers').then(x => x.json()).catch(() => null);
-    const peers = r ? r.peers : remembered();
-    if (r) remember(peers);
-    const items = [{ label: (pcName || 'This PC') + ' (connected)', on: true, onClick: () => {} }];
-    for (const p of peers) items.push({ label: p.name + (p.pin ? ' · PIN' : ''), onClick: () => { location.href = p.url; } });
+    // Ask the PC this page came from and the one we're controlling; together they know every PC
+    const ask = b => fetch(b + '/api/peers').then(x => x.json()).catch(() => null);
+    const [home, cur] = await Promise.all([ask(''), BASE ? ask(BASE) : null]);
+    const all = new Map();
+    for (const r of [home, cur]) for (const p of (r && r.peers) || []) all.set(p.url, p);
+    if (BASE && home && home.self) all.set(home.self.url, home.self);   // the PC the page came from is a choice too
+    const peers = all.size ? [...all.values()].filter(p => p.url.replace(/\/$/, '') !== BASE) : remembered();
+    if (all.size) remember(peers);
+    const r = home || cur;
+    const items = [{ label: (pcName || 'This PC') + ' (controlling now)', on: true, onClick: () => {} }];
+    for (const p of peers.sort((a, b) => a.name.localeCompare(b.name))) items.push({ label: p.name + (p.pin ? ' · PIN' : ''), onClick: () => switchTo(p) });
     if (!peers.length) items.push({ label: 'No other ClearStage PCs found on this network', onClick: () => {} });
     sheet('ClearStage PCs', items);
     const box = $('sheetBox');
@@ -62,12 +74,29 @@
     box.insertBefore(tip, box.lastChild);
   }
   $('wsBtn').addEventListener('click', showPCs);
+  // Control another PC without leaving this page (so one home-screen link works for all of them)
+  function switchTo(p) {
+    const here = location.origin.replace(/\/$/, ''), url = String(p.url).replace(/\/$/, '');
+    target = url === here ? null : { name: p.name, url };
+    store.set('cs-target', target ? JSON.stringify(target) : null);
+    BASE = target ? url : '';
+    pin = store.get(pinKey()) || '';
+    pcName = p.name; state = null;
+    if (es) { es.close(); es = null; }
+    $('campus').textContent = 'Connecting to ' + p.name + '…'; $('dot').className = 'dot';
+    start();
+  }
 
   // ---------- connection ----------
   async function start() {
-    const hello = await fetch('/api/hello' + (pin ? '?pin=' + encodeURIComponent(pin) : '')).then(r => r.json()).catch(() => null);
+    const hello = await fetch(BASE + '/api/hello' + (pin ? '?pin=' + encodeURIComponent(pin) : '')).then(r => r.json()).catch(() => null);
     if (hello && hello.name) pcName = hello.name;
-    if (!hello) { $('campus').textContent = 'Can’t reach ClearStage · tap for other PCs'; $('dot').className = 'dot off'; setTimeout(start, 2000); return; }
+    if (!hello) {
+      // The chosen PC is off or moved address: look it up again by name, otherwise say so and keep trying
+      if (target && !start.looked) { start.looked = true; const r = await fetch('/api/peers').then(x => x.json()).catch(() => null); const m = r && r.peers.find(p => p.name === target.name); if (m && m.url.replace(/\/$/, '') !== BASE) { switchTo(m); return; } }
+      $('campus').textContent = 'Can’t reach ' + (target ? target.name : 'ClearStage') + ' · tap for other PCs'; $('dot').className = 'dot off'; setTimeout(start, 2000); return;
+    }
+    start.looked = false;
     if (hello.needsPin && !hello.ok) return askPin();
     $('pin').hidden = true;
     await load();
@@ -75,11 +104,11 @@
   }
   function askPin() {
     $('pin').hidden = false; $('pinInput').focus();
-    $('pinGo').onclick = () => { pin = $('pinInput').value.trim(); localStorage.setItem('bp-pin', pin); start(); };
+    $('pinGo').onclick = () => { pin = $('pinInput').value.trim(); store.set(pinKey(), pin); start(); };
   }
   function connect() {
     if (es) es.close();
-    es = new EventSource('/api/events' + (pin ? '?pin=' + encodeURIComponent(pin) : ''));
+    es = new EventSource(BASE + '/api/events' + (pin ? '?pin=' + encodeURIComponent(pin) : ''));
     es.onopen = () => { $('dot').className = 'dot on'; };
     es.onerror = () => { $('dot').className = 'dot off'; };
     let t;
@@ -115,7 +144,7 @@
   let lastBodyKey = '';
   function render() {
     if (!state || !state.playlists) { $('campus').textContent = 'Open a workspace on the computer'; return; }
-    $('campus').textContent = (state.campus && state.campus.name) || 'ClearStage';
+    $('campus').textContent = (pcName ? pcName + ' · ' : '') + ((state.campus && state.campus.name) || 'ClearStage');   // which PC you're driving is always clear
     const sel = $('plSel'); sel.innerHTML = '';
     for (const p of state.playlists) sel.append(h('option', { value: p.id }, p.name));
     if (state.playlist) sel.value = state.playlist.id;
