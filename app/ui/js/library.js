@@ -20,7 +20,18 @@
   document.addEventListener('dragend', clearDropMarks, true);
   document.addEventListener('drop', () => setTimeout(clearDropMarks, 0), true);
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) clearDropMarks(); }, true);   // left the window
-  L.render = () => { L.schedule.cancel(); if (L.editing && L.editInput && L.editInput.isConnected) { L.renderLater = true; return; } L.editing = false; UI.keepScroll($('#library'), L.renderInner); };
+  // Redraw only when something shown has actually changed. Redrawing the same list under the mouse made the
+  // hovered row flash every few seconds (each sync or Library-folder check asked for a redraw).
+  const sigOf = () => { try { return JSON.stringify([S.campus, L.text, L.filter, L.open, [...L.picked], L.sel, S.library.folders, Object.values(S.docs).filter(d => d.scope === 'library').map(d => [d.id, d.name, d.folderId, d.workspaces, d.type, d.kind, d.isSong, d.thumb, d.locked])]); } catch (e) { return Math.random(); } };
+  L.render = (force) => {
+    L.schedule.cancel();
+    if (L.editing && L.editInput && L.editInput.isConnected) { L.renderLater = true; return; }
+    L.editing = false;
+    const sig = sigOf(), box = $('#library');
+    if (force !== true && sig === L.lastSig && box && box.childElementCount) return;
+    L.lastSig = sig;
+    UI.keepScroll(box, L.renderInner);
+  };
   L.renderInner = () => {
     const box = $('#library'); box.innerHTML = '';
     const libDocs = Object.values(S.docs).filter(d => d.scope === 'library' && S.docVisible(d));
@@ -45,13 +56,13 @@
       row.addEventListener('click', () => {
         const now = Date.now(), lc = L._lastClick;
         L.sel = { kind: 'folder', id: f.id }; L.picked.clear();
-        if (lc && lc.id === f.id && now - lc.t < 420) { L._lastClick = null; L.open[f.id] = !L.open[f.id]; L.render(); L.renameFolder(f); return; }
+        if (lc && lc.id === f.id && now - lc.t < 420) { L._lastClick = null; L.open[f.id] = !L.open[f.id]; L.render(); L.renameFolder(freshF(f)); return; }
         L._lastClick = { id: f.id, t: now };
         L.open[f.id] = !L.open[f.id]; L.render();
         Grid.previewFolder(f.id);      // all its items in the slide area
       });
       row.addEventListener('dragstart', e => { e.stopPropagation(); e.dataTransfer.setData('application/x-bp-folder', f.id); e.dataTransfer.effectAllowed = 'move'; });
-      row.addEventListener('contextmenu', e => { e.preventDefault(); folderMenu(f, e.clientX, e.clientY); });
+      row.addEventListener('contextmenu', e => { e.preventDefault(); folderMenu(freshF(f), e.clientX, e.clientY); });
       folderDrop(row, f);
       box.appendChild(row);
       if (!open) return;
@@ -138,23 +149,25 @@
       e.dataTransfer.setData('application/x-bp-doc', ids[0]); if (ids.length > 1) e.dataTransfer.setData('application/x-bp-docs', ids.join(','));
       e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: ids };
     });
-    row.addEventListener('dblclick', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; S.insertDocs([d]); });
+    row.addEventListener('dblclick', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; S.insertDocs([S.docs[d.id] || d]); });
     row.addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });   // no text highlighting on Shift-click
     row.addEventListener('click', e => {
       pickItem(d, e);
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (d.folderId && S.library.folders.some(f => f.id === d.folderId)) Grid.previewFolder(d.folderId, d.id); else Grid.preview(d);
     });
-    row.addEventListener('contextmenu', e => { e.preventDefault(); if (!L.picked.has(d.id)) { L.picked = new window.Set([d.id]); L.anchor = d.id; L.paintPicked(); } L.picked.size > 1 ? manyMenu(e.clientX, e.clientY) : itemMenu(d, e.clientX, e.clientY); });
+    row.addEventListener('contextmenu', e => { e.preventDefault(); d = S.docs[d.id] || d; if (!L.picked.has(d.id)) { L.picked = new window.Set([d.id]); L.anchor = d.id; L.paintPicked(); } L.picked.size > 1 ? manyMenu(e.clientX, e.clientY) : itemMenu(d, e.clientX, e.clientY); });
     return row;
   }
 
   // Anything dropped on a folder, or on a row inside it, goes into that folder (the folder row lights up).
-  function folderDrop(row, f, headRow) {
+  const freshF = f => S.library.folders.find(x => x.id === f.id) || f;
+  function folderDrop(row, f0, headRow) {
     const mark = headRow || row;
     row.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); $$('#library .drop-into').forEach(x => x !== mark && x.classList.remove('drop-into')); mark.classList.add('drop-into'); });
     // (no dragleave: moving between rows of the same folder used to switch the highlight off and on, so it flashed)
     row.addEventListener('drop', async e => {
+      const f = freshF(f0);
       e.preventDefault(); e.stopPropagation(); mark.classList.remove('drop-into'); L.lastFolder = f.id;
       const fid = e.dataTransfer.getData('application/x-bp-folder');
       if (fid) { L.moveFolderInto(fid, f.id); return; }
