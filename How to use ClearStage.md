@@ -27,6 +27,7 @@ If the install stops with an error, the message says why, and a log is saved in 
    - Drop onto a **Library folder** to keep something for reuse (logos, the school song, title slides).
    - **Backgrounds:** the photos and looping videos that come with ClearStage are in **BACKGROUNDS › Stock**. If any go missing, Settings → Backups & data → **Refresh stock backgrounds** puts them back.
    - **Folders can go inside folders:** drag a folder onto another, or right-click a folder → **New folder inside** or **Move into**. They nest the same way in the Library folder in File Explorer.
+   - **The Library folder in File Explorer** stays in step with ClearStage. Delete a folder there and it leaves ClearStage too: the folder, anything inside it and its items go to **Settings → Recycle bin** (and Windows' Recycle Bin), so you can bring it back. Items still used in a playlist stay in that playlist.
 3. **Click a slide to put it on screen.** Use the arrow keys, Page Up/Down, Space or a clicker to move through the slides. Moving on carries straight through to the next item in the playlist.
 4. **Clear all** (F1) goes back to the workspace logo. **Fade to black** (B) is separate.
 

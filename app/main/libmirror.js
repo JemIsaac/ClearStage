@@ -142,9 +142,17 @@ class LibraryMirror {
     // Safety: count items whose files vanished (not moved). Lots at once = probably a mistake.
     const inos = new Set(Object.values(disk.files).map(f => f.ino));
     const isBusy = e => disk.busyFiles[e.rel] !== undefined || disk.busyIno.has(e.ino);
-    const gone = Object.entries(mf.files).filter(([id, e]) => all.docs[id] && !disk.files[e.rel] && !inos.has(e.ino) && !isBusy(e)).length;
+    // Folders deleted on purpose in File Explorer (gone, not renamed or moved) take their files with them;
+    // those files don't count as "disappearing". If every folder vanished at once, though, something is wrong
+    // (a drive or OneDrive hiccup), so nothing is deleted.
+    const dirInos = new Set(Object.values(disk.dirs).map(d => d.ino));
+    const deletedDirs = Object.values(mf.dirs).filter(e => e && !disk.dirs[e.rel] && !dirInos.has(e.ino)).map(e => e.rel);
+    const inDeletedDir = rel => deletedDirs.some(r => rel.startsWith(r + '/'));
+    const goneAll = Object.entries(mf.files).filter(([id, e]) => all.docs[id] && !disk.files[e.rel] && !inos.has(e.ino) && !isBusy(e));
+    const gone = goneAll.filter(([, e]) => !inDeletedDir(e.rel)).length;
     const total = Object.keys(mf.files).length;
-    this.guard = !firstRun && gone >= 5 && gone > total * 0.3;
+    const allDirsGone = Object.keys(mf.dirs).length >= 2 && deletedDirs.length === Object.keys(mf.dirs).length;
+    this.guard = !firstRun && ((gone >= 5 && gone > total * 0.3) || allDirsGone);
     if (this.guard) { this.log('library folder: ' + gone + ' of ' + total + ' files disappeared at once - putting them back instead of deleting'); if (this.onWarn) this.onWarn(gone); }
     if (!firstRun && !this.guard) {
       // 1. Folders changed in File Explorer
@@ -165,8 +173,23 @@ class LibraryMirror {
           for (const fe of [...Object.values(mf.files), ...Object.values(mf.dirs).filter(x => x !== e)]) if (fe.rel.startsWith(oldRel + '/')) fe.rel = moved + fe.rel.slice(oldRel.length);   // its files and folders moved with it
           e.rel = moved; patch.folders.push(f); libChanged = true;
         } else {
-          lib.folders = lib.folders.filter(x => x.id !== id); patch.removeFolders.push(id); libChanged = true; delete mf.dirs[k];
-          for (const sub of lib.folders.filter(x => x.parentId === id)) delete sub.parentId;   // anything left inside is caught next round
+          // Deleted in File Explorer: it leaves ClearStage too. The folder, the folders inside it and their items go
+          // to ClearStage's Recycle bin together (Windows' Recycle Bin also has the files).
+          const ids = new Set([id]); let grew = true;
+          while (grew) { grew = false; for (const x of lib.folders) if (!x.type && x.parentId && ids.has(x.parentId) && !ids.has(x.id)) { ids.add(x.id); grew = true; } }
+          const subs = lib.folders.filter(x => ids.has(x.id) && x.id !== id);
+          const docs = Object.values(all.docs).filter(d => d.scope === 'library' && ids.has(d.folderId));
+          const used = d => Object.values(all.playlists || {}).some(p => (p.entries || []).some(en => en.docId === d.id));
+          const binned = [];
+          for (const d of docs) {
+            if (used(d)) { d.scope = 'playlist'; delete d.folderId; this.store.saveDoc(d); patch.docs.push(d); }      // still in a playlist: keep it there
+            else { binned.push(d); try { fs.unlinkSync(this.store.p('docs', d.id + '.json')); } catch (er) {} this.store.tombstone('docs/' + d.id + '.json'); patch.removeDocs.push(d.id); delete all.docs[d.id]; }
+            delete mf.files[d.id];
+          }
+          this.store.binPut('folder', Object.assign({}, f, { __docs: binned, __subfolders: subs }), f.name);
+          lib.folders = lib.folders.filter(x => !ids.has(x.id)); for (const x of ids) { patch.removeFolders.push(x); delete mf.dirs['f:' + x]; }
+          libChanged = true;
+          this.log('library folder: "' + f.name + '" was deleted in File Explorer - moved to the Recycle bin with ' + binned.length + ' item(s)');
         }
       }
       // 2. New folders made in File Explorer
