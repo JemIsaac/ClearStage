@@ -70,7 +70,6 @@
     const pl = S.playlist(), has = !!(pl && pl.entries.length);
     menu(x, y, [
       { label: 'Paste' + clipText(), hint: 'Ctrl V', disabled: !Select.clip, onClick: () => Select.pasteEntries(false) },
-      { label: 'Paste linked (edits change both)', disabled: !Select.clip || Select.clip.kind !== 'entries', onClick: () => Select.pasteEntries(true) },
       { sep: true },
       { label: 'Import files…', icon: 'download', onClick: C.importToPlaylist },
       { label: 'New', icon: 'plus', sub: Insert.items() },

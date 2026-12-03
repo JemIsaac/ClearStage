@@ -449,6 +449,7 @@
       { label: 'Show in File Explorer', icon: 'folder', onClick: () => L.reveal('item', d.id) },
       lk ? null : { label: 'Cut', hint: 'Ctrl X', onClick: () => Select.copyDocs([d], true) },
       { label: 'Copy', hint: 'Ctrl C', onClick: () => Select.copyDocs([d]) },
+      { label: 'Copy linked', icon: 'link', title: 'Pasting into a playlist adds this Library item itself: edits change both', onClick: () => Select.copyDocs([d], false, true) },
       d.folderId && Select.clip ? { label: 'Paste into this folder (' + Select.clipLabel() + ')', hint: 'Ctrl V', onClick: () => Select.pasteToLibrary(d.folderId) } : null,
       d.type === 'media' && d.kind === 'image' && S.library.campuses.length ? { label: 'Use as workspace logo', sub: S.library.campuses.map(c => ({ label: c.name, checked: c.logo === d.file, onClick: () => Grid.useAsLogo(c, d.file) })) } : null,
       { label: 'Duplicate', onClick: () => { S.saveDoc(S.cloneDoc(d, { name: d.name + ' copy' })); L.render(); } },
@@ -466,6 +467,7 @@
       { label: 'Move ' + n + ' to folder', sub: [...S.library.folders.filter(S.folderVisible).map(f => ({ label: L.pathName(f), onClick: () => L.moveDocs(docs, f.id) })), { sep: true }, { label: 'No folder', onClick: () => L.moveDocs(docs, null) }] },
       locked.length ? null : { label: 'Cut ' + n, hint: 'Ctrl X', onClick: () => Select.copyDocs(docs, true) },
       { label: 'Copy ' + n, hint: 'Ctrl C', onClick: () => Select.copyDocs(docs) },
+      { label: 'Copy ' + n + ' linked', icon: 'link', onClick: () => Select.copyDocs(docs, false, true) },
       { sep: true },
       { label: 'Delete ' + n + ' from Library…', icon: 'trash', danger: true, hint: 'Del', disabled: locked.length === n, onClick: () => L.deleteDocs(docs) },
       { label: 'Clear selection', onClick: () => { L.picked.clear(); L.paintPicked(); } }

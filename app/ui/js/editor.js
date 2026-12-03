@@ -315,13 +315,31 @@
 
   function elMenu(el, x, y) {
     const sl = slide();
+    const isWheel = el.kind === 'wheel' || el.kind === 'picker';
     UI.menu(x, y, [
+      { label: 'Copy', hint: 'Ctrl C', onClick: () => E.copyEl(el, false) },
+      isWheel ? { label: 'Copy linked', icon: 'link', onClick: () => E.copyEl(el, true) } : null,
+      E.clip ? { label: 'Paste', hint: 'Ctrl V', onClick: () => pasteEl() } : null,
+      isWheel && el.link ? { label: 'Unlink from the other copies', onClick: () => { snapshot(); delete el.link; commit(); paintInspector(); toast('Unlinked. This one now has its own names and results.'); } } : null,
+      { sep: true },
       { label: 'Duplicate', hint: 'Ctrl D', onClick: () => dupEl(el) },
       { label: 'Bring to front', onClick: () => order(el, 'front') }, { label: 'Send to back', onClick: () => order(el, 'back') },
       { label: el.locked ? 'Unlock' : 'Lock position', onClick: () => { el.locked = !el.locked; commit(); } },
       { label: 'Fill the slide', onClick: () => { snapshot(); Object.assign(el, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }); commit(); paintInspector(); } },
       { sep: true }, { label: 'Delete', danger: true, hint: 'Del', onClick: () => delEl(el) }
-    ]);
+    ].filter(Boolean));
+  }
+  // Copy an element; a wheel / name picker can be copied linked (copies share names and results)
+  E.copyEl = (el, linked) => {
+    const isWheel = el.kind === 'wheel' || el.kind === 'picker';
+    if (linked && isWheel) { if (!el.link) { snapshot(); el.link = M.uid('w'); commit(); paintInspector(); } E.clip = JSON.stringify(el); }
+    else { const c = JSON.parse(JSON.stringify(el)); if (isWheel) { delete c.link; c.removed = []; delete c.pending; delete c.lastWinner; } E.clip = JSON.stringify(c); }
+    toast((isWheel ? (linked ? 'Linked wheel' : 'Wheel') : 'Copied') + (isWheel ? ' copied' : '') + '. Paste it on any slide (Ctrl V here, or right-click a slide).');
+  };
+  function pasteEl() {
+    if (!E.clip) return; snapshot(); const c = JSON.parse(E.clip); c.id = M.uid('e');
+    if (c.link) { const src = S.linkedWheels(c.link)[0]; if (src) for (const k of ['entries', 'removed', 'pending', 'lastWinner']) { if (src.el[k] === undefined) delete c[k]; else c[k] = JSON.parse(JSON.stringify(src.el[k])); } }
+    slide().elements.push(c); st.sel = c.id; commit(); paintInspector();
   }
   function dupEl(el) { snapshot(); const c = JSON.parse(JSON.stringify(el)); c.id = M.uid('e'); c.x += 30; c.y += 30; slide().elements.push(c); st.sel = c.id; commit(); paintInspector(); }
   function delEl(el) { snapshot(); slide().elements = slide().elements.filter(e => e !== el); st.sel = null; commit(); paintInspector(); }
@@ -517,8 +535,8 @@
     const links = el.link ? S.linkedWheels(el.link).length : 0;
     body.appendChild(field('Copies', h('div', null,
       h('div.row-flex.wrap', null,
-        h('button.btn.small', { title: 'Copy, then paste on another slide (Ctrl V in the editor, or right-click a slide). Every linked copy shows the same names and results.', onclick: () => { snapshot(); if (!el.link) el.link = M.uid('w'); commit(); E.clip = JSON.stringify(el); paintInspector(); toast('Linked wheel copied. Paste it on another slide (Ctrl V here, or right-click a slide › Paste wheel).'); } }, UI.icon('link', 13), ' Copy linked'),
-        h('button.btn.small', { title: 'Copy, then paste on another slide. The copy gets its own names and results.', onclick: () => { const c = JSON.parse(JSON.stringify(el)); delete c.link; c.removed = []; delete c.pending; E.clip = JSON.stringify(c); toast('Wheel copied. Paste it on another slide (Ctrl V here, or right-click a slide › Paste wheel).'); } }, UI.icon('copy', 13), ' Copy separate'),
+        h('button.btn.small', { title: 'Copy, then paste on another slide (Ctrl V in the editor, or right-click a slide). Every linked copy shows the same names and results.', onclick: () => E.copyEl(el, true) }, UI.icon('link', 13), ' Copy linked'),
+        h('button.btn.small', { title: 'Copy, then paste on another slide. The copy gets its own names and results.', onclick: () => E.copyEl(el, false) }, UI.icon('copy', 13), ' Copy separate'),
         el.link ? h('button.btn.small', { title: 'Stop sharing with the other copies; this one keeps its names and results', onclick: () => { snapshot(); delete el.link; commit(); paintInspector(); toast('Unlinked. This wheel now has its own names and results.'); } }, 'Unlink') : null),
       el.link ? h('p.muted.small', null, UI.icon('link', 12), ' Linked with ' + (links - 1) + ' other cop' + (links - 1 === 1 ? 'y' : 'ies') + ': names and results are shared.') : null)));
     body.appendChild(textInput(el.kind === 'picker' ? 'Title' : 'Title above the wheel', el, 'title', { placeholder: 'Optional' }));
@@ -830,8 +848,8 @@
     const el = selEl();
     if ((e.key === 'Delete' || e.key === 'Backspace') && el) { e.preventDefault(); delEl(el); }
     else if (e.ctrlKey && e.key.toLowerCase() === 'd' && el) { e.preventDefault(); dupEl(el); }
-    else if (e.ctrlKey && e.key.toLowerCase() === 'c' && el) { E.clip = JSON.stringify(el); }
-    else if (e.ctrlKey && e.key.toLowerCase() === 'v' && E.clip) { e.preventDefault(); snapshot(); const c = JSON.parse(E.clip); c.id = M.uid('e'); if (c.link) { const src = S.linkedWheels(c.link)[0]; if (src) for (const k of ['entries', 'removed', 'pending']) c[k] = JSON.parse(JSON.stringify(src.el[k] === undefined ? null : src.el[k])) || undefined; } slide().elements.push(c); st.sel = c.id; commit(); paintInspector(); }
+    else if (e.ctrlKey && e.key.toLowerCase() === 'c' && el) { E.copyEl(el, false); }
+    else if (e.ctrlKey && e.key.toLowerCase() === 'v' && E.clip) { e.preventDefault(); pasteEl(); paintInspector(); }
     else if (e.key.startsWith('Arrow') && el) {
       e.preventDefault(); const d = e.shiftKey ? 10 : 1; snapshot();
       if (e.key === 'ArrowLeft') el.x -= d; if (e.key === 'ArrowRight') el.x += d; if (e.key === 'ArrowUp') el.y -= d; if (e.key === 'ArrowDown') el.y += d;

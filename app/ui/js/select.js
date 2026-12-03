@@ -1,8 +1,8 @@
 // Selecting several things at once, plus copy / cut / paste / duplicate / delete.
 //   Playlist items: click, Ctrl+click to add, Shift+click (or Shift+↑/↓) for a range.
 //   Slides: Ctrl+click or Shift+click thumbnails (a plain click still goes live), Shift+←/→.
-// Copies are always independent: editing a copy never changes the original (no linked media).
-// "Paste linked" is there for the rare case you do want two places to share one item.
+// Copies are independent by default: editing a copy never changes the original.
+// "Copy linked" (right-click) is there for when you do want two places to share one item: pasting it links them.
 (function () {
   const { h, $, toast, menu, confirmBox } = UI;
   const Sel = window.Select = { panel: null, entries: new Set(), anchor: null, slides: null, clip: null, extra: new Map(), mediaPicked: new Set() };
@@ -64,15 +64,16 @@
     toast('Removed ' + list.length + ' items', '', { label: 'Undo', fn: () => History.doUndo() });
   }
   const snapEntries = list => list.map(e => ({ type: e.type, name: e.name, color: e.color, note: e.note, docId: e.docId, doc: e.docId && S.docs[e.docId] ? JSON.parse(JSON.stringify(S.docs[e.docId])) : null }));
-  function copyEntries(cut) {
+  function copyEntries(cut, linked) {
     const list = Sel.selectedEntries(); if (!list.length) return;
     bp.call('clipboard:mark').catch(() => {});
-    Sel.clip = { kind: 'entries', items: snapEntries(list) };
+    Sel.clip = { kind: 'entries', items: snapEntries(list), linked: !!linked && !cut };
     if (cut) { for (const e of list) S.removeEntry(e.id); Sel.entries.clear(); }
-    toast((cut ? 'Cut ' : 'Copied ') + list.length + ' item' + (list.length === 1 ? '' : 's'));
+    toast((cut ? 'Cut ' : 'Copied ') + list.length + ' item' + (list.length === 1 ? '' : 's') + (linked && !cut ? ' (linked: what you paste stays the same item, so edits change both)' : ''));
   }
   function pasteEntries(linked) {
     const c = Sel.clip; if (!c) return toast('Nothing to paste yet', 'warn');
+    linked = linked || !!c.linked;
     if (c.kind === 'slides') return pasteSlides();
     let p = pl(); if (!p) { p = S.newPlaylist(S.defaultPlaylistName()); S.playlistId = p.id; }
     const after = Sel.selectedEntries().slice(-1)[0];
@@ -133,10 +134,10 @@
   Sel.pasteSlides = () => pasteSlides();
   Sel.pasteToLibrary = folderId => pasteToLibrary(folderId);
   // Library items: Copy, or Cut (pasting into a Library folder then moves them; pasting into a playlist adds them)
-  Sel.copyDocs = (docs, cut) => {
+  Sel.copyDocs = (docs, cut, linked) => {
     bp.call('clipboard:mark').catch(() => {});
-    Sel.clip = { kind: 'entries', cut: !!cut, items: docs.map(d => ({ type: 'doc', docId: d.id, doc: JSON.parse(JSON.stringify(d)) })) };
-    toast((cut ? 'Cut ' : 'Copied ') + docs.length + ' item' + (docs.length === 1 ? '' : 's') + (cut ? ' — right-click a Library folder and choose Paste to move ' + (docs.length === 1 ? 'it' : 'them') : ' — right-click a playlist or the Library to paste'));
+    Sel.clip = { kind: 'entries', cut: !!cut, linked: !!linked && !cut, items: docs.map(d => ({ type: 'doc', docId: d.id, doc: JSON.parse(JSON.stringify(d)) })) };
+    toast((cut ? 'Cut ' : 'Copied ') + docs.length + ' item' + (docs.length === 1 ? '' : 's') + (linked && !cut ? ' (linked) — paste into a playlist to add the same item' + (docs.length === 1 ? '' : 's') : cut ? ' — right-click a Library folder and choose Paste to move ' + (docs.length === 1 ? 'it' : 'them') : ' — right-click a playlist or the Library to paste'));
   };
   // The picture in what was last copied inside ClearStage: a photo item, or a slide that is one picture
   Sel.clipPicture = () => {
@@ -161,7 +162,7 @@
     } catch (e) {}
     return Sel.clipPicture();
   };
-  Sel.copyEntries = cut => copyEntries(cut);
+  Sel.copyEntries = (cut, linked) => copyEntries(cut, linked);
   Sel.copySlides = cut => copySlides(cut);
   Sel.duplicateEntries = () => duplicateEntries();
   // Cut / Copy / Paste / Duplicate for one item in the main area (or the whole selection if it's part of it)
@@ -172,7 +173,8 @@
     return [
       { label: 'Cut ' + what, hint: 'Ctrl X', onClick: () => { pick(); copyEntries(true); } },
       { label: 'Copy ' + what, hint: 'Ctrl C', onClick: () => { pick(); copyEntries(false); } },
-      { label: 'Paste after this' + (c ? ' (' + Sel.clipLabel() + ')' : ''), hint: 'Ctrl V', disabled: !c || c.kind !== 'entries', onClick: () => { Sel.entries = new Set([entryId]); Sel.anchor = entryId; pasteEntries(false); } },
+      { label: 'Copy ' + what + ' linked', icon: 'link', onClick: () => { pick(); copyEntries(false, true); } },
+      { label: 'Paste after this' + (c ? ' (' + Sel.clipLabel() + (c.linked ? ', linked' : '') + ')' : ''), hint: 'Ctrl V', disabled: !c || c.kind !== 'entries', onClick: () => { Sel.entries = new Set([entryId]); Sel.anchor = entryId; pasteEntries(false); } },
       { label: 'Duplicate ' + what, hint: 'Ctrl D', onClick: () => { pick(); duplicateEntries(); } }
     ];
   };
@@ -236,9 +238,9 @@
       { label: 'Copy to', sub: sendMenu(false) },
       { sep: true },
       { label: 'Copy', hint: 'Ctrl C', onClick: () => copyEntries(false) },
+      { label: 'Copy linked', icon: 'link', title: 'Pasting it adds the same item again: edits change both', onClick: () => copyEntries(false, true) },
       { label: 'Cut', hint: 'Ctrl X', onClick: () => copyEntries(true) },
-      { label: 'Paste', hint: 'Ctrl V', disabled: !Sel.clip, onClick: () => pasteEntries(false) },
-      { label: 'Paste linked (edits change both)', disabled: !Sel.clip || Sel.clip.kind !== 'entries', onClick: () => pasteEntries(true) },
+      { label: 'Paste' + (Sel.clip && Sel.clip.linked ? ' (linked)' : ''), hint: 'Ctrl V', disabled: !Sel.clip, onClick: () => pasteEntries(false) },
       { label: 'Duplicate', hint: 'Ctrl D', onClick: duplicateEntries },
       { label: 'Combine into one presentation', disabled: n < 2, onClick: combineEntries },
       { sep: true },

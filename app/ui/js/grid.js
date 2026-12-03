@@ -560,6 +560,12 @@
       items.push({ label: 'Copy slide', hint: 'Ctrl C', onClick: () => { pickSlide(); Select.copySlides(false); } });
       if (Select.clip && Select.clip.kind === 'slides' && Importer.canTakeSlides(doc)) items.push({ label: 'Paste ' + Select.clipLabel() + ' after this', hint: 'Ctrl V', onClick: () => { pickSlide(); Select.pasteSlides(); } });
       if (entryId) items.push({ label: 'Whole item', sub: Select.itemClipItems(entryId) });
+      const wEl = slide.elements.find(x => x.kind === 'wheel' || x.kind === 'picker');
+      if (wEl) {
+        const wn = wEl.kind === 'picker' ? 'name picker' : 'wheel';
+        items.push({ label: 'Copy ' + wn, onClick: () => { const c = JSON.parse(JSON.stringify(wEl)); delete c.link; c.removed = []; delete c.pending; delete c.lastWinner; Editor.clip = JSON.stringify(c); UI.toast('Copied the ' + wn + '. Right-click another slide › Paste.'); } });
+        items.push({ label: 'Copy ' + wn + ' linked', icon: 'link', onClick: () => { if (!wEl.link) { wEl.link = BPModel.uid('w'); S.saveDoc(doc); } Editor.clip = JSON.stringify(wEl); UI.toast('Copied the ' + wn + ' linked. Right-click another slide › Paste: copies share names and results.'); } });
+      }
       { let wc = null; try { wc = Editor.clip && JSON.parse(Editor.clip); } catch (x) {}
         if (wc && (wc.kind === 'wheel' || wc.kind === 'picker')) items.push({ label: 'Paste ' + (wc.kind === 'picker' ? 'name picker' : 'wheel') + (wc.link ? ' (linked)' : '') + ' on this slide', icon: 'wheel', onClick: () => {
           const c = JSON.parse(JSON.stringify(wc)); c.id = BPModel.uid('e');
