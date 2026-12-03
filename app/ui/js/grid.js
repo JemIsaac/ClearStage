@@ -216,7 +216,17 @@
     if (first || doc.type === 'media') drawCached(box, doc, doc.type === 'media' ? null : first, 0, slides, 'tile');
     else box.append(h('div.lt-empty', null, 'Empty'));
     // One thing open/selected at a time. Pictures and videos are just selected (no band); presentations open up.
-    card.addEventListener('click', () => {
+    card.addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });
+    card.addEventListener('click', ev => {
+      // Ctrl-click adds or removes one, Shift-click picks everything in between (same picks as the Library list)
+      const L = window.Library;
+      if (L && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) {
+        const ids = [...document.querySelectorAll('#grid .lib-tile[data-doc]')].map(t => t.dataset.doc);
+        if (ev.shiftKey && L.anchor && ids.includes(L.anchor)) { const a = ids.indexOf(L.anchor), b = ids.indexOf(doc.id); L.picked = new window.Set(ids.slice(Math.min(a, b), Math.max(a, b) + 1)); }
+        else { if (!L.picked.size && G.selDoc) L.picked.add(G.selDoc.id); L.picked.has(doc.id) ? L.picked.delete(doc.id) : L.picked.add(doc.id); L.anchor = doc.id; }
+        L.sel = { kind: 'item', id: doc.id }; Select.panel = 'library'; L.paintPicked(); return;
+      }
+      if (L) { L.picked = new window.Set([doc.id]); L.anchor = doc.id; L.sel = { kind: 'item', id: doc.id }; Select.panel = 'library'; L.paintPicked(); }
       const was = G.openTiles.has(doc.id);
       G.openTiles = new Set(was ? [] : [doc.id]);
       // Pictures, videos and one-slide items are just selected: opening a band would only show the same picture again
@@ -224,9 +234,10 @@
       G.render();
     });
     card.addEventListener('dblclick', ev => { ev.stopPropagation(); Editor.open(doc.id); });
-    card.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-doc', doc.id); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: [doc.id] }; card.classList.add('dragging'); });
+    card.addEventListener('dragstart', e => { const L = window.Library; const ids = L && L.picked.has(doc.id) && L.picked.size > 1 ? [...L.picked].filter(id => S.docs[id]) : [doc.id]; e.dataTransfer.setData('application/x-bp-doc', ids[0]); if (ids.length > 1) e.dataTransfer.setData('application/x-bp-docs', ids.join(',')); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: ids }; card.classList.add('dragging'); });
     card.addEventListener('dragend', () => { Importer.drag = null; card.classList.remove('dragging'); });
-    card.addEventListener('contextmenu', e => { e.preventDefault(); if (Library.itemMenu) Library.itemMenu(doc, e.clientX, e.clientY); });
+    card.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (Library.picked.size > 1 && Library.picked.has(doc.id)) return Library.manyMenu(e.clientX, e.clientY); if (Library.itemMenu) Library.itemMenu(doc, e.clientX, e.clientY); });
+    if (window.Library && Library.picked.size > 1 && Library.picked.has(doc.id)) card.classList.add('msel');
     return card;
   }
   // An opened item: a full-width band right under its tile with every slide (double-click a slide to edit it)
