@@ -200,12 +200,13 @@
         h('div.row-flex', null, h('button.btn.small.primary', null, 'Example button'), h('span.hint', null, ACC.find(x => x[0] === acc) ? ACC.find(x => x[0] === acc)[1] : acc.toUpperCase()))));
       // Clock and date on the home screen
       const ck = Object.assign({ show: true, h24: 'auto', seconds: false, date: 'auto' }, S.settings.clock);
-      const setCk = async patch => { await save({ clock: Object.assign({}, ck, patch) }); if (window.Home && !$('#home').hidden) Home.tick(true); repaint(); };
+      const setCk = async patch => { await save({ clock: Object.assign({}, ck, patch) }); if (window.Home && !$('#home').hidden) Home.tick(true); if (window.Home) Home.topTick(true); repaint(); };
       const seg = (opts, val, on) => h('div.seg', null, ...opts.map(([v, l]) => h('button' + (v === val ? '.on' : ''), { type: 'button', onclick: () => on(v) }, l)));
       const prev = window.Home && Home.clockText ? Home.clockText(new Date(), ck) : { time: '', date: '' };
-      p.appendChild(card('clock', 'Clock and date', 'The big clock on the home screen. Automatic follows this PC’s Windows region settings.',
+      p.appendChild(card('clock', 'Clock and date', 'The big clock on the home screen and the small one at the top of a workspace. Automatic follows this PC’s Windows region settings.',
         h('div.ck-preview', null, h('div.ck-time', null, prev.time || '—'), prev.date ? h('div.ck-date', null, prev.date) : null),
         chk('Show the clock on the home screen', ck.show, v => setCk({ show: v })),
+        chk('Show a small clock at the top of a workspace', ck.top !== false, v => setCk({ top: v })),
         h('div.ck-row', null, h('span.t-label', null, 'Time'), seg([['auto', 'Automatic (Windows)'], [false, '12-hour'], [true, '24-hour']], ck.h24, v => setCk({ h24: v }))),
         chk('Show seconds', ck.seconds, v => setCk({ seconds: v })),
         h('div.ck-row', null, h('span.t-label', null, 'Date'), seg([['auto', 'Automatic (Windows)'], ['long', 'Thursday 3 December'], ['short', 'Thu 3 Dec'], ['numeric', '03/12/2026'], ['none', 'Hide']], ck.date, v => setCk({ date: v })))));

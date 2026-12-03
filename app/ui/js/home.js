@@ -73,7 +73,7 @@
     clockText(d, ck) {
       ck = Object.assign({ show: true, h24: 'auto', seconds: false, date: 'auto' }, ck || S.settings.clock);
       const sys = Home.sys || {};
-      if (!Home.sys && !Home.sysAsked) { Home.sysAsked = true; bp.call('clock:system').then(x => { Home.sys = x || {}; if (!$('#home').hidden) Home.tick(); }).catch(() => {}); }
+      if (!Home.sys && !Home.sysAsked) { Home.sysAsked = true; bp.call('clock:system').then(x => { Home.sys = x || {}; if (!$('#home').hidden) Home.tick(); Home.topTick(true); }).catch(() => {}); }
       let time;
       if (ck.h24 === 'auto' && (sys.sShortTime || sys.sTimeFormat)) time = Home.winFormat(d, ck.seconds ? (sys.sTimeFormat || sys.sShortTime) : (sys.sShortTime || String(sys.sTimeFormat).replace(/[:.]s{1,2}/, '')));
       else time = d.toLocaleTimeString(ck.h24 === 'auto' ? (sys.locale || undefined) : 'en-AU', Object.assign({ hour: ck.h24 === true ? '2-digit' : 'numeric', minute: '2-digit' }, ck.h24 === 'auto' ? {} : { hour12: !ck.h24 }, ck.seconds ? { second: '2-digit' } : {}));
@@ -89,6 +89,21 @@
       // Tick every second when seconds are shown, otherwise every 5 seconds
       const every = t.seconds ? 1000 : 5000;
       if (restart || Home.clockEvery !== every) { Home.clockEvery = every; clearInterval(Home.clock); Home.clock = setInterval(() => { if ($('#home').hidden) clearInterval(Home.clock); else Home.tick(); }, every); }
+    },
+    // Small clock in the workspace top bar: the same time format as the home screen; hover shows the date
+    topTick(restart) {
+      const el = $('#topClock'); if (!el) return;
+      const ck = Object.assign({ top: true }, S.settings.clock);
+      const on = ck.top !== false && !$('#app').hidden;
+      el.hidden = ck.top === false;
+      if (!on) { clearInterval(Home.topClock); Home.topClock = null; return; }
+      const t = Home.clockText(new Date());
+      if (el.textContent !== t.time) el.textContent = t.time;
+      const tip = (t.date ? t.date + ' · ' : '') + 'Click to change the clock';
+      if (el.title !== tip) el.title = tip;
+      if (!el.__wired) { el.__wired = true; el.addEventListener('click', () => Settings.open('display', 'clock')); }
+      const every = t.seconds ? 1000 : 5000;
+      if (restart || !Home.topClock || Home.topEvery !== every) { Home.topEvery = every; clearInterval(Home.topClock); Home.topClock = setInterval(() => Home.topTick(), every); }
     },
     // One short line under each workspace: where it lives and whether it's up to date.
     stateOf(c) {
@@ -402,7 +417,7 @@
       const pls = S.campusPlaylists();
       S.playlistId = pls[0] ? pls[0].id : null;
       S.selEntryId = null;
-      $('#home').hidden = true; $('#app').hidden = false;
+      $('#home').hidden = true; $('#app').hidden = false; Home.topTick(true);
       S.emit('campus');
       Live.push();
     }

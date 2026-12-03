@@ -1246,6 +1246,8 @@ button.hs-row:hover { background: var(--raise); }
 .ma-note { display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 16px; border: 1px solid var(--line2); border-radius: 10px; background: var(--raise); }
 
 /* Media copying to or from the shared folder */
+.top-clock { height: 26px; padding: 0 8px; margin-right: 8px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; border-radius: 6px; cursor: pointer; white-space: nowrap; }
+.top-clock:hover { color: var(--fg); background: var(--hover, rgba(255,255,255,.06)); }
 .xfer-pill { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 10px; margin-right: 8px; border-radius: 13px; border: 1px solid var(--line2); color: var(--fg); font-size: 12px; cursor: pointer; font-variant-numeric: tabular-nums;
   background: linear-gradient(90deg, var(--accent-soft) var(--p, 0%), var(--raise) var(--p, 0%)); }
 .xfer-pill svg { color: var(--accent); }
