@@ -328,6 +328,11 @@
           hideLine(); block.classList.remove('drop-target');
           clearSlideMarks(); spot.card.classList.add('merge-x'); return;
         }
+        // A photo / video (or files) beside a slide: goes in at that spot
+        if (spot && !spot.merge && (!g || g.kind !== 'slide') && Importer.dragAddsSlides(e, doc)) {
+          e.preventDefault(); e.stopPropagation(); hideLine(); block.classList.remove('drop-target');
+          clearSlideMarks(); spot.card.classList.add(spot.after ? 'drop-after-x' : 'drop-before-x'); return;
+        }
         if (!g || g.kind !== 'slide' || (g.docId !== doc.id && !Importer.canTakeSlides(doc)) || (g.docId === doc.id && doc.arrangement)) { clearSlideMarks(); return; }
         e.preventDefault(); e.stopPropagation();
         hideLine(); block.classList.remove('drop-target');
@@ -339,6 +344,8 @@
         const g = Importer.drag;
         const mc = grid.querySelector('.thumb.merge-x');
         if (mc) { e.preventDefault(); e.stopPropagation(); clearSlideMarks(); Importer.mergeIntoSlide(doc, +mc.dataset.index, e); return; }
+        const side = grid.querySelector('.thumb.drop-before-x, .thumb.drop-after-x');
+        if (side && (!g || g.kind !== 'slide')) { e.preventDefault(); e.stopPropagation(); const at = +side.dataset.index + (side.classList.contains('drop-after-x') ? 1 : 0); clearSlideMarks(); Importer.dropOnPresentation(doc, e, at); return; }
         if (!g || g.kind !== 'slide') return;
         e.preventDefault(); e.stopPropagation();
         const spot = slideSpot(grid, e); clearSlideMarks();
@@ -358,7 +365,7 @@
       });
     }
     // Drag onto a photo/video item: the middle merges (what you drag goes behind it as a layer),
-    // the left part puts it before this item, the right part after it.
+    // the left / right side puts it beside this one: both become slides of one presentation.
     if (entry && Importer.canMerge(doc)) {
       const tag = h('div.drop-tag');
       block.appendChild(tag); block.classList.add('media-drop');
@@ -380,7 +387,7 @@
         hideLine();
         block.classList.toggle('drop-target', z === 'merge'); block.classList.toggle('zone-before', z === 'before'); block.classList.toggle('zone-after', z === 'after');
         { const c = (block.querySelector('.thumb') || block).getBoundingClientRect(), b = block.getBoundingClientRect(); tag.style.left = (c.left - b.left + (z === 'before' ? 0 : z === 'after' ? c.width : c.width / 2)) + 'px'; tag.style.top = (c.top - b.top + 10) + 'px'; tag.style.transform = z === 'before' ? 'translateX(8px)' : z === 'after' ? 'translateX(calc(-100% - 8px))' : 'translateX(-50%)'; }
-        tag.innerHTML = ''; tag.append(UI.icon(z === 'merge' ? 'layers' : 'plus', 14), z === 'merge' ? ' Merge: goes behind “' + doc.name + '”' : z === 'before' ? ' Move before' : ' Move after');
+        tag.innerHTML = ''; tag.append(UI.icon(z === 'merge' ? 'layers' : 'plus', 14), z === 'merge' ? ' Merge: goes behind “' + doc.name + '”' : z === 'before' ? ' Before, as one presentation' : ' After, as one presentation');
       });
       block.addEventListener('dragleave', e => { if (!block.contains(e.relatedTarget)) clear(); });
       block.addEventListener('drop', async e => {
@@ -388,6 +395,7 @@
         clear(); if (!z) return;
         e.preventDefault(); e.stopPropagation();
         if (z === 'merge') return Importer.mergeOnto(doc, entry.id, e);
+        if (Importer.dragMerges(e, doc)) return Importer.combineBeside(doc, entry.id, e, z);   // photos / videos: one presentation, side by side
         const pl = S.playlist(); let to = pl.entries.findIndex(x => x.id === entry.id) + (z === 'after' ? 1 : 0);
         const moving = (e.dataTransfer.getData('application/x-bp-entries') || e.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
         const libIds = (e.dataTransfer.getData('application/x-bp-docs') || e.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(id => S.docs[id]);

@@ -83,8 +83,10 @@
     return false;
   };
   // Drop onto a presentation: files, Library photos/videos, playlist photos/videos (moved in) or slides.
-  Importer.dropOnPresentation = async (target, ev) => {
-    const add = slides => { if (!slides.length) return 0; target.slides.push(...slides); S.saveDoc(target); return slides.length; };
+  // at: put the new slides at this position (otherwise at the end)
+  Importer.dropOnPresentation = async (target, ev, at) => {
+    let pos = at == null ? null : Math.max(0, Math.min(at, target.slides.length));
+    const add = slides => { if (!slides.length) return 0; if (pos == null) target.slides.push(...slides); else { target.slides.splice(pos, 0, ...slides); pos += slides.length; } S.saveDoc(target); return slides.length; };
     let n = 0;
     const slide = ev.dataTransfer.getData('application/x-bp-slide');
     const entryIds = (ev.dataTransfer.getData('application/x-bp-entries') || ev.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
@@ -92,7 +94,7 @@
     if (slide) {
       const [did, si] = slide.split(':'); const src = S.docs[did];
       if (src && src.id !== target.id && src.slides[+si]) {
-        const [sl] = src.slides.splice(+si, 1);
+        const [sl] = src.slides.splice(+si, 1); if (src === target && pos != null && +si < pos) pos--;
         n = add([sl]); S.saveDoc(src);
         if (!src.slides.length) { const en = Object.values(S.playlists).flatMap(p => p.entries).find(e => e.docId === src.id); if (en) S.removeEntry && S.removeEntry(en.id); }
       }
@@ -116,6 +118,21 @@
       if (rest.length) { rest.forEach(d => S.saveDoc(d)); S.insertDocs(rest); }
     }
     if (n) { UI.toast('Added ' + n + ' slide' + (n === 1 ? '' : 's') + ' to “' + target.name + '”'); S.emit('playlist'); S.emit('grid'); }
+    return n;
+  };
+  // Drop a photo/video beside another photo/video item: both become slides of one presentation, side by side
+  Importer.combineBeside = async (target, entryId, ev, side) => {
+    const pres = M.newPresentation(target.name, { scope: 'playlist' });
+    pres.slides = [Importer.slideFromMedia(target)]; pres.transition = target.transition;
+    S.saveDoc(pres);
+    const pl = S.playlist(), en = entryId && S.entry(entryId);
+    if (en) en.docId = pres.id; else S.insertDocs([pres]);
+    if (pl) S.savePlaylist(pl);
+    const n = await Importer.dropOnPresentation(pres, ev, side === 'before' ? 0 : 1);
+    if (!n) { if (en) { en.docId = target.id; S.savePlaylist(pl); } S.deleteDoc && S.deleteDoc(pres.id, true); return false; }
+    UI.toast('Made “' + pres.name + '” with ' + pres.slides.length + ' slides', '', { label: 'Undo', fn: () => History.doUndo() });
+    S.emit('playlist'); S.emit('grid');
+    return true;
   };
 
   // ---- Layer a photo or video on top of another one ----
