@@ -310,13 +310,18 @@ class Shared {
   markJoined(id, dir) { const c = this.cfg(); this.store.saveSettings({ shared: Object.assign({}, c, { hidden: (c.hidden || []).filter(x => x !== id) }, { workspaces: Object.assign({}, c.workspaces, { [id]: Object.assign({ at: Date.now() }, dir ? { dir } : {}) }) }) }); }
   campusOf(ws) { const c = Object.assign({}, ws); for (const k of ['sharedBy', 'ownerPc', 'created', 'pinSalt', 'pinHash']) delete c[k]; return c; }
   // Ask OneDrive to keep the shared files on this PC (so videos are never "cloud only" at showtime).
-  pin(dir) { if (process.platform !== 'win32') return; try { require('child_process').spawn('attrib.exe', ['+P', '-U', dir + '\\*', '/S', '/D'], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); } catch (e) {} }
+  // OneDrive / SharePoint: "Always keep on this device" for the folder itself (so anything added later is
+  // downloaded straight away too) and everything already in it. Never left as online-only placeholders.
+  pin(dir) { if (process.platform !== 'win32' || !dir) return; try { const cp = require('child_process'); cp.spawn('attrib.exe', ['+P', '-U', dir], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); cp.spawn('attrib.exe', ['+P', '-U', dir + '\\*', '/S', '/D'], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); } catch (e) {} }
+
+  pinAll() { for (const d of new Set([this.root(), ...this.ownDirs()].filter(Boolean))) if (fs.existsSync(d)) this.pin(d); }
 
   // ---------- scheduling ----------
   start() {
     clearInterval(this.timer); this.stopWatch();
     if (!this.active()) { this.status.state = 'off'; this.publishStatus(); return; }
     this.timer = setInterval(() => this.kick(0), 10000);
+    this.pinAll(); clearInterval(this.pinTimer); this.pinTimer = setInterval(() => this.pinAll(), 60 * 60 * 1000);
     this.watchers = [];
     for (const d of [this.root(), ...this.ownDirs()].filter(Boolean)) {
       try {
@@ -333,7 +338,7 @@ class Shared {
   }
   active() { return (this.spaces().length > 0 || (!!this.root() && !!this.team())) && (!!this.root() || this.ownDirs().length > 0); }
   stopWatch() { for (const w of this.watchers || []) { try { w.close(); } catch (e) {} } this.watchers = []; }
-  stop() { clearInterval(this.timer); this.stopWatch(); clearTimeout(this.kickT); }
+  stop() { clearInterval(this.timer); clearInterval(this.pinTimer); this.stopWatch(); clearTimeout(this.kickT); }
   kick(delay) {
     if (!this.active()) return;
     clearTimeout(this.kickT);
