@@ -24,6 +24,7 @@
   const timers = {};
   const pendingFns = {};
   S.pendingSave = key => !!timers[key];
+  S.cancelSave = key => { clearTimeout(timers[key]); delete timers[key]; delete pendingFns[key]; };
   function later(key, fn) { clearTimeout(timers[key]); pendingFns[key] = fn; timers[key] = setTimeout(() => { delete timers[key]; delete pendingFns[key]; fn(); }, 350); }
   S.saveDoc = (doc, opt) => { if (!S.docs[doc.id]) S.stampWorkspace(doc); doc.modified = Date.now(); S.docs[doc.id] = doc; History.track('d', doc.id, doc, opt && opt.quiet); later('d' + doc.id, () => bp.call('save:doc', doc).catch(e => UI.toast('Could not save: ' + e.message, 'error'))); };
   S.savePlaylist = (pl, opt) => { pl.modified = Date.now(); S.playlists[pl.id] = pl; History.track('p', pl.id, pl, opt && opt.quiet); later('p' + pl.id, () => bp.call('save:playlist', pl).catch(e => UI.toast('Could not save: ' + e.message, 'error'))); };
@@ -67,6 +68,8 @@
   S.binPut = (kind, data, label) => bp.call('bin:put', kind, data, label);
   S.deletePlaylist = id => {
     const pl = S.playlists[id]; if (!pl) return;
+    S.cancelSave('p' + id);            // a save still waiting to happen must not write it back
+    (S.deletedPl = S.deletedPl || new Set()).add(id);   // and a copy arriving from sync mid-delete mustn't bring it back
     // Items that only live in this playlist go into the recycle bin together with it.
     const own = pl.entries.filter(e => e.type === 'doc').map(e => S.docs[e.docId]).filter(d => d && d.scope !== 'library' && !Object.values(S.playlists).some(p => p.id !== id && p.entries.some(x => x.docId === d.id)));
     bp.call('delete:playlistWithDocs', id, own);

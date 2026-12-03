@@ -94,7 +94,7 @@
     // dropped into a playlist whose save hasn't reached the disk yet): that made new items vanish.
     const newer = (cur, inc) => cur && (cur.modified || 0) > (inc.modified || 0);
     for (const d of patch.docs || []) { if (newer(S.docs[d.id], d) || (S.pendingSave && S.pendingSave('d' + d.id))) continue; S.docs[d.id] = d; }
-    for (const p of patch.playlists || []) { if (newer(S.playlists[p.id], p) || (S.pendingSave && S.pendingSave('p' + p.id))) { bp.call('log', 'kept newer playlist here', p.name); continue; } const was = S.playlists[p.id]; if (was && was.entries.length > p.entries.length) bp.call('log', 'synced playlist has fewer items', p.name, was.entries.length, '->', p.entries.length); S.playlists[p.id] = p; }
+    for (const p of patch.playlists || []) { if (S.deletedPl && S.deletedPl.has(p.id)) { bp.call('log', 'ignored a synced copy of a playlist deleted here', p.name); continue; } if (newer(S.playlists[p.id], p) || (S.pendingSave && S.pendingSave('p' + p.id))) { bp.call('log', 'kept newer playlist here', p.name); continue; } const was = S.playlists[p.id]; if (was && was.entries.length > p.entries.length) bp.call('log', 'synced playlist has fewer items', p.name, was.entries.length, '->', p.entries.length); S.playlists[p.id] = p; }
     for (const id of patch.removeDocs || []) if (Object.values(S.playlists).some(p => p.entries.some(e => e.docId === id))) bp.call('log', 'synced removal of an item still in a playlist', id);
     for (const id of patch.removeDocs || []) { delete S.docs[id]; S.goneDocs && S.goneDocs.add(id); }
     if ((patch.removeDocs || []).length || (patch.playlists || []).length) S.pruneGone && S.pruneGone();

@@ -497,7 +497,8 @@ class Shared {
       // Deleted on this PC?
       if (!lo && last.l && localTomb(key) && kind !== 'workspace') {
         if (!canEdit) { if (ro) { this.applyLocal(kind, ro, patch); got++; st.items[key] = { l: rh, r: rh }; } else delete st.items[key]; continue; }   // view only: put it back
-        if (ro && !rChanged) { this.ownWriteAt = Date.now(); try { fs.unlinkSync(this.remoteFile(dir, key)); } catch (e) {} tombR[key] = Date.now(); tombChanged = true; sent++; }
+        // Remove it from the shared folder too, unless another PC changed it after it was deleted here
+        if (ro && (!rChanged || (ro.modified || 0) <= localTomb(key))) { this.log('sync: deleted here, removing from the shared folder', wsId, key, ro.name); this.ownWriteAt = Date.now(); try { fs.unlinkSync(this.remoteFile(dir, key)); } catch (e) {} tombR[key] = Date.now(); tombChanged = true; sent++; }
         delete st.items[key]; continue;
       }
       // Deleted on another PC?

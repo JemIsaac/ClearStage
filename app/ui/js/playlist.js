@@ -24,6 +24,7 @@
   // ---- Switch playlist: a list you can type into to search, with right-click options on each one ----
   P.duplicate = pl => { const c = JSON.parse(JSON.stringify(pl)); c.id = BPModel.uid('pl'); c.name = pl.name + ' copy'; c.entries.forEach(e => e.id = BPModel.uid('pe')); S.savePlaylist(c); S.playlistId = c.id; S.selEntryId = null; S.emit('playlist'); S.emit('grid'); toast('Made “' + c.name + '”'); return c; };
   P.remove = async pl => {
+    if (window.SharedUI && SharedUI.isShared(S.wsOf ? S.wsOf(pl) : S.campus) && SharedUI.roleOf(S.wsOf ? S.wsOf(pl) : S.campus) === 'view') { UI.toast('You can only view this shared workspace, so its playlists can’t be deleted here. Ask the owner for edit access.', 'warn'); return false; }
     if (!(await confirmBox('Delete “' + pl.name + '”?', 'The playlist and the items only it uses go to the Recycle bin (Settings → Recycle bin) for 30 days. Library items are not affected.', 'Move to Recycle bin', true))) return false;
     S.deletePlaylist(pl.id);
     toast('Playlist moved to the Recycle bin');

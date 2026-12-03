@@ -686,6 +686,7 @@
         S.saveDoc(d); break;
       }
       case 'playlist': {
+        if (S.deletedPl) S.deletedPl.delete(d.id);
         const docs = d.__docs; delete d.__docs;
         if (!S.library.campuses.some(c => c.id === d.campus)) d.campus = S.campus || (S.library.campuses[0] || {}).id;
         docsBack(docs); S.savePlaylist(d); break;
