@@ -1,7 +1,7 @@
 {
   "name": "clearstage",
   "productName": "ClearStage",
-  "version": "0.47.1",
+  "version": "0.47.2",
   "description": "Free, simple presentation software for schools, churches and events.",
   "main": "main/main.js",
   "author": "Jeremy Russell",

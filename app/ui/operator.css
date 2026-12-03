@@ -1433,9 +1433,9 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 /* No output selected: a faint grey cross over the preview instead of a label */
 .preview-box.preview-only::after { content: none; display: none; }
 .preview-box.out-off { position: relative; }
-.preview-box.out-off::before { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit;
-  background: linear-gradient(to top right, transparent calc(50% - 1.5px), rgba(200,205,215,.16) calc(50% - 1.5px), rgba(200,205,215,.16) calc(50% + 1.5px), transparent calc(50% + 1.5px)),
-              linear-gradient(to bottom right, transparent calc(50% - 1.5px), rgba(200,205,215,.16) calc(50% - 1.5px), rgba(200,205,215,.16) calc(50% + 1.5px), transparent calc(50% + 1.5px)); }
+.preview-box.out-off::before { content: ''; position: absolute; top: 8px; right: 8px; width: 16px; height: 16px; z-index: 4; pointer-events: none;
+  background: linear-gradient(45deg, transparent 43%, rgba(200,205,215,.4) 43%, rgba(200,205,215,.4) 57%, transparent 57%),
+              linear-gradient(-45deg, transparent 43%, rgba(200,205,215,.4) 43%, rgba(200,205,215,.4) 57%, transparent 57%); }
 
 /* Dropping onto the middle of a slide merges: what you drag goes behind it */
 .thumb.merge-x { outline: 2px dashed var(--accent); outline-offset: -2px; position: relative; }
