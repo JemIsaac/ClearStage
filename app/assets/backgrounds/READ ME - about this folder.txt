@@ -2,7 +2,7 @@ ClearStage starter backgrounds
 ==============================
 
 These photos and videos come with ClearStage. When it's installed (or updated) on a PC,
-they're copied into that PC's Library, in BACKGROUNDS > STOCK.
+they're copied into that PC's Library, in BACKGROUNDS > STOCK > PHOTOS and VIDEOS.
 If any go missing, Settings > Backups & data > Refresh stock backgrounds puts them back.
 
 This folder is NOT where ClearStage keeps your backgrounds. It's just the starter pack.

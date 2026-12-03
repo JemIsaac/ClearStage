@@ -3,7 +3,8 @@ const { app, BrowserWindow, ipcMain, dialog, screen, desktopCapturer, powerSaveB
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { Store, BG_FOLDER, BG_STOCK, BG_STOCK_NAME, writeAtomic: writeAtomicStore } = require('./store');
+const { Store, BG_FOLDER, BG_STOCK, BG_STOCK_NAME, BG_PHOTOS, BG_VIDEOS, writeAtomic: writeAtomicStore } = require('./store');
+const stockFolderFor = kind => kind === 'video' ? BG_VIDEOS : BG_PHOTOS;   // STOCK › PHOTOS or STOCK › VIDEOS
 const { UserBackups } = require('./userbackup');
 const { Importer } = require('./media');
 const { Bible } = require('./bible');
@@ -850,14 +851,17 @@ function ensureBgFolder() {
   if (!stock) { const i = lib.folders.findIndex(f => f.id === BG_FOLDER); lib.folders.splice(i + 1, 0, { id: BG_STOCK, name: BG_STOCK_NAME, builtin: true, parentId: BG_FOLDER }); changed = true; }
   else if (stock.parentId !== BG_FOLDER && lib.folders.some(f => f.id === BG_FOLDER)) { stock.parentId = BG_FOLDER; changed = true; }
   if (stock && stock.name === 'Stock') { stock.name = BG_STOCK_NAME; changed = true; }   // was 'Stock' in 0.36
+  for (const [id, name] of [[BG_PHOTOS, 'PHOTOS'], [BG_VIDEOS, 'VIDEOS']]) {
+    if (!lib.folders.some(f => f.id === id)) { const at = lib.folders.findIndex(f => f.id === BG_STOCK); lib.folders.splice(at + 1, 0, { id, name, builtin: true, parentId: BG_STOCK }); changed = true; }
+  }
   if (changed) store.saveLibrary(lib);
-  // Once: stock backgrounds added by older versions move from BACKGROUNDS into BACKGROUNDS › STOCK
-  if (!lib.bgStockMoved) {
+  // Once: stock backgrounds added by older versions move from BACKGROUNDS into BACKGROUNDS › STOCK › PHOTOS or VIDEOS
+  if (!lib.bgStockSplit) {
     for (const f of fs.readdirSync(store.p('docs')).filter(n => n.startsWith('bg-') && n.endsWith('.json'))) {
       const d = require('./store').readJSON(store.p('docs', f), null);
-      if (d && d.builtinBg && d.scope === 'library' && d.folderId === BG_FOLDER) { d.folderId = BG_STOCK; d.modified = Date.now(); writeAtomicStore(store.p('docs', f), JSON.stringify(d)); }
+      if (d && d.builtinBg && d.scope === 'library' && (d.folderId === BG_FOLDER || d.folderId === BG_STOCK)) { d.folderId = stockFolderFor(d.kind); d.modified = Date.now(); writeAtomicStore(store.p('docs', f), JSON.stringify(d)); }
     }
-    const cur = store.loadAll().library; cur.bgStockMoved = true; store.saveLibrary(cur);
+    const cur = store.loadAll().library; cur.bgStockMoved = true; cur.bgStockSplit = true; store.saveLibrary(cur);
   }
 }
 // Stock backgrounds: from this install, or downloaded again from GitHub if the install is missing them.
@@ -896,7 +900,7 @@ async function refreshStock(onProgress) {
       const file = await importer.copyIn(await stockFile(it.file));
       let thumb;
       if (it.kind === 'video' && it.thumb) { try { fs.copyFileSync(await stockFile(it.thumb), store.p('thumbs', id + '.jpg')); thumb = id + '.jpg'; } catch (e) {} }
-      const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: BG_STOCK, scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
+      const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: stockFolderFor(it.kind), scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
       d.id = id; d.builtinBg = it.id; if (thumb) d.thumb = thumb;
       d.created = d.modified = Date.now();   // newer than the deletion, so sharing brings it back everywhere too
       writeAtomicStore(docFile, JSON.stringify(d)); added++;
@@ -921,7 +925,7 @@ async function seedBackgrounds() {
         const file = await importer.copyIn(path.join(bgDir, it.file));
         let thumb;
         if (it.kind === 'video' && it.thumb) { try { fs.copyFileSync(path.join(bgDir, it.thumb), store.p('thumbs', id + '.jpg')); thumb = id + '.jpg'; } catch (e) {} }
-        const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: BG_STOCK, scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
+        const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: stockFolderFor(it.kind), scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
         d.id = id; d.builtinBg = it.id; if (thumb) d.thumb = thumb;
         d.created = d.modified = 1;      // older than any real edit, so a change or delete on another PC always wins
         writeAtomicStore(docFile, JSON.stringify(d));

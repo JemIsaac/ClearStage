@@ -563,6 +563,8 @@ class Shared {
     return { sent, got };
   }
   applyLocal(kind, o, patch) {
+    // A change saved on this PC while this sync was running is newer: keep it (it's sent next round)
+    if (kind === 'docs' || kind === 'playlists') { const cur = readJSON(this.store.p(kind, o.id + '.json'), null); if (cur && (cur.modified || 0) > (o.modified || 0)) { this.kick(500); return; } }
     if (kind === 'docs') { writeAtomic(this.store.p('docs', o.id + '.json'), JSON.stringify(o)); patch.docs.push(o); }
     else if (kind === 'playlists') { writeAtomic(this.store.p('playlists', o.id + '.json'), JSON.stringify(o)); patch.playlists.push(o); }
     else if (kind === 'folders') patch.folders.push(o);

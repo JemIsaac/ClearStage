@@ -23,6 +23,7 @@
   // ---- Persistence (debounced per object) ----
   const timers = {};
   const pendingFns = {};
+  S.pendingSave = key => !!timers[key];
   function later(key, fn) { clearTimeout(timers[key]); pendingFns[key] = fn; timers[key] = setTimeout(() => { delete timers[key]; delete pendingFns[key]; fn(); }, 350); }
   S.saveDoc = (doc, opt) => { if (!S.docs[doc.id]) S.stampWorkspace(doc); doc.modified = Date.now(); S.docs[doc.id] = doc; History.track('d', doc.id, doc, opt && opt.quiet); later('d' + doc.id, () => bp.call('save:doc', doc).catch(e => UI.toast('Could not save: ' + e.message, 'error'))); };
   S.savePlaylist = (pl, opt) => { pl.modified = Date.now(); S.playlists[pl.id] = pl; History.track('p', pl.id, pl, opt && opt.quiet); later('p' + pl.id, () => bp.call('save:playlist', pl).catch(e => UI.toast('Could not save: ' + e.message, 'error'))); };

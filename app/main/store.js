@@ -25,7 +25,7 @@ function readJSON(file, fallback) {
 
 // The Backgrounds folder that comes with ClearStage: made once, then it's a normal folder
 // (rename it, lock it or delete it - it isn't forced back).
-const BG_FOLDER = 'folder-backgrounds', BG_NAME = 'Backgrounds', BG_STOCK = 'folder-bg-stock', BG_STOCK_NAME = 'STOCK';
+const BG_FOLDER = 'folder-backgrounds', BG_NAME = 'Backgrounds', BG_STOCK = 'folder-bg-stock', BG_STOCK_NAME = 'STOCK', BG_PHOTOS = 'folder-bg-stock-photos', BG_VIDEOS = 'folder-bg-stock-videos';
 
 const DEFAULT_LIBRARY = () => ({
   folders: [],   // a fresh install starts with an empty library
@@ -218,4 +218,4 @@ class Store {
   loadSession() { return readJSON(path.join(this.userDataDir, 'session.json'), null); }
 }
 
-module.exports = { Store, writeAtomic, readJSON, BG_FOLDER, BG_NAME, BG_STOCK, BG_STOCK_NAME };
+module.exports = { Store, writeAtomic, readJSON, BG_FOLDER, BG_NAME, BG_STOCK, BG_STOCK_NAME, BG_PHOTOS, BG_VIDEOS };

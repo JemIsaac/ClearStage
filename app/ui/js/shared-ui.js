@@ -90,8 +90,11 @@
 
   // ---- Changes arriving from other PCs: update what's open without saving again ----
   SharedUI.apply = patch => {
-    for (const d of patch.docs || []) S.docs[d.id] = d;
-    for (const p of patch.playlists || []) S.playlists[p.id] = p;
+    // Never let an older copy arriving from sync replace something newer here (e.g. an item you've just
+    // dropped into a playlist whose save hasn't reached the disk yet): that made new items vanish.
+    const newer = (cur, inc) => cur && (cur.modified || 0) > (inc.modified || 0);
+    for (const d of patch.docs || []) { if (newer(S.docs[d.id], d) || (S.pendingSave && S.pendingSave('d' + d.id))) continue; S.docs[d.id] = d; }
+    for (const p of patch.playlists || []) { if (newer(S.playlists[p.id], p) || (S.pendingSave && S.pendingSave('p' + p.id))) continue; S.playlists[p.id] = p; }
     for (const id of patch.removeDocs || []) { delete S.docs[id]; S.goneDocs && S.goneDocs.add(id); }
     if ((patch.removeDocs || []).length || (patch.playlists || []).length) S.pruneGone && S.pruneGone();
     for (const id of patch.removePlaylists || []) delete S.playlists[id];
