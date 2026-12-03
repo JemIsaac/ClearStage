@@ -584,7 +584,7 @@
         h('div.row-flex.wrap', null, h('code.path', null, S.dataDir), h('button.btn.small', { onclick: () => bp.call('open:dataFolder') }, 'Open folder'),
           h('button.btn.small', { title: 'Copy everything to another folder and use it from there', onclick: async () => { if (await SharedUI.moveData()) repaint(); } }, 'Move…')),
         null));
-      p.appendChild(card('stockbg', 'Stock backgrounds', 'The backgrounds that come with ClearStage, in Library › BACKGROUNDS › Stock. This puts back any that were deleted and downloads their videos and pictures again if they’re missing. Your own backgrounds aren’t touched.',
+      p.appendChild(card('stockbg', 'Stock backgrounds', 'The backgrounds that come with ClearStage, in Library › BACKGROUNDS › STOCK. This puts back any that were deleted and downloads their videos and pictures again if they’re missing. Your own backgrounds aren’t touched.',
         h('div.row-flex', null, h('button.btn', { onclick: async e => {
           const b = e.currentTarget; b.disabled = true; b.textContent = 'Refreshing…';
           const r = await bp.call('bg:refresh');

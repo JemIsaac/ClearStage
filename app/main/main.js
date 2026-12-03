@@ -840,7 +840,7 @@ function handlePendingReset() {
 // Every background is added once only (remembered in library.bgSeeded), so deleting one keeps it gone,
 // and backgrounds added in a later version show up after updating. Fixed ids keep PCs from making copies.
 // New backgrounds (first run, or an update that ships more) need the folder; if it was deleted, it's made again.
-// The backgrounds that ship with ClearStage live in their own folder, BACKGROUNDS › Stock.
+// The backgrounds that ship with ClearStage live in their own folder, BACKGROUNDS › STOCK.
 function ensureBgFolder() {
   const lib = store.loadAll().library;
   lib.folders = lib.folders || [];
@@ -849,8 +849,9 @@ function ensureBgFolder() {
   const stock = lib.folders.find(f => f.id === BG_STOCK);
   if (!stock) { const i = lib.folders.findIndex(f => f.id === BG_FOLDER); lib.folders.splice(i + 1, 0, { id: BG_STOCK, name: BG_STOCK_NAME, builtin: true, parentId: BG_FOLDER }); changed = true; }
   else if (stock.parentId !== BG_FOLDER && lib.folders.some(f => f.id === BG_FOLDER)) { stock.parentId = BG_FOLDER; changed = true; }
+  if (stock && stock.name === 'Stock') { stock.name = BG_STOCK_NAME; changed = true; }   // was 'Stock' in 0.36
   if (changed) store.saveLibrary(lib);
-  // Once: stock backgrounds added by older versions move from BACKGROUNDS into BACKGROUNDS › Stock
+  // Once: stock backgrounds added by older versions move from BACKGROUNDS into BACKGROUNDS › STOCK
   if (!lib.bgStockMoved) {
     for (const f of fs.readdirSync(store.p('docs')).filter(n => n.startsWith('bg-') && n.endsWith('.json'))) {
       const d = require('./store').readJSON(store.p('docs', f), null);

@@ -25,7 +25,7 @@ If the install stops with an error, the message says why, and a log is saved in 
 2. **Drag files into the playlist.** You can drop PowerPoint, PDF, Word, photos, videos, music and SongSelect lyric files. Everything is *copied* into ClearStage, so files never go missing.
    - Drop files onto a **section header** to add them to that section.
    - Drop onto a **Library folder** to keep something for reuse (logos, the school song, title slides).
-   - **Backgrounds:** the photos and looping videos that come with ClearStage are in **BACKGROUNDS › Stock**. If any go missing, Settings → Backups & data → **Refresh stock backgrounds** puts them back.
+   - **Backgrounds:** the photos and looping videos that come with ClearStage are in **BACKGROUNDS › STOCK**. If any go missing, Settings → Backups & data → **Refresh stock backgrounds** puts them back.
    - **Folders can go inside folders:** drag a folder onto another, or right-click a folder → **New folder inside** or **Move into**. They nest the same way in the Library folder in File Explorer.
    - **The Library folder in File Explorer** stays in step with ClearStage. Delete a folder there and it leaves ClearStage too: the folder, anything inside it and its items go to **Settings → Recycle bin** (and Windows' Recycle Bin), so you can bring it back. Items still used in a playlist stay in that playlist.
    - **Picking several Library items:** Shift-click picks everything between two items; Ctrl-click adds or removes one. Then drag them into the playlist or onto a folder, or right-click to add, move, copy or delete them together. (The playlist, slides and Recycle bin work the same way.)
