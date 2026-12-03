@@ -6,6 +6,7 @@
 
   // ---- Output button: shows where the output goes; its menu picks the screens ----
   UO.paint = () => {
+    if (window.Live && Live.paintOff) setTimeout(Live.paintOff, 0);
     const b = document.getElementById('outputBtn'); if (!b) return;
     const st = UO.state;
     const remote = !!(st.connected || st.problem) && st.name && !st.ended;

@@ -312,6 +312,12 @@
     }
   }
 
+  // No output anywhere (this PC's output off, no other PC showing it): a faint cross over the preview
+  Live.paintOff = () => {
+    const box = document.querySelector('#livePreview') && document.querySelector('#livePreview').parentElement; if (!box) return;
+    const st = window.UO && UO.state, remote = !!(st && st.connected && st.name && !st.ended && st.remoteOpen !== false);
+    box.classList.toggle('out-off', !S.outputOpen && !remote);
+  };
   // ---- Right panel ----
   Live.renderPanel = () => {
     const L = S.layers;
@@ -321,6 +327,7 @@
     // Output off but media still playing on this PC: the preview plays too (silently), kept in step with what's playing
     const pvLive = !S.outputOpen && !!S.previewOut;
     if (pv) pv.parentElement.classList.toggle('preview-only', pvLive);
+    Live.paintOff();
     try { liveSig = JSON.stringify([pvLive ? 'pv' : '', L.test || '', L.slide ? [L.slide.slide, L.slide.footer] : 0, L.media ? [L.media.doc.id, L.media.doc.modified || 0] : 0, L.overlay ? L.overlay.slide : 0, L.slide || L.media || L.test ? '' : [S.campus, S.library.logo, (S.campusObj && S.campusObj() || {}).logo]]); } catch (e) { liveSig = String(Math.random()); }
     if (pv && pv.__sig === liveSig) {
       pv.classList.toggle('black', !!L.black);

@@ -338,20 +338,49 @@
         S.emit('playlist'); G.render();
       });
     }
-    // Drop a photo or video on a photo/video item to layer it on top (becomes one slide with layers).
+    // Drag onto a photo/video item: the middle merges (what you drag goes behind it as a layer),
+    // the left part puts it before this item, the right part after it.
     if (entry && Importer.canMerge(doc)) {
-      block.appendChild(h('div.drop-tag', null, UI.icon('layers', 14), ' Layer on top of “' + doc.name + '”'));
+      const tag = h('div.drop-tag');
+      block.appendChild(tag); block.classList.add('media-drop');
+      const zoneOf = e => {
+        const card = block.querySelector('.thumb') || block, r = card.getBoundingClientRect();
+        const x = (e.clientX - r.left) / r.width;
+        return x < 0.28 ? 'before' : x > 0.72 ? 'after' : 'merge';
+      };
+      const canMove = e => { const t = [...e.dataTransfer.types]; return Importer.isFileDrag(t) || t.includes('application/x-bp-entry') || t.includes('application/x-bp-doc') || t.includes('application/x-bp-docs'); };
+      const clear = () => block.classList.remove('drop-target', 'zone-before', 'zone-after');
       block.addEventListener('dragover', e => {
-        if (!Importer.dragMerges(e, doc)) return;
+        const moving = Importer.drag && Importer.drag.entryIds && Importer.drag.entryIds.includes(entry.id);
+        if (moving || G.peeking()) return;
+        let z = zoneOf(e);
+        if (z === 'merge' && !Importer.dragMerges(e, doc)) z = null;
+        if (!z || (z !== 'merge' && !canMove(e))) { clear(); return; }
         e.preventDefault(); e.stopPropagation();
-        document.querySelectorAll('.doc-block.drop-target').forEach(b => b !== block && b.classList.remove('drop-target'));
-        block.classList.add('drop-target'); hideLine();
+        document.querySelectorAll('.doc-block.drop-target, .doc-block.zone-before, .doc-block.zone-after').forEach(b => b !== block && b.classList.remove('drop-target', 'zone-before', 'zone-after'));
+        hideLine();
+        block.classList.toggle('drop-target', z === 'merge'); block.classList.toggle('zone-before', z === 'before'); block.classList.toggle('zone-after', z === 'after');
+        { const c = (block.querySelector('.thumb') || block).getBoundingClientRect(), b = block.getBoundingClientRect(); tag.style.left = (c.left - b.left + (z === 'before' ? 0 : z === 'after' ? c.width : c.width / 2)) + 'px'; tag.style.top = (c.top - b.top + 10) + 'px'; tag.style.transform = z === 'before' ? 'translateX(8px)' : z === 'after' ? 'translateX(calc(-100% - 8px))' : 'translateX(-50%)'; }
+        tag.innerHTML = ''; tag.append(UI.icon(z === 'merge' ? 'layers' : 'plus', 14), z === 'merge' ? ' Merge: goes behind “' + doc.name + '”' : z === 'before' ? ' Move before' : ' Move after');
       });
-      block.addEventListener('dragleave', e => { if (!block.contains(e.relatedTarget)) block.classList.remove('drop-target'); });
+      block.addEventListener('dragleave', e => { if (!block.contains(e.relatedTarget)) clear(); });
       block.addEventListener('drop', async e => {
-        if (!block.classList.contains('drop-target')) return;
-        e.preventDefault(); e.stopPropagation(); block.classList.remove('drop-target');
-        await Importer.mergeOnto(doc, entry.id, e);
+        const z = block.classList.contains('drop-target') ? 'merge' : block.classList.contains('zone-before') ? 'before' : block.classList.contains('zone-after') ? 'after' : null;
+        clear(); if (!z) return;
+        e.preventDefault(); e.stopPropagation();
+        if (z === 'merge') return Importer.mergeOnto(doc, entry.id, e);
+        const pl = S.playlist(); let to = pl.entries.findIndex(x => x.id === entry.id) + (z === 'after' ? 1 : 0);
+        const moving = (e.dataTransfer.getData('application/x-bp-entries') || e.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
+        const libIds = (e.dataTransfer.getData('application/x-bp-docs') || e.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(id => S.docs[id]);
+        if (moving.length) {
+          const ms = moving.map(id => pl.entries.find(x => x.id === id)).filter(Boolean);
+          for (const m of ms) { const k = pl.entries.indexOf(m); pl.entries.splice(k, 1); if (k < to) to--; }
+          pl.entries.splice(to, 0, ...ms); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid'); return;
+        }
+        if (libIds.length) return S.insertDocs(libIds.map(id => S.docs[id]), { index: to });
+        const paths = await Importer.dropPaths(e); if (!paths.length) return;
+        const docs = await Importer.importForPlaylist(paths, { scope: 'playlist' });
+        if (docs.length) S.insertDocs(docs, { index: to });
       });
     }
     // Drop photos, videos or slides on a presentation to add them to it (it lights up to show where they'll go).

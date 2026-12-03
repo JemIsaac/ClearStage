@@ -8,7 +8,7 @@
     else { await bp.call('output:open'); S.outputOpen = true; }
     App.paintOutputBtn();
   };
-  App.paintOutputBtn = () => { const b = $('#outputBtn'); b.classList.toggle('on', !!S.outputOpen); b.textContent = S.outputOpen ? 'Output on' : 'Output off'; };
+  App.paintOutputBtn = () => { const b = $('#outputBtn'); b.classList.toggle('on', !!S.outputOpen); b.textContent = S.outputOpen ? 'Output on' : 'Output off'; if (window.Live && Live.paintOff) Live.paintOff(); };
   App.paintSync = () => {
     const d = $('#syncDot'); const st = (window.SharedUI && SharedUI.status) || {};
     d.className = 'status-dot ' + (st.state || 'off');

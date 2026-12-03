@@ -119,8 +119,8 @@
   };
 
   // ---- Layer a photo or video on top of another one ----
-  // Dropping onto a photo/video item turns it into a one-slide presentation: the item stays at the back,
-  // what was dropped sits on top (transparent PNGs show through). Restack it in the editor's Layers list.
+  // Dropping onto a photo/video item turns it into a one-slide presentation with both as layers:
+  // what was dropped goes to the back, the item it landed on stays in front. Restack in the editor's Layers list.
   Importer.canMerge = d => isVisual(d) && !(window.Music && Music.isPlaylist && Music.isPlaylist(d));
   Importer.dragMerges = (ev, target) => {
     if (!Importer.canMerge(target)) return false;
@@ -145,8 +145,9 @@
       const rest = docs.filter(d => !isVisual(d)); if (rest.length) S.insertDocs(rest);
     }
     if (!tops.length) return false;
+    // What you dragged goes to the back; the item you dropped it on stays in front (restack in the editor's Layers list)
     const base = Importer.slideFromMedia(target); base.elements[0].name = target.name; delete base.elements[0].locked;
-    base.elements.push(...tops.map(layerOf));
+    base.elements.unshift(...tops.map(layerOf));
     const pres = M.newPresentation(target.name, { scope: 'playlist' });
     pres.slides = [base]; pres.transition = target.transition;
     S.saveDoc(pres);
@@ -154,7 +155,7 @@
     if (en) { en.docId = pres.id; }
     else S.insertDocs([pres]);
     if (pl) { pl.entries = pl.entries.filter(x => !moved.includes(x.id)); S.savePlaylist(pl); }
-    UI.toast('Layered ' + tops.map(d => '“' + d.name + '”').join(', ') + ' on top of “' + target.name + '”', '', { label: 'Edit layers', fn: () => Editor.open(pres.id, { slideIndex: 0 }) });
+    UI.toast('Put ' + tops.map(d => '“' + d.name + '”').join(', ') + ' behind “' + target.name + '”', '', { label: 'Edit layers', fn: () => Editor.open(pres.id, { slideIndex: 0 }) });
     S.emit('playlist'); S.emit('grid');
     return true;
   };
