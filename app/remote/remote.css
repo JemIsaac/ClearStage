@@ -130,3 +130,6 @@ textarea.in { resize: none; }
 .ws-more[open] summary { opacity: 1; }
 .ws-more .muted { text-align: center; margin: 0 0 8px; }
 .ws-more .chips { justify-content: center; }
+
+.sheet-tip { font-size: 13px; line-height: 1.4; opacity: .7; padding: 10px 6px 4px; }
+#wsBtn { cursor: pointer; }

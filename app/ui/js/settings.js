@@ -418,6 +418,13 @@
         const urlRow = (n, main) => h('div.remote-url' + (main ? '.main' : ''), null, h('code', null, withPin(n.url)), n.name ? h('span.hint', null, n.name) : null, h('button.btn.small', { onclick: () => { navigator.clipboard.writeText(withPin(n.url)); toast('Copied'); } }, 'Copy'));
         c.appendChild(h('p', null, 'Open this on a phone or tablet:'));
         c.appendChild(urlRow(nets[0], true));
+        // No IP needed: the PC answers to a name, and the phone remote lists every ClearStage PC it can find
+        if (info.localNames && info.localNames.length) {
+          c.appendChild(h('p.hint', null, 'Or on the same Wi-Fi, without the numbers (iPhone, iPad and most Android phones):'));
+          c.appendChild(urlRow({ url: 'http://' + info.localNames[1] + ':' + info.port + '/', name: 'this PC' }));
+          c.appendChild(urlRow({ url: 'http://' + info.localNames[0] + ':' + info.port + '/', name: 'any ClearStage PC' }));
+          c.appendChild(h('p.hint', null, 'On the phone, tap the name at the top of the remote to see every ClearStage PC on the network and switch between them.'));
+        }
         if (nets.length > 1) { const more = h('details.remote-more', null, h('summary', null, 'Other addresses on this PC (' + (nets.length - 1) + ')')); nets.slice(1).forEach(n => more.appendChild(urlRow(n))); c.appendChild(more); }
         // Live status: has any phone actually reached this PC?
         const status = h('div.remote-status');

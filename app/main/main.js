@@ -330,10 +330,19 @@ function setWatches(list) {
 }
 
 // ---------- Remote ----------
+let discovery = null;
 async function startRemote() {
   const r = store.settings.remote || {};
-  if (!r.enabled && !(store.settings.uo || {}).allow) { remote.stop(); return remote.info(); }
-  try { return await remote.start(r.port || defaultPort()); }
+  if (!r.enabled && !(store.settings.uo || {}).allow) { remote.stop(); if (discovery) discovery.stop(); return remote.info(); }
+  try {
+    const info = await remote.start(r.port || defaultPort());
+    // Let phones find this PC by name, and see the other ClearStage PCs on the network
+    try {
+      if (!discovery) { const { Discovery } = require('./discovery'); const { lanList } = require('./remote'); discovery = new Discovery({ lanList, log, getInfo: () => ({ name: shared.pcName(), port: remote.port, version: app.getVersion(), pin: !!(store.settings.remote || {}).pin }) }); remote.getPeers = () => discovery.list(); remote.getLocalNames = () => discovery.names(); }
+      if (r.enabled) discovery.start(); else discovery.stop();
+    } catch (e) { log('discovery', e.message); }
+    return Object.assign(info, discovery && r.enabled ? { localNames: discovery.names() } : {});
+  }
   catch (e) { log('remote', e); return Object.assign(remote.info(), { error: 'Port ' + (r.port || defaultPort()) + ' is busy. Choose another in Settings.' }); }
 }
 
@@ -369,7 +378,8 @@ $exe=${psq(process.execPath)}
 Get-NetFirewallApplicationFilter -Program $exe | Get-NetFirewallRule | Where-Object { $_.Direction -eq 'Inbound' -and $_.Action -eq 'Block' } | Remove-NetFirewallRule
 Remove-NetFirewallRule -DisplayName 'ClearStage Remote*'
 New-NetFirewallRule -DisplayName 'ClearStage Remote (app)' -Direction Inbound -Action Allow -Program $exe -Profile Any | Out-Null
-New-NetFirewallRule -DisplayName 'ClearStage Remote (port ${port})' -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${port} -Profile Any | Out-Null`;
+New-NetFirewallRule -DisplayName 'ClearStage Remote (port ${port})' -Direction Inbound -Action Allow -Protocol TCP -LocalPort ${port} -Profile Any | Out-Null
+New-NetFirewallRule -DisplayName 'ClearStage Remote (finding PCs)' -Direction Inbound -Action Allow -Protocol UDP -LocalPort 8766,5353 -Profile Any | Out-Null`;
   const enc = Buffer.from(inner, 'utf16le').toString('base64');
   const out = await runPS(`try { Start-Process powershell.exe -Verb RunAs -Wait -WindowStyle Hidden -ArgumentList '-NoProfile','-ExecutionPolicy','Bypass','-EncodedCommand','${enc}' -ErrorAction Stop; 'ok' } catch { 'cancelled' }`, 120000);
   const after = await firewallCheck();
@@ -1020,6 +1030,7 @@ app.whenReady().then(async () => {
     getMediaDir: () => store.dataDir,
     getState: () => Object.assign({}, remoteSnapshot, { live: liveState.payload, output: lastOutputStatus }),
     getPin: () => (store.settings.remote || {}).pin || '',
+    getName: () => shared.pcName(),
     onCommand: cmd => { sendOp('remote:cmd', cmd); return { ok: true }; },
     getPhoneEnabled: () => !!(store.settings.remote || {}).enabled,
     getUO: () => ({ allow: !!(store.settings.uo || {}).allow, pin: (store.settings.uo || {}).pin || '', name: shared ? shared.pcName() : '', version: app.getVersion() }),

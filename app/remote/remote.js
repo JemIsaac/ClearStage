@@ -44,10 +44,30 @@
   }
   const closeSheet = () => { $('sheet').hidden = true; };
 
+  // ---------- other ClearStage PCs on this network ----------
+  // Tap the name at the top: this PC, plus every other ClearStage PC this one can hear, to switch to.
+  let pcName = '';
+  const remember = list => { try { localStorage.setItem('cs-peers', JSON.stringify(list)); } catch (e) {} };
+  const remembered = () => { try { return JSON.parse(localStorage.getItem('cs-peers') || '[]'); } catch (e) { return []; } };
+  async function showPCs() {
+    const r = await fetch('/api/peers').then(x => x.json()).catch(() => null);
+    const peers = r ? r.peers : remembered();
+    if (r) remember(peers);
+    const items = [{ label: (pcName || 'This PC') + ' (connected)', on: true, onClick: () => {} }];
+    for (const p of peers) items.push({ label: p.name + (p.pin ? ' · PIN' : ''), onClick: () => { location.href = p.url; } });
+    if (!peers.length) items.push({ label: 'No other ClearStage PCs found on this network', onClick: () => {} });
+    sheet('ClearStage PCs', items);
+    const box = $('sheetBox');
+    const tip = h('div.sheet-tip', null, 'Tip: on this Wi-Fi you can also open ', h('b', null, (r && r.names && r.names[0] ? r.names[0] : 'clearstage.local') + ':' + (location.port || '80')), ' in the browser instead of typing an address. Add it to your home screen to come back quickly.');
+    box.insertBefore(tip, box.lastChild);
+  }
+  $('wsBtn').addEventListener('click', showPCs);
+
   // ---------- connection ----------
   async function start() {
     const hello = await fetch('/api/hello' + (pin ? '?pin=' + encodeURIComponent(pin) : '')).then(r => r.json()).catch(() => null);
-    if (!hello) { $('campus').textContent = 'Can’t reach ClearStage'; $('dot').className = 'dot off'; setTimeout(start, 2000); return; }
+    if (hello && hello.name) pcName = hello.name;
+    if (!hello) { $('campus').textContent = 'Can’t reach ClearStage · tap for other PCs'; $('dot').className = 'dot off'; setTimeout(start, 2000); return; }
     if (hello.needsPin && !hello.ok) return askPin();
     $('pin').hidden = true;
     await load();

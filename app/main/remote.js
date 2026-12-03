@@ -98,7 +98,7 @@ class RemoteServer {
     if (!type) return json(404, { error: 'not found' });
     return json(200, (await this.onUO(type, msg, from)) || { ok: true });
   }
-  info() { const nets = lanList(); return { running: !!this.server, port: this.port, urls: nets.map(a => 'http://' + a.address + ':' + this.port + '/'), nets: nets.map(a => ({ url: 'http://' + a.address + ':' + this.port + '/', name: a.name, wifi: a.wifi })), clients: this.clients.size, seen: this.seen }; }
+  info() { const nets = lanList(); return { localNames: this.server && this.getLocalNames ? this.getLocalNames() : [], running: !!this.server, port: this.port, urls: nets.map(a => 'http://' + a.address + ':' + this.port + '/'), nets: nets.map(a => ({ url: 'http://' + a.address + ':' + this.port + '/', name: a.name, wifi: a.wifi })), clients: this.clients.size, seen: this.seen }; }
 
   authed(req) {
     const pin = this.getPin();
@@ -130,7 +130,9 @@ class RemoteServer {
       const name = path.basename(p);
       return this.file(res, path.join(this.getMediaDir(), base, name), req);
     }
-    if (p === '/api/hello') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ needsPin: !!this.getPin(), ok: this.authed(req) })); }
+    if (p === '/api/hello') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ needsPin: !!this.getPin(), ok: this.authed(req), name: this.getName ? this.getName() : '' })); }
+    // Other ClearStage PCs on this network (names and addresses only), so the phone can switch PCs without typing an IP
+    if (p === '/api/peers') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ peers: this.getPeers ? this.getPeers() : [], names: this.getLocalNames ? this.getLocalNames() : [] })); }
     if (!this.authed(req)) { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end('{"error":"pin"}'); }
     if (p === '/api/state') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.getState())); }
     if (p === '/api/events') {
