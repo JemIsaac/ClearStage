@@ -308,18 +308,26 @@
     block.append(head, grid);
     // Rearrange slides: drag a slide between others (in this or another presentation).
     if (doc.type !== 'media') {
+      // Middle of a slide = merge (what you drag goes behind it); left / right side = put it before / after
       grid.addEventListener('dragover', e => {
         const g = Importer.drag;
-        if (!g || g.kind !== 'slide' || (g.docId !== doc.id && !Importer.canTakeSlides(doc)) || (g.docId === doc.id && doc.arrangement)) return;
+        const spot = slideSpot(grid, e);
+        if (spot && spot.merge && Importer.dragMergesSlide(e, doc, +spot.card.dataset.index)) {
+          e.preventDefault(); e.stopPropagation();
+          hideLine(); block.classList.remove('drop-target');
+          clearSlideMarks(); spot.card.classList.add('merge-x'); return;
+        }
+        if (!g || g.kind !== 'slide' || (g.docId !== doc.id && !Importer.canTakeSlides(doc)) || (g.docId === doc.id && doc.arrangement)) { clearSlideMarks(); return; }
         e.preventDefault(); e.stopPropagation();
         hideLine(); block.classList.remove('drop-target');
-        const spot = slideSpot(grid, e);
         clearSlideMarks();
         if (spot) spot.card.classList.add(spot.after ? 'drop-after-x' : 'drop-before-x');
       });
       grid.addEventListener('dragleave', e => { if (!grid.contains(e.relatedTarget)) clearSlideMarks(); });
       grid.addEventListener('drop', e => {
         const g = Importer.drag;
+        const mc = grid.querySelector('.thumb.merge-x');
+        if (mc) { e.preventDefault(); e.stopPropagation(); clearSlideMarks(); Importer.mergeIntoSlide(doc, +mc.dataset.index, e); return; }
         if (!g || g.kind !== 'slide') return;
         e.preventDefault(); e.stopPropagation();
         const spot = slideSpot(grid, e); clearSlideMarks();
@@ -613,7 +621,7 @@
     G.markLive();
   });
   // ---- Drop position helpers ----
-  function clearSlideMarks() { document.querySelectorAll('.drop-before-x,.drop-after-x').forEach(c => c.classList.remove('drop-before-x', 'drop-after-x')); }
+  function clearSlideMarks() { document.querySelectorAll('.drop-before-x,.drop-after-x,.merge-x').forEach(c => c.classList.remove('drop-before-x', 'drop-after-x', 'merge-x')); }
   // Nearest slide card to the pointer, and whether to drop after it.
   function slideSpot(thumbsEl, e) {
     let best = null, bestD = Infinity;
@@ -622,7 +630,7 @@
       const dx = e.clientX < r.left ? r.left - e.clientX : e.clientX > r.right ? e.clientX - r.right : 0;
       const dy = e.clientY < r.top ? r.top - e.clientY : e.clientY > r.bottom ? e.clientY - r.bottom : 0;
       const d = dx * dx + dy * dy * 4;
-      if (d < bestD) { bestD = d; best = { card: c, after: e.clientX > r.left + r.width / 2 }; }
+      if (d < bestD) { const fx = (e.clientX - r.left) / r.width; bestD = d; best = { card: c, after: fx > 0.5, merge: !d && fx >= 0.28 && fx <= 0.72 }; }
     }
     return best;
   }

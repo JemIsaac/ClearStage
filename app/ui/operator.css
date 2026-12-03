@@ -1436,3 +1436,10 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .preview-box.out-off::before { content: ''; position: absolute; inset: 0; z-index: 4; pointer-events: none; border-radius: inherit;
   background: linear-gradient(to top right, transparent calc(50% - 1.5px), rgba(200,205,215,.16) calc(50% - 1.5px), rgba(200,205,215,.16) calc(50% + 1.5px), transparent calc(50% + 1.5px)),
               linear-gradient(to bottom right, transparent calc(50% - 1.5px), rgba(200,205,215,.16) calc(50% - 1.5px), rgba(200,205,215,.16) calc(50% + 1.5px), transparent calc(50% + 1.5px)); }
+
+/* Dropping onto the middle of a slide merges: what you drag goes behind it */
+.thumb.merge-x { outline: 2px dashed var(--accent); outline-offset: -2px; position: relative; }
+.thumb.merge-x::before { content: 'Merge: goes behind'; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 6; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; white-space: nowrap; pointer-events: none; }
+.thumb.drop-before-x::after, .thumb.drop-after-x::after { content: ''; position: absolute; top: 3px; bottom: 3px; width: 5px; border-radius: 2px; background: var(--accent); z-index: 6; }
+.thumb.drop-before-x::after { left: 3px; } .thumb.drop-after-x::after { right: 3px; }
+.thumb.drop-before-x, .thumb.drop-after-x { position: relative; }

@@ -128,6 +128,7 @@
     if (Importer.isFileDrag(types)) return true;
     const g = Importer.drag; if (!g) return false;
     if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]) && id !== target.id);
+    if (g.kind === 'slide') return !!(S.docs[g.docId] && S.docs[g.docId].slides[g.index]);
     return false;
   };
   const layerOf = d => { const el = JSON.parse(JSON.stringify(Importer.slideFromMedia(d).elements[0])); el.id = M.uid('e'); el.name = d.name; delete el.locked; return el; };
@@ -135,6 +136,15 @@
     const entryIds = (ev.dataTransfer.getData('application/x-bp-entries') || ev.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
     const docIds = (ev.dataTransfer.getData('application/x-bp-docs') || ev.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(Boolean);
     let tops = [], moved = [];
+    // A slide dragged out of a presentation: all of its layers go behind
+    const slideRef = ev.dataTransfer.getData('application/x-bp-slide');
+    if (slideRef) {
+      const taken = takeSlide(slideRef); if (!taken) return false;
+      const base = Importer.slideFromMedia(target); base.elements[0].name = target.name; delete base.elements[0].locked;
+      base.elements.unshift(...taken.elements);
+      if (taken.background && taken.background.image) base.background = taken.background;
+      return finishMerge(target, entryId, base, '“' + (taken.label || 'the slide') + '”', []);
+    }
     if (entryIds.length) for (const id of entryIds) { const en = S.entry(id), d = en && S.docs[en.docId]; if (isVisual(d) && d.id !== target.id && id !== entryId) { tops.push(d); moved.push(id); } }
     else if (docIds.length) tops = docIds.map(id => S.docs[id]).filter(d => isVisual(d) && d.id !== target.id);
     else {
@@ -148,6 +158,9 @@
     // What you dragged goes to the back; the item you dropped it on stays in front (restack in the editor's Layers list)
     const base = Importer.slideFromMedia(target); base.elements[0].name = target.name; delete base.elements[0].locked;
     base.elements.unshift(...tops.map(layerOf));
+    return finishMerge(target, entryId, base, tops.map(d => '“' + d.name + '”').join(', '), moved);
+  };
+  function finishMerge(target, entryId, base, what, moved) {
     const pres = M.newPresentation(target.name, { scope: 'playlist' });
     pres.slides = [base]; pres.transition = target.transition;
     S.saveDoc(pres);
@@ -155,7 +168,49 @@
     if (en) { en.docId = pres.id; }
     else S.insertDocs([pres]);
     if (pl) { pl.entries = pl.entries.filter(x => !moved.includes(x.id)); S.savePlaylist(pl); }
-    UI.toast('Put ' + tops.map(d => '“' + d.name + '”').join(', ') + ' behind “' + target.name + '”', '', { label: 'Edit layers', fn: () => Editor.open(pres.id, { slideIndex: 0 }) });
+    UI.toast('Put ' + what + ' behind “' + target.name + '”', '', { label: 'Edit layers', fn: () => Editor.open(pres.id, { slideIndex: 0 }) });
+    S.emit('playlist'); S.emit('grid');
+    return true;
+  }
+  // Take a slide out of its presentation (the item goes if that was its last slide); returns copies of its layers
+  function takeSlide(ref, keepDoc) {
+    const [did, si] = String(ref).split(':'); const src = S.docs[did]; const sl = src && src.slides[+si]; if (!sl) return null;
+    const out = { label: sl.label, background: sl.background, elements: (sl.elements || []).map(e => { const c = JSON.parse(JSON.stringify(e)); c.id = M.uid('e'); delete c.locked; return c; }) };
+    src.slides.splice(+si, 1); S.saveDoc(src);
+    if (!src.slides.length && src.id !== keepDoc) { const en = S.playlist() && S.playlist().entries.find(x => x.docId === src.id); if (en) S.removeEntry(en.id); }
+    return out;
+  }
+  // Drop onto the middle of a slide: what you dragged (a slide, photo or video) goes behind that slide's layers
+  Importer.dragMergesSlide = (ev, doc, idx) => {
+    const g = Importer.drag; if (!g || !Importer.canTakeSlides(doc) || !doc.slides[idx]) return false;
+    if (g.kind === 'slide') return !(g.docId === doc.id && g.index === idx);
+    if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]));
+    return Importer.isFileDrag(ev.dataTransfer.types);
+  };
+  Importer.mergeIntoSlide = async (doc, idx, ev) => {
+    const target = doc.slides[idx]; if (!target) return false;
+    let layers = [], what = '', bg = null;
+    const slideRef = ev.dataTransfer.getData('application/x-bp-slide');
+    const entryIds = (ev.dataTransfer.getData('application/x-bp-entries') || ev.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
+    const docIds = (ev.dataTransfer.getData('application/x-bp-docs') || ev.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(Boolean);
+    if (slideRef) {
+      const [did, si] = slideRef.split(':'); if (did === doc.id && +si === idx) return false;
+      const taken = takeSlide(slideRef, doc.id); if (!taken) return false;
+      layers = taken.elements; what = 'that slide'; if (taken.background && taken.background.image && !(target.background && target.background.image)) bg = taken.background;
+    } else {
+      let docs = [];
+      if (entryIds.length) { const pl = S.playlist(); for (const id of entryIds) { const en = S.entry(id), d = en && S.docs[en.docId]; if (isVisual(d)) { docs.push(d); pl.entries = pl.entries.filter(x => x.id !== id); } } S.savePlaylist(pl); }
+      else if (docIds.length) docs = docIds.map(id => S.docs[id]).filter(isVisual);
+      else { const paths = await Importer.dropPaths(ev); if (!paths.length) return false; const imp = await Importer.importPaths(paths, { scope: 'playlist', noSave: true }); imp.forEach(d => S.saveDoc(d)); docs = imp.filter(isVisual); }
+      layers = docs.map(layerOf); what = docs.map(d => '“' + d.name + '”').join(', ');
+    }
+    if (!layers.length) return false;
+    const slide = doc.slides.find(s => s === target) || target;
+    slide.elements = [...layers, ...(slide.elements || [])];
+    if (bg) slide.background = bg;
+    S.saveDoc(doc);
+    const at = doc.slides.indexOf(slide);
+    UI.toast('Put ' + what + ' behind slide ' + (at + 1) + ' of “' + doc.name + '”', '', { label: 'Edit layers', fn: () => Editor.open(doc.id, { slideIndex: at }) });
     S.emit('playlist'); S.emit('grid');
     return true;
   };
