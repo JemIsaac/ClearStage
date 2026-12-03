@@ -159,7 +159,7 @@ class LibraryMirror {
       for (const k of Object.keys(mf.dirs).filter(k => k.startsWith('f:')).sort((a, b) => mf.dirs[a].rel.split('/').length - mf.dirs[b].rel.split('/').length)) {   // outer folders first
         const e = mf.dirs[k], id = k.slice(2), f = lib.folders.find(x => x.id === id); if (!f || !mf.dirs[k]) continue;
         if (disk.dirs[e.rel]) continue;
-        const moved = byIno(disk.dirs, e.ino);
+        const moved = e.ino && e.ino !== '0' ? byIno(disk.dirs, e.ino) : null;
         if (fixedFolder(f)) {   // locked / Backgrounds: put back under its own name below (deleted files are written again)
           if (moved) { for (const fe of [...Object.values(mf.files), ...Object.values(mf.dirs).filter(x => x !== e)]) if (fe.rel.startsWith(e.rel + '/')) fe.rel = moved + fe.rel.slice(e.rel.length); e.rel = moved; }
           continue;
@@ -194,7 +194,8 @@ class LibraryMirror {
       }
       // 2. New folders made in File Explorer
       for (const rel of Object.keys(disk.dirs).sort((a, b) => disk.dirs[a].depth - disk.dirs[b].depth)) {
-        if (Object.values(mf.dirs).some(e => e.rel === rel || e.ino === disk.dirs[rel].ino)) continue;
+        const ino = disk.dirs[rel].ino, realIno = ino && ino !== '0';   // some drives report no file id: then go by name only
+        if (Object.values(mf.dirs).some(e => e.rel === rel || (realIno && e.ino === ino))) continue;
         if (mf.removed[rel] || Object.keys(mf.removed).some(r => rel.startsWith(r + '/'))) continue;
         const slash = rel.lastIndexOf('/'), parentRel = slash > 0 ? rel.slice(0, slash) : '';
         const pid = parentRel ? folderAt(parentRel) : null;

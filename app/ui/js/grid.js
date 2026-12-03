@@ -32,6 +32,18 @@
     input.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(true));
   };
+  // "Library › SONGS › CHRISTMAS" above the slide area; each part opens that folder
+  G.crumbs = (f, docName) => {
+    const chain = window.Library && Library.ancestors ? [...Library.ancestors(f).reverse(), f] : [f];
+    const box = h('span.crumbs', null, h('button.crumb', { title: 'Close the Library view', onclick: G.closePreview }, 'Library'));
+    chain.forEach((x, i) => {
+      box.append(h('span.crumb-sep', null, '›'));
+      const last = i === chain.length - 1 && !docName;
+      box.append(last ? h('span.crumb.here', null, UI.icon('folderOpen', 14), x.name) : h('button.crumb', { onclick: () => { if (window.Library) { Library.open[x.id] = true; Library.render(); } G.previewFolder(x.id); } }, UI.icon('folder', 14), x.name));
+    });
+    if (docName) box.append(h('span.crumb-sep', null, '›'), h('span.crumb.here', null, docName));
+    return box;
+  };
   G.closePreview = () => { if (!G.peeking()) return false; G.previewDoc = null; G.previewFolderId = null; G.render(); return true; };
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && G.peeking() && !document.querySelector('.modal-bg, .modal, .menu')) { G.closePreview(); } });
 
@@ -371,11 +383,36 @@
     if (G.previewFolderId && (!pf || G.previewKey !== selKey())) G.previewFolderId = null;
     if (G.previewFolderId) {
       const items = Object.values(S.docs).filter(d => d.scope === 'library' && d.folderId === pf.id && S.docVisible(d)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+      const subs = S.library.folders.filter(f => !f.type && f.parentId === pf.id && S.folderVisible(f));
       title.innerHTML = '';
-      title.append(h('span.muted', null, 'Library · '), UI.icon('folder', 15), ' ', pf.name, h('span.muted', { style: { marginLeft: '8px' } }, items.length + ' item' + (items.length === 1 ? '' : 's')),
+      // Breadcrumbs: Library › SONGS › CHRISTMAS — click any part to go there
+      title.append(G.crumbs(pf), h('span.muted', { style: { marginLeft: '8px' } }, [subs.length ? subs.length + ' folder' + (subs.length === 1 ? '' : 's') : '', items.length ? items.length + ' item' + (items.length === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || 'Empty'),
         items.length ? h('button.btn.small', { style: { marginLeft: '12px' }, onclick: () => { G.previewFolderId = null; S.insertDocs(items); G.render(); } }, 'Add all to playlist') : null,
         h('button.btn.small.ghost', { title: 'Or press Esc, or click anything in the playlist', onclick: G.closePreview }, '✕ Close'));
-      if (!items.length) {
+      // Folders inside it, like File Explorer: click to open, drop things on them
+      if (subs.length) {
+        const ftiles = h('div.folder-tiles');
+        for (const f of subs) {
+          const n = (function count(id, seen = new Set()) { if (seen.has(id)) return 0; seen.add(id); return Object.values(S.docs).filter(d => d.scope === 'library' && d.folderId === id).length + S.library.folders.filter(x => !x.type && x.parentId === id).reduce((a, x) => a + count(x.id, seen), 0); })(f.id);
+          const kids = S.library.folders.filter(x => !x.type && x.parentId === f.id).length;
+          const t = h('button.folder-tile', { title: 'Open ' + f.name, 'data-fid': f.id, onclick: () => { if (window.Library) { Library.open[pf.id] = true; Library.open[f.id] = true; Library.render(); } G.previewFolder(f.id); } },
+            h('span.ft-ico', { style: { color: f.color || '' } }, UI.icon('folder', 34)),
+            h('span.ft-name', null, f.name),
+            h('span.ft-sub', null, [kids ? kids + ' folder' + (kids === 1 ? '' : 's') : '', n + ' item' + (n === 1 ? '' : 's')].filter(Boolean).join(' · ')));
+          t.addEventListener('contextmenu', e => { e.preventDefault(); if (window.ContextMenus) ContextMenus.libraryArea(e.clientX, e.clientY); });
+          t.addEventListener('dragover', e => { e.preventDefault(); t.classList.add('drop'); });
+          t.addEventListener('dragleave', () => t.classList.remove('drop'));
+          t.addEventListener('drop', async e => {
+            e.preventDefault(); e.stopPropagation(); t.classList.remove('drop');
+            const many = (e.dataTransfer.getData('application/x-bp-docs') || e.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(id => S.docs[id]);
+            if (many.length && window.Library) { Library.moveDocs(many.map(id => S.docs[id]), f.id); G.render(); return; }
+            const p = Importer.pathsFromDrop(e); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: f.id }); G.render(); }
+          });
+          ftiles.appendChild(t);
+        }
+        grid.appendChild(ftiles);
+      }
+      if (!items.length && !subs.length) {
         const empty = h('div.grid-empty', null, h('div.empty-big', null, 'This folder is empty'), h('div.muted', null, 'Drop files here to add them to “' + pf.name + '”. They’re copied in, so the originals are never touched.'));
         empty.addEventListener('dragover', e => e.preventDefault());
         empty.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); const p = Importer.pathsFromDrop(e); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: pf.id }); G.render(); } });
@@ -391,9 +428,8 @@
     if (G.previewDoc) {
       const d = S.docs[G.previewDoc.id] || G.previewDoc;
       title.innerHTML = '';
-      const back = G.backFolderId && S.library.folders.find(f => f.id === G.backFolderId);
-      if (back) title.append(h('button.btn.small.ghost', { title: 'Back to the folder', onclick: () => G.previewFolder(back.id) }, '‹ ' + back.name), ' ');
-      title.append(h('span.muted', null, 'Library · '), d.name, h('button.btn.small', { style: { marginLeft: '12px' }, onclick: () => { G.previewDoc = null; S.insertDocs([d]); G.render(); } }, 'Add to playlist'), h('button.btn.small.ghost', { title: 'Or press Esc, or click anything in the playlist', onclick: G.closePreview }, '✕ Close'));
+      const back = (G.backFolderId && S.library.folders.find(f => f.id === G.backFolderId)) || (d.folderId && S.library.folders.find(f => f.id === d.folderId));
+      title.append(back ? G.crumbs(back, d.name) : h('span', null, h('span.muted', null, 'Library · '), d.name), h('button.btn.small', { style: { marginLeft: '12px' }, onclick: () => { G.previewDoc = null; S.insertDocs([d]); G.render(); } }, 'Add to playlist'), h('button.btn.small.ghost', { title: 'Or press Esc, or click anything in the playlist', onclick: G.closePreview }, '✕ Close'));
       grid.appendChild(docBlock(d, null));
       return;
     }
