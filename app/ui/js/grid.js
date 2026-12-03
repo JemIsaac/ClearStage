@@ -219,7 +219,8 @@
     card.addEventListener('click', () => {
       const was = G.openTiles.has(doc.id);
       G.openTiles = new Set(was ? [] : [doc.id]);
-      if (doc.type === 'media') { document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open')); if (!was) card.classList.add('open'); Grid.selDoc = was ? null : doc; return; }
+      // Pictures, videos and one-slide items are just selected: opening a band would only show the same picture again
+      if (doc.type === 'media' || S.slidesOf(doc).length <= 1) { G.openTiles = new Set(); document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open')); if (!was) card.classList.add('open'); Grid.selDoc = was ? null : doc; return; }
       G.render();
     });
     card.addEventListener('dblclick', ev => { ev.stopPropagation(); Editor.open(doc.id); });
@@ -420,7 +421,7 @@
         grid.appendChild(empty);
       }
       // One tile per item, like a file browser: click to see its slides, double-click to add to the playlist, drag into the playlist
-      for (const d of items) { tiles.appendChild(itemTile(d, pf.id)); if (G.openTiles.has(d.id) && d.type !== 'media') tiles.appendChild(openBand(d)); }
+      for (const d of items) { tiles.appendChild(itemTile(d, pf.id)); if (G.openTiles.has(d.id) && d.type !== 'media' && S.slidesOf(d).length > 1) tiles.appendChild(openBand(d)); }
       if (items.length || subs.length) grid.appendChild(tiles);
       if (G.scrollTo) { const id = G.scrollTo; G.scrollTo = null; requestAnimationFrame(() => { const t = grid.querySelector('.lib-tile[data-doc="' + id + '"]'); if (t) t.scrollIntoView({ block: 'nearest' }); }); }
       return;
