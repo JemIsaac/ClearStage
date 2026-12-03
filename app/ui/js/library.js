@@ -15,7 +15,8 @@
     return true;
   }
 
-  L.render = () => { L.schedule.cancel(); UI.keepScroll($('#library'), L.renderInner); };
+  // While a name is being typed, redrawing would throw the text box away: wait until it's done.
+  L.render = () => { L.schedule.cancel(); if (L.editing && L.editInput && L.editInput.isConnected) { L.renderLater = true; return; } L.editing = false; UI.keepScroll($('#library'), L.renderInner); };
   L.renderInner = () => {
     const box = $('#library'); box.innerHTML = '';
     const libDocs = Object.values(S.docs).filter(d => d.scope === 'library' && S.docVisible(d));
@@ -292,11 +293,13 @@
     const nameEl = row && row.querySelector('.name'); if (!nameEl) return;
     const input = h('input.inline-rename', { value });
     nameEl.replaceWith(input); row.draggable = false;
-    input.focus(); input.select();
+    L.editing = true; L.editInput = input;
+    // Focus after this click has finished, so the click (or the redraw it causes) doesn't take focus away
+    setTimeout(() => { input.focus(); input.select(); }, 0);
     let done = false;
-    const finish = keep => { if (done) return; done = true; const v = input.value.trim(); if (keep && v && v !== value) save(v); else L.render(); };
+    const finish = keep => { if (done) return; done = true; L.editing = false; L.renderLater = false; const v = input.value.trim(); if (keep && v && v !== value) save(v); else L.render(); };
     input.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
-    input.addEventListener('blur', () => finish(true));
+    input.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== input && input.isConnected) finish(true); else if (!input.isConnected) { L.editing = false; } }, 0); });
     for (const t of ['click', 'dblclick', 'mousedown']) input.addEventListener(t, ev => ev.stopPropagation());
   }
   L.renameFolder = f => {
