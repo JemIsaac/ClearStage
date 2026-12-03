@@ -117,6 +117,8 @@
   async function pasteFromAnywhere(linked) {
     let files = [];
     try { files = (await bp.call('clipboard:files')) || []; } catch (e) {}
+    // A picture copied in a web browser (right-click › Copy image) or a screenshot
+    if (!files.length) { try { const f = await bp.call('clipboard:imageToFile'); if (f) files = [f]; } catch (e) {} }
     if (files.length) {
       if (Sel.panel === 'library') return Library.importDropped ? Library.importDropped(files, null, { area: true }) : null;
       const docs = await Importer.importForPlaylist(files, { scope: 'playlist' });

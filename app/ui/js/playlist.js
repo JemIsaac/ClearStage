@@ -201,7 +201,7 @@
       if (libDocs.length > 1) { S.insertDocs(libDocs, where); return; }
       if (libDoc && S.docs[libDoc]) { S.insertDocs([S.docs[libDoc]], where); return; }
       if (slideDrag) return;
-      const paths = Importer.pathsFromDrop(ev);
+      const paths = (await Importer.dropPaths(ev));
       if (!paths.length) return;
       const docs = await Importer.importForPlaylist(paths, { scope: 'playlist' });
       if (docs.length) S.insertDocs(docs, where);
@@ -499,7 +499,7 @@
     head.addEventListener('dragleave', () => head.classList.remove('drop-into'));
     head.addEventListener('drop', async e => {
       e.preventDefault(); head.classList.remove('drop-into');
-      const [p] = Importer.pathsFromDrop(e); if (!p) return;
+      const [p] = (await Importer.dropPaths(e)); if (!p) return;
       if (!/\.(docx|txt|eml|md)$/i.test(p)) return toast('Drop a Word or text run sheet here to build sections.');
       const items = await bp.call('runsheet:parse', { path: p });
       RunSheet.open(items.map(i => (i.time ? i.time + '  ' : '') + i.name + (i.note && !i.note.startsWith(i.time) ? '\n    ' + i.note : '')).join('\n'));

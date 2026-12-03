@@ -177,7 +177,7 @@
       const many = (e.dataTransfer.getData('application/x-bp-docs') || '').split(',').filter(id => S.docs[id]);
       if (many.length > 1) { L.moveDocs(many.map(id => S.docs[id]), f.id); return; }
       if (docId && S.docs[docId]) { if (S.docs[docId].folderId !== f.id && L.lockedMsg(S.docs[docId])) return; S.docs[docId].folderId = f.id; S.saveDoc(S.docs[docId]); L.render(); return; }
-      const paths = Importer.pathsFromDrop(e);
+      const paths = (await Importer.dropPaths(e));
       if (!paths.length) return;
       await L.importDropped(paths, f);
       L.open[f.id] = true; L.render();
@@ -199,7 +199,7 @@
     const box = $('#library');
     const target = () => { const fs = S.realFolders(); return fs.find(f => f.id === L.lastFolder) || fs.find(f => L.open[f.id]) || fs[0]; };
     // The whole-Library outline is only for things coming in (files, playlist items), not for moving Library items around
-    box.addEventListener('dragover', e => { e.preventDefault(); $$('#library .drop-into').forEach(x => x.classList.remove('drop-into')); const t = [...e.dataTransfer.types]; if (t.includes('Files') || t.includes('application/x-bp-entry')) box.classList.add('drop-zone'); });
+    box.addEventListener('dragover', e => { e.preventDefault(); $$('#library .drop-into').forEach(x => x.classList.remove('drop-into')); const t = [...e.dataTransfer.types]; if (Importer.isFileDrag(t) || t.includes('application/x-bp-entry')) box.classList.add('drop-zone'); });
     box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop-zone'); });
     box.addEventListener('drop', async e => {
       box.classList.remove('drop-zone');
@@ -210,7 +210,7 @@
       const fid = f ? f.id : null;
       if (entryId) { const en = S.entry(entryId); const d = en && S.docs[en.docId]; if (d) { d.scope = 'library'; d.folderId = fid; if (!fid && d.workspaces === undefined) d.workspaces = [S.campus]; S.saveDoc(d); toast('Saved to ' + (f ? f.name : 'the Library')); } }
       else if (docId && S.docs[docId]) { S.docs[docId].folderId = fid; S.saveDoc(S.docs[docId]); }
-      else { const paths = Importer.pathsFromDrop(e); if (!paths.length) return; await L.importDropped(paths, f, { area: true }); }
+      else { const paths = (await Importer.dropPaths(e)); if (!paths.length) return; await L.importDropped(paths, f, { area: true }); }
       if (f) L.open[f.id] = true; L.render(); S.emit('playlist');
     });
   });

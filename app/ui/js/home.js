@@ -455,7 +455,7 @@
     // Drag a picture onto a workspace to make it the logo, or onto empty space to make a new workspace.
     const isImg = p => BPModel.MEDIA_EXT.image.includes(String(p).split('.').pop().toLowerCase());
     home.addEventListener('dragover', e => {
-      if (![...e.dataTransfer.types].includes('Files')) return;
+      if (!Importer.isFileDrag(e.dataTransfer.types)) return;
       e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
       $$('#home .campus-btn.drop').forEach(b => b.classList.remove('drop'));
       const b = e.target.closest('.campus-btn'); if (b) b.classList.add('drop'); else home.classList.add('drop-new');
@@ -464,7 +464,7 @@
     home.addEventListener('dragleave', e => { if (!home.contains(e.relatedTarget)) { home.classList.remove('drop-new'); $$('#home .campus-btn.drop').forEach(b => b.classList.remove('drop')); } });
     home.addEventListener('drop', async e => {
       e.preventDefault(); home.classList.remove('drop-new'); $$('#home .campus-btn.drop').forEach(b => b.classList.remove('drop'));
-      const paths = Importer.pathsFromDrop(e).filter(isImg);
+      const paths = (await Importer.dropPaths(e)).filter(isImg);
       if (!paths.length) return toast('Drop a picture to use as a workspace logo', 'warn');
       const btn = e.target.closest('.campus-btn:not(.add)'), id = btn && btn.dataset.ws, c = id && S.library.campuses.find(x => x.id === id);
       if (c) { c.logo = await bp.call('media:copyIn', paths[0]); S.saveLibrary(); Home.show(); toast('Logo updated for “' + c.name + '”'); }

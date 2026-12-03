@@ -422,7 +422,7 @@
             e.preventDefault(); e.stopPropagation(); t.classList.remove('drop');
             const many = (e.dataTransfer.getData('application/x-bp-docs') || e.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(id => S.docs[id]);
             if (many.length && window.Library) { Library.moveDocs(many.map(id => S.docs[id]), f.id); G.render(); return; }
-            const p = Importer.pathsFromDrop(e); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: f.id }); G.render(); }
+            const p = (await Importer.dropPaths(e)); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: f.id }); G.render(); }
           });
           ftiles.appendChild(t);
         }
@@ -430,7 +430,7 @@
       if (!items.length && !subs.length) {
         const empty = h('div.grid-empty', null, h('div.empty-big', null, 'This folder is empty'), h('div.muted', null, 'Drop files here to add them to “' + pf.name + '”. They’re copied in, so the originals are never touched.'));
         empty.addEventListener('dragover', e => e.preventDefault());
-        empty.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); const p = Importer.pathsFromDrop(e); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: pf.id }); G.render(); } });
+        empty.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); const p = (await Importer.dropPaths(e)); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: pf.id }); G.render(); } });
         grid.appendChild(empty);
       }
       // One tile per item, like a file browser: click to see its slides, double-click to add to the playlist, drag into the playlist
@@ -615,7 +615,7 @@
     const grid = $('#grid');
     // Library items are added by dropping them on the playlist (left) or onto a presentation here - never by
     // letting go on empty space in this area.
-    const okTypes = ['Files', 'application/x-bp-slide', 'application/x-bp-entry', 'application/x-bp-plugin'];
+    const okTypes = ['Files', 'text/uri-list', 'application/x-bp-slide', 'application/x-bp-entry', 'application/x-bp-plugin'];
     grid.addEventListener('dragover', e => {
       if (G.peeking() || ![...e.dataTransfer.types].some(t => okTypes.includes(t)) || [...e.dataTransfer.types].includes('application/x-bp-doc')) return;
       e.preventDefault();
@@ -655,7 +655,7 @@
         return;
       }
       if (e.dataTransfer.getData('application/x-bp-doc') || G.peeking()) return;
-      const paths = Importer.pathsFromDrop(e);
+      const paths = (await Importer.dropPaths(e));
       if (!paths.length) return;
       G.previewDoc = null; G.previewFolderId = null;
       const docs = await Importer.importForPlaylist(paths, { scope: 'playlist' });

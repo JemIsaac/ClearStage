@@ -447,7 +447,7 @@
       const clearMarks = () => list.querySelectorAll('.drop-before,.drop-after').forEach(r => r.classList.remove('drop-before', 'drop-after'));
       const spotAt = y => { const rows = [...list.querySelectorAll('.mp-track')]; for (const r of rows) { const b = r.getBoundingClientRect(); if (y < b.top + b.height / 2) return { row: r, after: false }; } return rows.length ? { row: rows[rows.length - 1], after: true } : null; };
       list.addEventListener('dragover', e => {
-        const files = [...e.dataTransfer.types].includes('Files');
+        const files = Importer.isFileDrag(e.dataTransfer.types);
         if (!dragId && !files) return;
         e.preventDefault(); e.stopPropagation();
         clearMarks();
@@ -465,7 +465,7 @@
           doc.tracks.splice(to, 0, t); changed(doc);
           return;
         }
-        const paths = Importer.pathsFromDrop(e); if (!paths.length) return;
+        const paths = (await Importer.dropPaths(e)); if (!paths.length) return;
         const ex = await expand(paths);
         Music.addFiles(doc, ex.flatMap(x => x.dir ? x.files : [x.path]));
       });

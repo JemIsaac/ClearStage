@@ -5,6 +5,44 @@
   const Importer = window.Importer = {};
 
   Importer.pathsFromDrop = e => [...(e.dataTransfer.files || [])].map(f => bp.pathForFile(f)).filter(Boolean);
+  // Drops from a web browser (e.g. a photo dragged out of Google Images) have no file on disk:
+  // keep the picture itself, or download it from its address, and hand back a normal file path.
+  // Everything is read from the drop straight away, because the browser empties it after the event.
+  const IMG_URL = /\.(jpe?g|png|gif|webp|bmp|avif)(\?|#|$)/i;
+  Importer.webFromDrop = dt => {
+    if (!dt) return null;
+    const blobs = [...(dt.files || [])].filter(f => !bp.pathForFile(f) && /^(image|video)\//.test(f.type || ''));
+    const html = dt.getData('text/html') || '', uri = (dt.getData('text/uri-list') || '').split(/\r?\n/).find(l => l && !l.startsWith('#')) || '';
+    const m = html.match(/<img[^>]+src\s*=\s*["']([^"']+)["']/i);
+    const src = m ? m[1].replace(/&amp;/g, '&') : (IMG_URL.test(uri) || /^data:image\//.test(uri) ? uri : '');
+    // Google Images links to its own page; the full-size picture's address is in "imgurl="
+    let full = ''; try { const u = new URL(uri); full = u.searchParams.get('imgurl') || ''; } catch (e) {}
+    const web = { full: full ? [full] : [], blobs, urls: src ? [src] : [] };
+    return web.full.length || blobs.length || web.urls.length ? web : null;
+  };
+  const tryUrls = async list => { for (const url of list) { try { const r = await bp.call('web:download', url); if (r && r.path) return r.path; } catch (e) {} } return null; };
+  Importer.saveWeb = async web => {
+    const out = [];
+    // Best first: the full-size picture, then the picture the browser handed over, then its address on the page
+    const full = await tryUrls(web.full || []);
+    if (full) out.push(full);
+    else {
+      for (const f of web.blobs || []) { try { const r = await bp.call('web:saveFile', { name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) }); if (r) out.push(r); } catch (e) {} }
+      if (!out.length) { const u = await tryUrls(web.urls || []); if (u) out.push(u); }
+    }
+    if (!out.length) UI.toast('Couldn’t get that picture from the web page. Try right-click › Copy image, then Ctrl V here.', 'warn');
+    return out;
+  };
+  // Like pathsFromDrop, but also takes pictures dragged in from a web browser
+  Importer.dropPaths = e => {
+    const paths = Importer.pathsFromDrop(e);
+    if (paths.length) return Promise.resolve(paths);
+    const web = Importer.webFromDrop(e.dataTransfer);
+    if (!web) return Promise.resolve([]);
+    UI.toast('Getting the picture from the web…');
+    return Importer.saveWeb(web);
+  };
+  Importer.isFileDrag = types => [...types].some(t => t === 'Files' || t === 'text/uri-list');
 
   // ---- Photos & videos become slides of one presentation ----
   const isVisual = d => d && d.type === 'media' && (d.kind === 'image' || d.kind === 'video');
@@ -38,7 +76,7 @@
   Importer.dragAddsSlides = (ev, target) => {
     if (!Importer.canTakeSlides(target)) return false;
     const types = [...ev.dataTransfer.types];
-    if (types.includes('Files')) return true;
+    if (Importer.isFileDrag(types)) return true;
     const g = Importer.drag; if (!g) return false;
     if (g.kind === 'slide') return g.docId !== target.id;
     if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]) && id !== target.id);
@@ -70,7 +108,7 @@
     } else if (docIds.length) {
       for (const id of docIds) { const d = S.docs[id]; if (isVisual(d)) n += add([Importer.slideFromMedia(d)]); }
     } else {
-      const paths = Importer.pathsFromDrop(ev);
+      const paths = (await Importer.dropPaths(ev));
       if (!paths.length) return;
       const docs = await Importer.importPaths(paths, { scope: 'playlist', noSave: true });
       n = add(docs.filter(isVisual).map(Importer.slideFromMedia));
@@ -221,7 +259,7 @@
 
   // Global drop overlay so the user can see where things will land.
   let depth = 0;
-  window.addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) { depth++; document.body.classList.add('dragging-files'); } });
+  window.addEventListener('dragenter', e => { if (e.dataTransfer && Importer.isFileDrag(e.dataTransfer.types)) { depth++; document.body.classList.add('dragging-files'); } });
   window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) document.body.classList.remove('dragging-files'); });
   const dragDone = () => { depth = 0; document.body.classList.remove('dragging-files'); };
   window.addEventListener('drop', dragDone, true);           // capture: a drop handled (and stopped) by a list still clears it

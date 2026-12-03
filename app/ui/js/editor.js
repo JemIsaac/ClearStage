@@ -98,7 +98,7 @@
     st.canvasWrap.addEventListener('dragover', e => e.preventDefault());
     st.canvasWrap.addEventListener('drop', async e => {
       e.preventDefault(); e.stopPropagation();
-      const paths = Importer.pathsFromDrop(e);
+      const paths = (await Importer.dropPaths(e));
       for (const p of paths) {
         const k = M.kindOf(p);
         if (k !== 'image' && k !== 'video') { toast('Only images and videos can be dropped onto a slide.'); continue; }
@@ -481,9 +481,9 @@
       } }, UI.icon('music', 13), ' Sound')];
     };
     const dropOn = (row, name) => {
-      row.addEventListener('dragover', e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.stopPropagation(); row.classList.add('drop'); } });
+      row.addEventListener('dragover', e => { if (e.dataTransfer.Importer.isFileDrag(types)) { e.preventDefault(); e.stopPropagation(); row.classList.add('drop'); } });
       row.addEventListener('dragleave', () => row.classList.remove('drop'));
-      row.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); row.classList.remove('drop'); const [p] = Importer.pathsFromDrop(e); if (p) addSound(el, name, p); });
+      row.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); row.classList.remove('drop'); const [p] = (await Importer.dropPaths(e)); if (p) addSound(el, name, p); });
     };
     entries.forEach((name, i) => {
       const row = h('div.wn-row');

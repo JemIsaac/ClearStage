@@ -112,6 +112,8 @@ function createOperator() {
     webPreferences: { preload: path.join(APP_DIR, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: true }
   });
   operatorWin.removeMenu();
+  // A link or picture dropped from a browser must never replace the app with a web page
+  operatorWin.webContents.on('will-navigate', e => { if (!/operator\.html/.test(e.url || '')) e.preventDefault(); });
   operatorWin.loadFile(path.join(APP_DIR, 'ui', 'operator.html'));
   operatorWin.once('ready-to-show', () => { operatorWin.maximize(); operatorWin.show(); });
   operatorWin.webContents.on('did-finish-load', () => { const z = +(store.settings.uiScale || 1); if (z !== 1) operatorWin.webContents.setZoomFactor(z); setTimeout(syncPreview, 1200); });
@@ -746,6 +748,43 @@ function ipc() {
   h('clipboard:info', () => {
     const img = clipboard.readImage();
     return { text: clipboard.readText() || '', hasImage: !img.isEmpty() };
+  });
+  // Pictures from the web (dragged out of a browser, or Copy image): saved to a temporary file, then imported like any other file
+  let webSwept = false;
+  const sweepWeb = () => { if (webSwept) return; webSwept = true; const t = path.join(store.dataDir, 'tmp'); try { for (const n of fs.readdirSync(t)) if (/^web-(\d+)-/.test(n) && Date.now() - +n.split('-')[1] > 86400e3) fs.rmSync(path.join(t, n), { recursive: true, force: true }); } catch (e) {} };
+  const webDir = () => { sweepWeb(); const d = path.join(store.dataDir, 'tmp', 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)); fs.mkdirSync(d, { recursive: true }); return d; };
+  const EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/gif': '.gif', 'image/webp': '.webp', 'image/bmp': '.bmp', 'image/avif': '.avif', 'image/svg+xml': '.svg', 'video/mp4': '.mp4', 'video/webm': '.webm' };
+  const webName = (name, type) => {
+    let n = String(name || '').split(/[\\/?#]/).filter(Boolean).pop() || '';
+    try { n = decodeURIComponent(n); } catch (e) {}
+    n = n.replace(/[<>:"|?*\x00-\x1f]/g, '').trim();
+    let ext = path.extname(n).toLowerCase(); const want = EXT[String(type || '').split(';')[0].trim()];
+    if (!ext || !Object.values(EXT).includes(ext === '.jpeg' ? '.jpg' : ext)) { n = (n && !/^(images?|download|unnamed|imgres)(\.\w+)?$/i.test(n) ? n.replace(/\.[^.]*$/, '') : 'Web picture') + (want || '.jpg'); }
+    else if (/^(images?|download|unnamed)\.\w+$/i.test(n)) n = 'Web picture' + ext;
+    return n.slice(0, 120);
+  };
+  h('web:saveFile', ({ name, type, data }) => {
+    if (!data || !data.length || data.length > 500e6) return null;
+    const f = path.join(webDir(), webName(name, type)); fs.writeFileSync(f, Buffer.from(data)); return f;
+  });
+  h('web:download', async url => {
+    url = String(url || '');
+    if (url.startsWith('data:')) {
+      const m = url.match(/^data:([^;,]+)(;base64)?,(.*)$/s); if (!m || !/^(image|video)\//.test(m[1])) return null;
+      const buf = m[2] ? Buffer.from(m[3], 'base64') : Buffer.from(decodeURIComponent(m[3]));
+      const f = path.join(webDir(), webName('', m[1])); fs.writeFileSync(f, buf); return { path: f };
+    }
+    if (!/^https?:\/\//i.test(url)) return null;
+    const { net } = require('electron');
+    const r = await net.fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36' } });
+    const type = (r.headers.get('content-type') || '').split(';')[0].trim();
+    if (!r.ok || !/^(image|video)\//.test(type)) return null;
+    const buf = Buffer.from(await r.arrayBuffer()); if (!buf.length) return null;
+    const f = path.join(webDir(), webName(new URL(url).pathname, type)); fs.writeFileSync(f, buf); return { path: f };
+  });
+  h('clipboard:imageToFile', () => {
+    const img = clipboard.readImage(); if (img.isEmpty()) return null;
+    const f = path.join(webDir(), 'Pasted picture.png'); fs.writeFileSync(f, img.toPNG()); return f;
   });
   h('clipboard:imageToMedia', async () => {
     const img = clipboard.readImage(); if (img.isEmpty()) return null;
