@@ -444,7 +444,7 @@
   window.RunSheet = {
     open(prefill) {
       UI.modal('Import run sheet', (body, close) => {
-        const ta = h('textarea.input', { rows: 10, placeholder: 'Paste the organiser\'s email or run sheet here, or choose a Word / text file.' });
+        const ta = h('textarea.input', { rows: 10, placeholder: 'Paste the organiser\'s email or run sheet here, or drop / choose a Word, PDF or text file.' });
         if (prefill) ta.value = prefill;
         const preview = h('div.rs-preview');
         let items = [];
@@ -458,8 +458,23 @@
           });
         };
         ta.addEventListener('input', parse);
-        const fileBtn = h('button.btn', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Run sheet', extensions: ['docx', 'txt', 'eml', 'md'] }] }); if (!p) return; items = await bp.call('runsheet:parse', { path: p }); ta.value = items.map(i => (i.time ? i.time + '  ' : '') + i.name).join('\n'); show(); } }, 'Choose file…');
-        body.append(h('div.row-flex', null, fileBtn, h('span.muted', null, 'Each line becomes a section header. Existing sections with the same name are moved into this order.')), ta, preview);
+        // Read a run sheet file: Word, PDF, email or text. Choose one, or drop it anywhere on this window.
+        const readFile = async p => {
+          if (!/\.(docx|pdf|txt|eml|md)$/i.test(p)) return toast('That isn’t a run sheet file. Use a Word document, PDF, email or text file.', 'warn');
+          ta.placeholder = 'Reading ' + p.replace(/^.*[\\/]/, '') + '…';
+          try {
+            if (/\.pdf$/i.test(p)) { const text = await Importer.pdfText(p); if (!text.trim()) return toast('That PDF has no text in it (it may be a scan). Type or paste the run sheet instead.', 'warn'); ta.value = text; items = await bp.call('runsheet:parse', { text }); show(); return; }
+            items = await bp.call('runsheet:parse', { path: p });
+            ta.value = items.map(i => (i.time ? i.time + '  ' : '') + i.name + (i.note && !i.note.startsWith(i.time) ? '\n    ' + i.note : '')).join('\n'); show();
+          } catch (e) { toast('Couldn’t read that file: ' + e.message, 'warn'); }
+        };
+        const drop = h('div.rs-drop', null, UI.icon('upload', 18), h('span', null, 'Drop a Word or PDF run sheet here'));
+        const box = body.parentNode;
+        box.addEventListener('dragover', e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; box.classList.add('rs-over'); });
+        box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('rs-over'); });
+        box.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); box.classList.remove('rs-over'); const [p] = Importer.pathsFromDrop(e); if (p) readFile(p); });
+        const fileBtn = h('button.btn', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Run sheet', extensions: ['docx', 'pdf', 'txt', 'eml', 'md'] }] }); if (!p) return; return readFile(p); } }, 'Choose file…');
+        body.append(drop, h('div.row-flex', null, fileBtn, h('span.muted', null, 'Each line becomes a section header. Existing sections with the same name are moved into this order.')), ta, preview);
         if (prefill) parse(); else show();
         UI.$('.modal-foot', body.parentNode) || null;
         const foot = h('div.modal-foot', null, h('button.btn', { onclick: () => close() }, 'Cancel'), h('button.btn.primary', { onclick: () => { RunSheet.apply(items.filter(i => !i.skip)); close(); } }, 'Build playlist'));
@@ -509,8 +524,8 @@
     head.addEventListener('drop', async e => {
       e.preventDefault(); head.classList.remove('drop-into');
       const [p] = (await Importer.dropPaths(e)); if (!p) return;
-      if (!/\.(docx|txt|eml|md)$/i.test(p)) return toast('Drop a Word or text run sheet here to build sections.');
-      const items = await bp.call('runsheet:parse', { path: p });
+      if (!/\.(docx|pdf|txt|eml|md)$/i.test(p)) return toast('Drop a Word, PDF or text run sheet here to build sections.');
+      const items = /\.pdf$/i.test(p) ? await bp.call('runsheet:parse', { text: await Importer.pdfText(p) }) : await bp.call('runsheet:parse', { path: p });
       RunSheet.open(items.map(i => (i.time ? i.time + '  ' : '') + i.name + (i.note && !i.note.startsWith(i.time) ? '\n    ' + i.note : '')).join('\n'));
     });
   });

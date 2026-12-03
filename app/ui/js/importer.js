@@ -333,6 +333,28 @@
     pdfjs.GlobalWorkerOptions.workerSrc = '../node_modules/pdfjs-dist/build/pdf.worker.min.js';
     return pdfjs;
   }
+  // The words in a PDF, line by line (for run sheets). Lines are rebuilt from where the text sits on the page.
+  Importer.pdfText = async path => {
+    const lib = await loadPdfJs();
+    const b64 = await bp.call('read:file', path);
+    const pdf = await lib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise;
+    const out = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const tc = await (await pdf.getPage(i)).getTextContent();
+      const rows = [];
+      for (const it of tc.items) {
+        if (!it.str || !it.str.trim()) { if (it.hasEOL && rows.length) rows[rows.length - 1].eol = true; continue; }
+        const y = Math.round(it.transform[5]), x = it.transform[4];
+        let r = rows.find(r => Math.abs(r.y - y) <= 3);
+        if (!r) { r = { y, parts: [] }; rows.push(r); }
+        r.parts.push({ x, s: it.str });
+      }
+      rows.sort((a, b) => b.y - a.y);
+      for (const r of rows) out.push(r.parts.sort((a, b) => a.x - b.x).map(p => p.s).join(' ').replace(/\s+/g, ' ').trim());
+      out.push('');
+    }
+    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  };
   Importer.pdf = async (path, name, opts, onPage) => {
     const lib = await loadPdfJs();
     const b64 = await bp.call('read:file', path);

@@ -1441,3 +1441,6 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 /* Moving before / after: just the single thin line beside the slide, same as reordering slides */
 .doc-block.zone-before .thumb { box-shadow: -5px 0 0 -1px var(--accent); }
 .doc-block.zone-after .thumb { box-shadow: 5px 0 0 -1px var(--accent); }
+/* Run sheet window: drop a Word / PDF file anywhere on it */
+.rs-drop { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 18px; margin-bottom: 12px; border: 1.5px dashed var(--line2); border-radius: 10px; color: var(--muted); font-size: 13.5px; }
+.rs-over .rs-drop { border-color: var(--accent); color: var(--fg); background: color-mix(in srgb, var(--accent) 12%, transparent); }
