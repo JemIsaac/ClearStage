@@ -111,12 +111,21 @@
     for (const e of pl.entries) { if (e.type === 'header') lastHeader = e.id; else if (e.type === 'doc' && lastHeader && S.docs[e.docId]) counts[lastHeader] = (counts[lastHeader] || 0) + 1; }
     const liveEntry = S.live && S.live.entryId;
     const selSection = S.selEntryId ? (S.sectionOf(S.selEntryId).header || {}).id : null;
+    // Which collapsed sections hold the live item, so their heading can show it
+    const liveIn = new window.Set(); { let hd = null; for (const e of pl.entries) { if (e.type === 'header') hd = e.id; else if (e.id === liveEntry && hd) liveIn.add(hd); } }
+    let hiding = false;
     for (const e of pl.entries) {
+      if (e.type === 'header') hiding = S.collapsed.has(e.id);
+      else if (hiding) continue;                               // tucked away under a collapsed heading
       if (e.type === 'doc' && !S.docs[e.docId]) continue;   // its item was deleted, or hasn't synced to this PC yet
       let row;
       if (e.type === 'header') {
         sectionCount++;
-        row = h('div.row.header' + (e.id === S.selEntryId ? '.sel' : '') + (e.id === selSection ? '.insec' : ''), { style: { '--hc': e.color || '#5b6b8c' } },
+        const shut = S.collapsed.has(e.id);
+        const chev = h('button.hchev' + (shut ? '.shut' : ''), { title: shut ? 'Show what’s in this section' : 'Tuck this section away', onclick: ev => { ev.stopPropagation(); S.toggleCollapsed(e.id); } }, UI.icon('chev', 14));
+        chev.addEventListener('dblclick', ev => ev.stopPropagation());
+        row = h('div.row.header' + (e.id === S.selEntryId ? '.sel' : '') + (e.id === selSection ? '.insec' : '') + (shut ? '.shut' : '') + (shut && liveIn.has(e.id) ? '.live-in' : ''), { style: { '--hc': e.color || '#5b6b8c' } },
+          chev,
           h('span.hname', null, e.name || 'Section'),
           e.watch ? h('span.badge', { title: 'Linked to folder: ' + e.watch }, '⟳') : null,
           e.note ? h('span.badge', { title: e.note }, '✎') : null,
@@ -361,6 +370,11 @@
         S.savePlaylist(pl); P.updateWatches(); S.emit('playlist');
       } });
       items.push({ sep: true });
+    }
+    if (e.type === 'header') {
+      const heads = (S.playlist() ? S.playlist().entries : []).filter(x => x.type === 'header').map(x => x.id);
+      items.push({ label: S.collapsed.has(e.id) ? 'Expand this section' : 'Collapse this section', onClick: () => S.toggleCollapsed(e.id) });
+      items.push({ label: 'Collapse all sections', onClick: () => S.setCollapsed(heads, true) }, { label: 'Expand all sections', onClick: () => S.setCollapsed(heads, false) }, { sep: true });
     }
     items.push({ label: 'Add heading or divider here…', onClick: async () => { const v = await ask('Heading', '', { placeholder: 'Leave blank for a divider line', ok: 'Add' }); if (v === null) return; const ne = v.trim() ? S.newEntry('header', { name: v.trim() }) : S.newEntry('separator'); addAfter(e, ne); if (ne.type === 'header') P.setMark(ne, ne.name); } });
     items.push({ label: 'Import files here…', onClick: async () => { const p = await bp.call('dialog:open'); if (!p.length) return; const docs = await Importer.importCombined(p, { scope: 'playlist' }); if (docs.length) S.insertDocs(docs, { afterEntryId: e.id }); } });

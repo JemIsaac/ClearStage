@@ -47,6 +47,7 @@
     stopwatch: '<circle cx="12" cy="14" r="8"/><path d="M12 10v4M10 2h4M19 7l1.5-1.5"/>',
     link: '<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>',
     copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
+    chev: '<path d="m6 9 6 6 6-6"/>',
     wheel: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M12 2v8M12 14v8M2 12h8M14 12h8M4.9 4.9l5.7 5.7M13.4 13.4l5.7 5.7M19.1 4.9l-5.7 5.7M10.6 13.4l-5.7 5.7"/>',
     shuffle: '<path d="M2 18h1.4a4 4 0 0 0 3.3-1.7l6.6-8.6A4 4 0 0 1 16.6 6H22M18 2l4 4-4 4M2 6h1.9a4 4 0 0 1 3 1.4M22 18h-5.4a4 4 0 0 1-3.2-1.6M18 14l4 4-4 4"/>',
     ticker: '<rect x="2" y="15" width="20" height="6" rx="1.5"/><path d="M6 18h8M16 18h2M4 4h16M4 9h10"/>',

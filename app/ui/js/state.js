@@ -181,6 +181,10 @@
     return n;
   };
   S.defaultPlaylistName = defaultPlaylistName;
+  // Collapsed headings (this PC only): their items are tucked away in the playlist list and the main area
+  S.collapsed = (() => { try { return new window.Set(JSON.parse(localStorage.getItem('cs.collapsed') || '[]')); } catch (e) { return new window.Set(); } })();
+  S.setCollapsed = (ids, on) => { for (const id of [].concat(ids)) on ? S.collapsed.add(id) : S.collapsed.delete(id); try { localStorage.setItem('cs.collapsed', JSON.stringify([...S.collapsed].slice(-500))); } catch (e) {} S.emit('playlist'); S.emit('grid'); };
+  S.toggleCollapsed = id => S.setCollapsed(id, !S.collapsed.has(id));
 
   // ---- Linked wheels: copies of a wheel (or name picker) on different slides that share one set of names and results ----
   const WHEEL_SHARED = ['entries', 'removed', 'pending', 'removeAfterPick', 'colors', 'spinSeconds', 'sound', 'title', 'resultText', 'perName', 'style', 'font', 'textColor', 'lastWinner'];
