@@ -390,15 +390,17 @@
         items.length ? h('button.btn.small', { style: { marginLeft: '12px' }, onclick: () => { G.previewFolderId = null; S.insertDocs(items); G.render(); } }, 'Add all to playlist') : null,
         h('button.btn.small.ghost', { title: 'Or press Esc, or click anything in the playlist', onclick: G.closePreview }, '✕ Close'));
       // Folders inside it, like File Explorer: click to open, drop things on them
+      // Folders and items share one grid and are the same size, like File Explorer
+      const tiles = h('div.thumbs.lib-tiles');
       if (subs.length) {
-        const ftiles = h('div.folder-tiles');
+        const ftiles = tiles;
         for (const f of subs) {
           const n = (function count(id, seen = new Set()) { if (seen.has(id)) return 0; seen.add(id); return Object.values(S.docs).filter(d => d.scope === 'library' && d.folderId === id).length + S.library.folders.filter(x => !x.type && x.parentId === id).reduce((a, x) => a + count(x.id, seen), 0); })(f.id);
           const kids = S.library.folders.filter(x => !x.type && x.parentId === f.id).length;
-          const t = h('button.folder-tile', { title: 'Open ' + f.name, 'data-fid': f.id, onclick: () => { if (window.Library) { Library.open[pf.id] = true; Library.open[f.id] = true; Library.render(); } G.previewFolder(f.id); } },
-            h('span.ft-ico', { style: { color: f.color || '' } }, UI.icon('folder', 34)),
-            h('span.ft-name', null, f.name),
-            h('span.ft-sub', null, [kids ? kids + ' folder' + (kids === 1 ? '' : 's') : '', n + ' item' + (n === 1 ? '' : 's')].filter(Boolean).join(' · ')));
+          const t = h('div.thumb.lib-tile.folder-tile', { role: 'button', tabindex: '0', title: 'Open ' + f.name, 'data-fid': f.id, onclick: () => { if (window.Library) { Library.open[pf.id] = true; Library.open[f.id] = true; Library.render(); } G.previewFolder(f.id); }, onkeydown: e => { if (e.key === 'Enter') e.currentTarget.click(); } },
+            h('div.thumb-img.ft-box', null, h('span.ft-ico', { style: { color: f.color || '' } }, UI.icon('folder', 56))),
+            h('div.thumb-meta', null, h('span.lt-ico', { style: { color: f.color || '#e0b04a' } }, UI.icon('folder', 14)), h('span.lt-name', null, f.name), h('span.flex'),
+              h('span.lt-n', null, [kids ? kids + ' folder' + (kids === 1 ? '' : 's') : '', n + ' item' + (n === 1 ? '' : 's')].filter(Boolean).join(' · '))));
           t.addEventListener('contextmenu', e => { e.preventDefault(); if (window.ContextMenus) ContextMenus.libraryArea(e.clientX, e.clientY); });
           t.addEventListener('dragover', e => { e.preventDefault(); t.classList.add('drop'); });
           t.addEventListener('dragleave', () => t.classList.remove('drop'));
@@ -410,7 +412,6 @@
           });
           ftiles.appendChild(t);
         }
-        grid.appendChild(ftiles);
       }
       if (!items.length && !subs.length) {
         const empty = h('div.grid-empty', null, h('div.empty-big', null, 'This folder is empty'), h('div.muted', null, 'Drop files here to add them to “' + pf.name + '”. They’re copied in, so the originals are never touched.'));
@@ -419,9 +420,8 @@
         grid.appendChild(empty);
       }
       // One tile per item, like a file browser: click to see its slides, double-click to add to the playlist, drag into the playlist
-      const tiles = h('div.thumbs.lib-tiles');
       for (const d of items) { tiles.appendChild(itemTile(d, pf.id)); if (G.openTiles.has(d.id) && d.type !== 'media') tiles.appendChild(openBand(d)); }
-      if (items.length) grid.appendChild(tiles);
+      if (items.length || subs.length) grid.appendChild(tiles);
       if (G.scrollTo) { const id = G.scrollTo; G.scrollTo = null; requestAnimationFrame(() => { const t = grid.querySelector('.lib-tile[data-doc="' + id + '"]'); if (t) t.scrollIntoView({ block: 'nearest' }); }); }
       return;
     }

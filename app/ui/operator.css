@@ -1349,14 +1349,11 @@ button.hs-row:hover { background: var(--raise); }
 #library .row.folder.elsewhere { opacity: .6; font-weight: 500; }
 #library .row.folder.elsewhere:hover { opacity: 1; }
 #library .lib-where { margin-left: auto; font-size: 11.5px; color: var(--dim); font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
-/* Library folder view in the main area: folders as tiles, breadcrumbs on top */
-.folder-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
-.folder-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 16px 10px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--fg); cursor: pointer; text-align: center; transition: border-color .15s, background .15s; }
-.folder-tile:hover { border-color: var(--line2); background: var(--panel2); }
+/* Library folder view in the main area: folders are tiles the same size as items; breadcrumbs on top */
+.folder-tile .ft-box { display: grid; place-items: center; background: color-mix(in srgb, #e0b04a 6%, #0b0e14); }
+.folder-tile .ft-ico { color: #e0b04a; display: inline-grid; opacity: .9; }
+.folder-tile:hover .ft-ico { opacity: 1; }
 .folder-tile.drop { border-color: var(--accent); background: var(--accent-soft); }
-.ft-ico { color: #e0b04a; display: inline-grid; }
-.ft-name { font-weight: 600; font-size: 13px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ft-sub { font-size: 12px; color: var(--muted); }
 .crumbs { display: inline-flex; align-items: center; gap: 2px; min-width: 0; flex-wrap: wrap; }
 .crumb { display: inline-flex; align-items: center; gap: 5px; padding: 3px 7px; border-radius: 6px; border: 0; background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 button.crumb:hover { background: var(--raise); color: var(--fg); }
