@@ -74,7 +74,6 @@
       { label: 'Import files…', icon: 'download', onClick: C.importToPlaylist },
       { label: 'New', icon: 'plus', sub: Insert.items() },
       { label: 'Add heading or divider…', onClick: () => C.addToEnd('header') },
-      { label: 'Import run sheet…', onClick: () => RunSheet.open() },
       { sep: true },
       { label: 'Select all', hint: 'Ctrl A', disabled: !has, onClick: () => Select.selectAllEntries() },
       { label: 'Playlist options…', onClick: () => Playlist.menu(x, y) }

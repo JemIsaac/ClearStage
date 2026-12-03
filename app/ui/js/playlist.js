@@ -384,7 +384,6 @@
       { label: 'New blank playlist', onClick: () => P.create(S.defaultPlaylistName(), []) },
       { label: 'New from template', sub: [...S.library.templates.map(t => ({ label: t.name + (t.withMedia ? '  (with media)' : ''), onClick: () => P.fromTemplate(t) })), { sep: true }, { label: 'Manage templates…', onClick: () => P.manageTemplates() }] },
       { sep: true },
-      { label: 'Import run sheet…', onClick: () => RunSheet.open(), disabled: false },
       { label: 'Import files…', onClick: () => ContextMenus.importToPlaylist() },
       { label: 'Add heading or divider…', onClick: () => ContextMenus.addToEnd('header') },
       { label: 'Paste' + (Select.clip ? ' (' + Select.clipLabel() + ')' : ''), disabled: !Select.clip, onClick: () => Select.pasteEntries(false) },
@@ -440,101 +439,6 @@
     if (pl.id === S.playlistId) { S.emit('playlist'); S.emit('grid'); toast('Folder updated: ' + (pl.entries[h0].name || '')); }
   };
 
-  // ---- Run sheet ----
-  // Does a run sheet line mean an existing heading? Same words, one inside the other ("Welcome" / "Welcome & acknowledgement"),
-  // or most of the important words shared ("Principal's address" / "Address from the Principal"). Times and filler words are ignored.
-  const STOP = new Set(['the', 'a', 'an', 'and', 'of', 'to', 'for', 'by', 'from', 'with', 'in', 'on', 'at', 'mr', 'mrs', 'ms', 'dr', 'am', 'pm']);
-  const rsNorm = s => String(s || '').toLowerCase().replace(/\b\d{1,2}([:.]\d{2})?\s*(am|pm)?\b/g, ' ').replace(/[’']s\b/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  const rsWords = s => rsNorm(s).split(' ').filter(w => w.length > 1 && !STOP.has(w)).map(w => w.replace(/s$/, ''));
-  function rsScore(a, b) {
-    const na = rsNorm(a), nb = rsNorm(b); if (!na || !nb) return 0;
-    if (na === nb) return 1;
-    if ((na.includes(nb) && nb.length > 3) || (nb.includes(na) && na.length > 3)) return 0.9;
-    const wa = rsWords(a), wb = rsWords(b); if (!wa.length || !wb.length) return 0;
-    const shared = wa.filter(w => wb.includes(w)).length;
-    return shared / Math.min(wa.length, wb.length) >= 0.6 && shared >= 1 ? 0.6 + 0.2 * shared / Math.max(wa.length, wb.length) : 0;
-  }
-  // Pair each run sheet line with at most one existing heading (best matches first)
-  function rsMatch(items, headers) {
-    const pairs = [];
-    items.forEach((it, i) => headers.forEach((hd, j) => { const sc = rsScore(it.name, hd.name); if (sc) pairs.push({ i, j, sc }); }));
-    pairs.sort((a, b) => b.sc - a.sc);
-    const byItem = new Map(), usedH = new Set();
-    for (const p of pairs) if (!byItem.has(p.i) && !usedH.has(p.j)) { byItem.set(p.i, p.j); usedH.add(p.j); }
-    return byItem;
-  }
-  window.RunSheet = {
-    open(prefill) {
-      UI.modal('Import run sheet', (body, close) => {
-        const ta = h('textarea.input', { rows: 10, placeholder: 'Paste the organiser\'s email or run sheet here, or drop / choose a Word, PDF or text file.' });
-        if (prefill) ta.value = prefill;
-        const preview = h('div.rs-preview');
-        let items = [];
-        const parse = UI.debounce(async () => { items = await bp.call('runsheet:parse', { text: ta.value }); show(); }, 250);
-        const show = () => {
-          preview.innerHTML = '';
-          if (!items.length) { preview.appendChild(h('div.muted', null, 'Sections will appear here.')); return; }
-          // Show which lines move a heading that's already in the playlist (with everything under it)
-          const pl = S.playlist(), heads = pl ? pl.entries.filter(e => e.type === 'header') : [];
-          const m = rsMatch(items, heads);
-          items.forEach((it, i) => {
-            const cb = h('input', { type: 'checkbox', checked: true }); cb.addEventListener('change', () => it.skip = !cb.checked);
-            const hd = m.has(i) ? heads[m.get(i)] : null;
-            const n = hd ? (() => { const k = pl.entries.indexOf(hd); let c = 0; for (let q = k + 1; q < pl.entries.length && pl.entries[q].type !== 'header'; q++) if (pl.entries[q].type === 'doc') c++; return c; })() : 0;
-            preview.appendChild(h('label.rs-item', null, cb, h('span.rs-name', null, it.name),
-              hd ? h('span.rs-tag.move', { title: 'Your heading “' + hd.name + '” and what’s under it move to this spot' }, 'Moves “' + hd.name + '”' + (n ? ' + ' + n + ' item' + (n === 1 ? '' : 's') : '')) : h('span.rs-tag', null, 'New heading'),
-              it.note ? h('span.rs-note', null, it.note) : null));
-          });
-        };
-        ta.addEventListener('input', parse);
-        // Read a run sheet file: Word, PDF, email or text. Choose one, or drop it anywhere on this window.
-        const readFile = async p => {
-          if (!/\.(docx|pdf|txt|eml|md)$/i.test(p)) return toast('That isn’t a run sheet file. Use a Word document, PDF, email or text file.', 'warn');
-          ta.placeholder = 'Reading ' + p.replace(/^.*[\\/]/, '') + '…';
-          try {
-            if (/\.pdf$/i.test(p)) { const text = await Importer.pdfText(p); if (!text.trim()) return toast('That PDF has no text in it (it may be a scan). Type or paste the run sheet instead.', 'warn'); ta.value = text; items = await bp.call('runsheet:parse', { text }); show(); return; }
-            items = await bp.call('runsheet:parse', { path: p });
-            ta.value = items.map(i => (i.time ? i.time + '  ' : '') + i.name + (i.note && !i.note.startsWith(i.time) ? '\n    ' + i.note : '')).join('\n'); show();
-          } catch (e) { toast('Couldn’t read that file: ' + e.message, 'warn'); }
-        };
-        const drop = h('div.rs-drop', null, UI.icon('upload', 18), h('span', null, 'Drop a Word or PDF run sheet here'));
-        const box = body.parentNode;
-        box.addEventListener('dragover', e => { if (![...e.dataTransfer.types].includes('Files')) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; box.classList.add('rs-over'); });
-        box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('rs-over'); });
-        box.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); box.classList.remove('rs-over'); const [p] = Importer.pathsFromDrop(e); if (p) readFile(p); });
-        const fileBtn = h('button.btn', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Run sheet', extensions: ['docx', 'pdf', 'txt', 'eml', 'md'] }] }); if (!p) return; return readFile(p); } }, 'Choose file…');
-        body.append(drop, h('div.row-flex', null, fileBtn, h('span.muted', null, 'Each line becomes a section header. Existing sections with the same name are moved into this order.')), ta, preview);
-        if (prefill) parse(); else show();
-        UI.$('.modal-foot', body.parentNode) || null;
-        const foot = h('div.modal-foot', null, h('button.btn', { onclick: () => close() }, 'Cancel'), h('button.btn.primary', { onclick: () => { RunSheet.apply(items.filter(i => !i.skip)); close(); } }, 'Build playlist'));
-        body.parentNode.appendChild(foot);
-      }, { wide: true });
-    },
-    apply(items) {
-      if (!items.length) return;
-      let pl = S.playlist();
-      if (!pl) pl = P.create(S.defaultPlaylistName(), []);
-      // Split the playlist into sections (pre-header items stay at the top).
-      const sections = []; let cur = { header: null, items: [] };
-      for (const e of pl.entries) { if (e.type === 'header') { sections.push(cur); cur = { header: e, items: [] }; } else cur.items.push(e); }
-      sections.push(cur);
-      const top = sections.shift();
-      // Existing headings that match a run sheet line move there, with everything under them; the rest stay after, in their order
-      const used = new Set(), ordered = [];
-      const m = rsMatch(items, sections.map(s => s.header));
-      let moved = 0;
-      items.forEach((it, i) => {
-        const match = m.has(i) ? sections[m.get(i)] : null;
-        if (match) { used.add(match); moved++; if (it.note && !match.header.note) match.header.note = it.note; ordered.push(match); }
-        else ordered.push({ header: S.newEntry('header', { name: it.name, note: it.note || '' }), items: [] });
-      });
-      for (const s of sections) if (!used.has(s)) ordered.push(s);
-      pl.entries = [...top.items, ...ordered.flatMap(s => [s.header, ...s.items])];
-      S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
-      toast('Run sheet applied: ' + (moved ? moved + ' heading' + (moved === 1 ? '' : 's') + ' moved with their items, ' : '') + (items.length - moved) + ' new');
-    }
-  };
-
   // Wiring
   P.schedule = UI.coalesce(() => P.render());
   S.on('playlist', P.schedule);
@@ -547,16 +451,5 @@
     pick.addEventListener('dblclick', e => { P.closePicker(); UI.closeMenu(); P.renameInline(); });
     pick.addEventListener('contextmenu', e => { e.preventDefault(); const pl = S.playlist(); if (pl) P.itemMenu(e.clientX, e.clientY, pl); });
     $('#playlistMenuBtn').addEventListener('click', e => { const r = e.target.getBoundingClientRect(); P.menu(r.left, r.bottom + 4); });
-    // Drop a Word/text run sheet onto the playlist header bar = build sections from it.
-    const head = $('.playlist-pane .pane-head');
-    head.addEventListener('dragover', e => { e.preventDefault(); head.classList.add('drop-into'); });
-    head.addEventListener('dragleave', () => head.classList.remove('drop-into'));
-    head.addEventListener('drop', async e => {
-      e.preventDefault(); head.classList.remove('drop-into');
-      const [p] = (await Importer.dropPaths(e)); if (!p) return;
-      if (!/\.(docx|pdf|txt|eml|md)$/i.test(p)) return toast('Drop a Word, PDF or text run sheet here to build sections.');
-      const items = /\.pdf$/i.test(p) ? await bp.call('runsheet:parse', { text: await Importer.pdfText(p) }) : await bp.call('runsheet:parse', { path: p });
-      RunSheet.open(items.map(i => (i.time ? i.time + '  ' : '') + i.name + (i.note && !i.note.startsWith(i.time) ? '\n    ' + i.note : '')).join('\n'));
-    });
   });
 })();

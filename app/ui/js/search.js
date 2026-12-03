@@ -49,7 +49,6 @@
       { label: 'Test pattern off', keys: 'test off pattern', run: () => Live.test(null) },
       { label: 'Spin the wheel', keys: 'spin wheel', run: () => Live.spin() },
       { label: 'Show / hide output window', keys: 'output window screen', run: () => App.toggleOutput() },
-      { label: 'Import run sheet…', keys: 'run sheet import email order', run: () => RunSheet.open() },
       { label: 'New playlist', keys: 'new playlist', run: () => Playlist.create(S.defaultPlaylistName(), []) },
       { label: 'Settings', keys: 'settings preferences options', run: () => Settings.open() },
       { label: 'Switch workspace', keys: 'workspace campus home switch site room', run: () => Home.leave() },
