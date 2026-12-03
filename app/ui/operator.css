@@ -1381,3 +1381,9 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .grid-sec.sel .sec-chip { background: none; color: var(--hc); }
 .grid-sec:hover .sec-chip { color: color-mix(in srgb, var(--hc) 60%, var(--fg)); }
 .grid-sep { height: 1px; background: var(--line2); margin: 14px 0 22px; }
+/* Headings a step bigger than the items under them */
+.row.header .hname { font-size: 15px; font-weight: 600; color: var(--fg); letter-spacing: 0; }
+#library .row.lib-heading .name { font-size: 14.5px; font-weight: 600; color: var(--fg); letter-spacing: 0; }
+.row.header::before, #library .row.lib-heading::before { width: 9px; height: 9px; }
+.row.header, #library .row.lib-heading { min-height: 34px; margin-top: 12px; }
+.grid-sec .sec-chip { font-size: 18px; }
