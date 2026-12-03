@@ -616,6 +616,7 @@ function ipc() {
   h('libbackup:setDir', p => { store.saveSettings({ libraryBackupDir: p || null }); if (p) { fs.mkdirSync(p, { recursive: true }); libBackup.run(true); } return libBackup.root(); });
   // ---- App updates from GitHub ----
   h('update:check', () => checkUpdate());
+  h('update:info', () => updateInfo || null);
   h('update:now', async () => {
     await checkUpdate();
     if (!updateInfo || !updateInfo.available) return { ok: false, message: updateInfo && updateInfo.error ? 'Couldn’t check for updates: ' + updateInfo.error : 'You already have the newest version.' };

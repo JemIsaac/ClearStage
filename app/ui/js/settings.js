@@ -597,7 +597,7 @@
     plugins(p, repaint) { Plugins.settingsSection(p, repaint); },
 
     async about(p, repaint) {
-      p.appendChild(await SharedUI.updatesCard(card, chk, repaint));
+      p.appendChild(SharedUI.updatesCard(card, chk, repaint));
       p.appendChild(card('about', 'ClearStage ' + (S.version || ''), 'Free, simple presentation software.',
         h('ul.plain', null,
           h('li', null, 'Press ? (or F12) any time to see every keyboard shortcut.'),

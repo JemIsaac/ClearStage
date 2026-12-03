@@ -382,15 +382,25 @@
     return r;
   };
   // A card used in Settings (About and Shared workspaces)
-  SharedUI.updatesCard = async (card, chk, repaint) => {
-    let up = SharedUI.update; try { up = await bp.call('update:check'); SharedUI.onUpdate(up); } catch (e) {}
-    const status = up && up.available && up.ready ? 'Version ' + up.version + ' is ready (you have ' + up.current + ').' : up && up.downloading ? 'Downloading version ' + up.version + '…' : up && up.error ? 'Couldn’t check for updates: ' + up.error : up && up.reason === 'no-repo' ? 'Updates aren’t set up for this copy.' : 'You have the newest version (' + ((up && up.current) || S.version || '') + ').';
+  // Shows straight away with what's already known; checking GitHub happens in the background and fills in when done.
+  SharedUI.updatesCard = (card, chk, repaint) => {
+    const text = up => up && up.available && up.ready ? 'Version ' + up.version + ' is ready (you have ' + up.current + ').' : up && up.downloading ? 'Downloading version ' + up.version + '…' : up && up.error ? 'Couldn’t check for updates: ' + up.error : up && up.reason === 'no-repo' ? 'Updates aren’t set up for this copy.' : up && up.checkedAt ? 'You have the newest version (' + ((up && up.current) || S.version || '') + ').' : 'Checking for updates…';
+    const status = h('p.hint', null, text(SharedUI.update));
+    const btns = h('div.row-flex.wrap');
+    const paintBtns = up => {
+      btns.replaceChildren(
+        up && up.available && up.ready ? h('button.btn.primary', { onclick: () => SharedUI.updateNow() }, 'Update now') : null,
+        h('button.btn', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…'; await SharedUI.checkUpdates(); repaint && repaint(); } }, 'Check for updates'));
+    };
+    paintBtns(SharedUI.update);
+    bp.call('update:info').catch(() => null).then(up => {
+      if (up) { SharedUI.onUpdate(up); status.textContent = text(up); paintBtns(up); }
+      // Only ask GitHub if it hasn't been asked in the last few minutes
+      if (!up || !up.checkedAt || Date.now() - up.checkedAt > 5 * 60 * 1000) bp.call('update:check').then(u => { if (!u) return; SharedUI.onUpdate(u); if (status.isConnected) { status.textContent = text(u); paintBtns(u); } }).catch(() => {});
+    });
     return card('updates', 'App updates', 'Checks GitHub for new versions.',
       chk('Install updates automatically when ClearStage closes', S.settings.autoUpdate !== false, v => S.saveSettings({ autoUpdate: v })),
-      h('p.hint', null, status),
-      h('div.row-flex.wrap', null,
-        up && up.available && up.ready ? h('button.btn.primary', { onclick: () => SharedUI.updateNow() }, 'Update now') : null,
-        h('button.btn', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…'; await SharedUI.checkUpdates(); repaint && repaint(); } }, 'Check for updates')));
+      status, btns);
   };
 
   // ---- Settings → Shared workspaces ----
@@ -430,7 +440,7 @@
       h('div.row-flex', null, h('button.btn', { onclick: async () => { const r = await bp.call('shared:now'); SharedUI.status = r; App.paintSync(); repaint(); } }, 'Sync now'),
         h('span.muted', null, st.state === 'error' ? 'Problem: ' + st.message : st.state === 'off' ? 'Nothing is shared yet' : st.last ? 'Last checked ' + new Date(st.last).toLocaleTimeString() + ' — ' + (st.message || '') : ''))));
     // App updates
-    p.appendChild(await SharedUI.updatesCard(card, chk, repaint));
+    p.appendChild(SharedUI.updatesCard(card, chk, repaint));
   };
 
   // =====================================================================================
