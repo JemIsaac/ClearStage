@@ -479,7 +479,7 @@
       const KIND = { item: 'Item', playlist: 'Playlist', template: 'Template', workspace: 'Workspace', folder: 'Library folder', theme: 'Theme' };
       const c = card('bin', 'Recycle bin', 'Deleted items are kept for 30 days.');
       if (!items.length) { c.appendChild(h('div.empty', null, 'The Recycle bin is empty.')); p.appendChild(c); return; }
-      const picked = new window.Set();
+      const picked = new window.Set(); let lastIdx = -1;
       const when = t => new Date(t).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
       const all = h('input', { type: 'checkbox', 'aria-label': 'Select all', onchange: () => { picked.clear(); if (all.checked) items.forEach(it => picked.add(it.id)); rows.forEach(r => { r.box.checked = all.checked; r.el.classList.toggle('on', all.checked); }); paintBar(); } });
       const count = h('span.bin-count');
@@ -501,7 +501,15 @@
           h('span.bin-name', { title: it.label }, it.label, it.extra ? h('span.muted', null, ' · ' + it.extra) : null),
           h('span.bin-date', null, when(it.deletedAt)),
           h('button.btn', { onclick: async e => { e.preventDefault(); await restore(it.id); toast('Restored'); repaint(); } }, 'Restore'));
-        box.addEventListener('change', () => { if (box.checked) picked.add(it.id); else picked.delete(it.id); el.classList.toggle('on', box.checked); paintBar(); });
+        box.addEventListener('change', () => { if (box.checked) picked.add(it.id); else picked.delete(it.id); el.classList.toggle('on', box.checked); lastIdx = items.indexOf(it); paintBar(); });
+        // Shift-click ticks (or unticks) everything between the last one and this one
+        el.addEventListener('click', e => {
+          if (!e.shiftKey || lastIdx < 0 || e.target.closest('button')) return;
+          e.preventDefault();
+          const me = items.indexOf(it), on = !picked.has(it.id), [a, b] = [Math.min(me, lastIdx), Math.max(me, lastIdx)];
+          for (let k = a; k <= b; k++) { const r = rows[k]; if (!r) continue; r.box.checked = on; r.el.classList.toggle('on', on); if (on) picked.add(items[k].id); else picked.delete(items[k].id); }
+          lastIdx = me; paintBar();
+        });
         list.appendChild(el);
         return { box, el };
       });

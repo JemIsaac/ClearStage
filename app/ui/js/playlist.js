@@ -197,6 +197,8 @@
         S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
         return;
       }
+      const libDocs = (ev.dataTransfer.getData('application/x-bp-docs') || '').split(',').map(id => S.docs[id]).filter(Boolean);
+      if (libDocs.length > 1) { S.insertDocs(libDocs, where); return; }
       if (libDoc && S.docs[libDoc]) { S.insertDocs([S.docs[libDoc]], where); return; }
       if (slideDrag) return;
       const paths = Importer.pathsFromDrop(ev);

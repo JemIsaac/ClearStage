@@ -40,7 +40,7 @@
       // One click opens/closes it; a quick second click (double-click) renames it right there
       row.addEventListener('click', () => {
         const now = Date.now(), lc = L._lastClick;
-        L.sel = { kind: 'folder', id: f.id };
+        L.sel = { kind: 'folder', id: f.id }; L.picked.clear();
         if (lc && lc.id === f.id && now - lc.t < 420) { L._lastClick = null; L.open[f.id] = !L.open[f.id]; L.render(); L.renameFolder(f); return; }
         L._lastClick = { id: f.id, t: now };
         L.open[f.id] = !L.open[f.id]; L.render();
@@ -115,12 +115,33 @@
     if (type === 'heading') requestAnimationFrame(() => { const row = document.querySelector('#library .row.lib-heading[data-fid="' + f.id + '"]'); inlineEdit(row, f.name, v => { f.name = v; S.saveLibrary(); L.render(); }); });
   };
 
+  // ---- Selecting Library items: click one, Shift-click for everything in between, Ctrl-click to add or remove one ----
+  L.picked = new window.Set();
+  const pickedDocs = () => [...L.picked].map(id => S.docs[id]).filter(Boolean);
+  L.paintPicked = () => { for (const r of $$('#library .row.lib-item[data-did]')) r.classList.toggle('sel', L.picked.has(r.dataset.did)); for (const r of $$('#library .row.folder.sel')) r.classList.remove('sel'); };
+  function pickItem(d, ev) {
+    const rows = $$('#library .row.lib-item[data-did]').map(r => r.dataset.did);
+    if (ev.ctrlKey || ev.metaKey) { if (L.picked.has(d.id)) L.picked.delete(d.id); else L.picked.add(d.id); L.anchor = d.id; }
+    else if (ev.shiftKey && L.anchor && rows.includes(L.anchor)) { const a = rows.indexOf(L.anchor), b = rows.indexOf(d.id); L.picked = new window.Set(rows.slice(Math.min(a, b), Math.max(a, b) + 1)); }
+    else { L.picked = new window.Set([d.id]); L.anchor = d.id; }
+    L.sel = L.picked.size ? { kind: 'item', id: d.id } : null;
+    L.paintPicked();
+  }
   function itemRow(d) {
-    const row = h('div.row.lib-item' + (d.folderId && S.library.folders.some(f => f.id === d.folderId && S.folderVisible(f)) ? '.in-folder' : '.loose') + (L.sel && L.sel.kind === 'item' && L.sel.id === d.id ? '.sel' : ''), { 'data-did': d.id, draggable: true, title: 'Drag into the playlist · double-click to add · F2 rename · Delete key removes' }, h('span.ico', null, Playlist.iconFor(d)), h('span.name', null, d.name), d.workspaces !== undefined ? shareBadge(d.workspaces) : null);
-    row.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-doc', d.id); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: [d.id] }; });
-    row.addEventListener('dblclick', () => S.insertDocs([d]));
-    row.addEventListener('click', () => { L.sel = { kind: 'item', id: d.id }; $$('#library .row.sel').forEach(r => r.classList.remove('sel')); row.classList.add('sel'); if (d.folderId && S.library.folders.some(f => f.id === d.folderId)) Grid.previewFolder(d.folderId, d.id); else Grid.preview(d); });
-    row.addEventListener('contextmenu', e => { e.preventDefault(); itemMenu(d, e.clientX, e.clientY); });
+    const row = h('div.row.lib-item' + (d.folderId && S.library.folders.some(f => f.id === d.folderId && S.folderVisible(f)) ? '.in-folder' : '.loose') + (L.picked.has(d.id) ? '.sel' : ''), { 'data-did': d.id, draggable: true, title: 'Drag into the playlist · double-click to add · Shift-click or Ctrl-click to pick several · F2 rename · Delete key removes' }, h('span.ico', null, Playlist.iconFor(d)), h('span.name', null, d.name), d.workspaces !== undefined ? shareBadge(d.workspaces) : null);
+    row.addEventListener('dragstart', e => {
+      const ids = L.picked.has(d.id) && L.picked.size > 1 ? pickedDocs().map(x => x.id) : [d.id];
+      e.dataTransfer.setData('application/x-bp-doc', ids[0]); if (ids.length > 1) e.dataTransfer.setData('application/x-bp-docs', ids.join(','));
+      e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: ids };
+    });
+    row.addEventListener('dblclick', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; S.insertDocs([d]); });
+    row.addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });   // no text highlighting on Shift-click
+    row.addEventListener('click', e => {
+      pickItem(d, e);
+      if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+      if (d.folderId && S.library.folders.some(f => f.id === d.folderId)) Grid.previewFolder(d.folderId, d.id); else Grid.preview(d);
+    });
+    row.addEventListener('contextmenu', e => { e.preventDefault(); if (!L.picked.has(d.id)) { L.picked = new window.Set([d.id]); L.anchor = d.id; L.paintPicked(); } L.picked.size > 1 ? manyMenu(e.clientX, e.clientY) : itemMenu(d, e.clientX, e.clientY); });
     return row;
   }
 
@@ -136,6 +157,8 @@
       const entryId = e.dataTransfer.getData('application/x-bp-entry');
       const docId = e.dataTransfer.getData('application/x-bp-doc');
       if (entryId) { const en = S.entry(entryId); const d = en && S.docs[en.docId]; if (d) { d.scope = 'library'; d.folderId = f.id; S.saveDoc(d); toast('Saved to ' + f.name); L.open[f.id] = true; L.render(); S.emit('playlist'); } return; }
+      const many = (e.dataTransfer.getData('application/x-bp-docs') || '').split(',').filter(id => S.docs[id]);
+      if (many.length > 1) { L.moveDocs(many.map(id => S.docs[id]), f.id); return; }
       if (docId && S.docs[docId]) { if (S.docs[docId].folderId !== f.id && L.lockedMsg(S.docs[docId])) return; S.docs[docId].folderId = f.id; S.saveDoc(S.docs[docId]); L.render(); return; }
       const paths = Importer.pathsFromDrop(e);
       if (!paths.length) return;
@@ -355,6 +378,7 @@
     if (!f && !d) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.key === 'F2') f ? L.renameFolder(f) : L.renameDoc(d);
+    else if (!f && L.picked.size > 1) L.deleteDocs(pickedDocs());
     else f ? L.deleteFolder(f) : L.deleteDoc(d);
   }, true);
 
@@ -403,6 +427,34 @@
     ].filter(Boolean));
   }
 
+  // Right-click with several Library items picked
+  function manyMenu(x, y) {
+    const docs = pickedDocs(), n = docs.length;
+    const locked = docs.filter(d => L.folderOf(d) && L.folderOf(d).locked);
+    menu(x, y, [
+      { label: 'Add ' + n + ' to the playlist', onClick: () => S.insertDocs(docs) },
+      { label: 'Move ' + n + ' to folder', sub: [...S.library.folders.filter(S.folderVisible).map(f => ({ label: L.pathName(f), onClick: () => L.moveDocs(docs, f.id) })), { sep: true }, { label: 'No folder', onClick: () => L.moveDocs(docs, null) }] },
+      { label: 'Copy ' + n, onClick: () => Select.copyDocs(docs) },
+      { sep: true },
+      { label: 'Delete ' + n + ' from Library…', icon: 'trash', danger: true, hint: 'Del', disabled: locked.length === n, onClick: () => L.deleteDocs(docs) },
+      { label: 'Clear selection', onClick: () => { L.picked.clear(); L.paintPicked(); } }
+    ]);
+  }
+  L.moveDocs = (docs, folderId) => {
+    let moved = 0;
+    for (const d of docs) { if (L.folderOf(d) && L.folderOf(d).locked) continue; d.folderId = folderId; delete d.workspaces; S.saveDoc(d); moved++; }
+    if (folderId) L.open[folderId] = true;
+    L.render(); toast(moved + ' moved');
+  };
+  L.deleteDocs = async docs => {
+    const ok = docs.filter(d => !(L.folderOf(d) && L.folderOf(d).locked));
+    if (!ok.length) return;
+    const used = ok.filter(d => Object.values(S.playlists).some(p => p.entries.some(e => e.docId === d.id)));
+    if (!(await confirmBox('Delete ' + ok.length + ' items from the Library?', 'They go to the Recycle bin for 30 days.' + (used.length ? ' ' + used.length + ' used in a playlist stay in that playlist.' : '') + (ok.length < docs.length ? ' Items in locked folders are left alone.' : ''), 'Move to Recycle bin', true))) return;
+    for (const d of ok) { if (used.includes(d)) { d.scope = 'playlist'; delete d.folderId; S.saveDoc(d); } else S.deleteDoc(d.id); }
+    L.picked.clear(); L.sel = null; L.render(); S.emit('playlist');
+    toast(ok.length + ' moved to the Recycle bin', '', { label: 'Undo', fn: () => History.doUndo() });
+  };
   L.menu = (x, y) => ContextMenus.libraryArea(x, y);
 
   L.schedule = UI.coalesce(() => L.render());
