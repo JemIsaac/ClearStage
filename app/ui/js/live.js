@@ -317,6 +317,9 @@
     const box = document.querySelector('#livePreview') && document.querySelector('#livePreview').parentElement; if (!box) return;
     const st = window.UO && UO.state, remote = !!(st && st.connected && st.name && !st.ended && st.remoteOpen !== false);
     box.classList.toggle('out-off', !S.outputOpen && !remote);
+    let x = box.querySelector('.out-off-x');
+    if (!x) { x = document.createElement('span'); x.className = 'out-off-x'; box.appendChild(x); }
+    x.title = 'No output: nothing you put live is showing on a screen. Turn it on with the Output button at the top.';
   };
   // ---- Right panel ----
   Live.renderPanel = () => {

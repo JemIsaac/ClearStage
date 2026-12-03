@@ -1433,7 +1433,8 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 /* No output selected: a faint grey cross over the preview instead of a label */
 .preview-box.preview-only::after { content: none; display: none; }
 .preview-box.out-off { position: relative; }
-.preview-box.out-off::before { content: ''; position: absolute; top: 8px; right: 8px; width: 16px; height: 16px; z-index: 4; pointer-events: none;
+.preview-box .out-off-x { display: none; }
+.preview-box.out-off .out-off-x { display: block; cursor: help; position: absolute; top: 8px; right: 8px; width: 16px; height: 16px; z-index: 6;
   background: linear-gradient(45deg, transparent 43%, rgba(200,205,215,.4) 43%, rgba(200,205,215,.4) 57%, transparent 57%),
               linear-gradient(-45deg, transparent 43%, rgba(200,205,215,.4) 43%, rgba(200,205,215,.4) 57%, transparent 57%); }
 
@@ -1443,3 +1444,4 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .thumb.drop-before-x::after, .thumb.drop-after-x::after { content: ''; position: absolute; top: 3px; bottom: 3px; width: 5px; border-radius: 2px; background: var(--accent); z-index: 6; }
 .thumb.drop-before-x::after { left: 3px; } .thumb.drop-after-x::after { right: 3px; }
 .thumb.drop-before-x, .thumb.drop-after-x { position: relative; }
+.preview-box.out-off .out-off-x:hover { filter: brightness(1.8); }
