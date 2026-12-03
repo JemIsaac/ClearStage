@@ -31,6 +31,7 @@
     build();
     sideOpen(sideWanted());
     paintAll();
+    if (opts.add) setTimeout(() => addEl(opts.add), 0);   // e.g. "Add a wheel to this slide"
   };
   // Borrow the real playlist / Library column while the editor is open, and put it back afterwards
   const sideWanted = () => { try { return localStorage.getItem('cs.edSide') === '1'; } catch (e) { return false; } };
@@ -303,7 +304,7 @@
     if (kind === 'camera') { const c = await Insert.pickCamera(); if (!c) return; el = { id: M.uid('e'), kind: 'camera', x: 0, y: 0, w: 1920, h: 1080, deviceId: c.deviceId, sourceName: c.label, fit: 'fill' }; }
     if (kind === 'capture') { const c = await Insert.pickCapture(); if (!c) return; el = { id: M.uid('e'), kind: 'capture', x: 0, y: 0, w: 1920, h: 1080, sourceId: c.id, sourceName: c.name, fit: 'fit', snapshot: await Insert.snapshot(c.id) }; }
     if (kind === 'timer') el = M.newCountdown().slides[0].elements[0];
-    if (kind === 'wheel') el = M.newWheel('', Plugins.DEFAULT_NAMES.slice()).slides[0].elements[0];
+    if (kind === 'wheel') { el = M.newWheel('', Plugins.DEFAULT_NAMES.slice()).slides[0].elements[0]; if (sl.elements.length) Object.assign(el, { x: 1920 - 860 - 80, y: 110, w: 860, h: 860 }); }  // on a slide with things already on it: a smaller wheel to the right
     if (!el && Plugins.makeElement) el = Plugins.makeElement(kind);
     if (!el) return;
     snapshot();
@@ -500,6 +501,18 @@
   }
 
   function wheelFields(body, el) {
+    // Size and the slide behind it: the wheel is just a layer, so it can sit small on any slide
+    const sizeTo = (w, pos) => { snapshot(); const hh = Math.round(w * (w >= 1920 ? 1080 / 1920 : 1)); Object.assign(el, { w, h: Math.min(1080, hh) }); el.x = pos === 'left' ? 80 : pos === 'right' ? 1920 - el.w - 80 : Math.round((1920 - el.w) / 2); el.y = Math.round((1080 - el.h) / 2); commit(); paintInspector(); };
+    body.appendChild(field('Size', h('div.row-flex.wrap', null,
+      h('button.btn.small', { onclick: () => { snapshot(); Object.assign(el, { x: 0, y: 0, w: 1920, h: 1080 }); commit(); paintInspector(); } }, 'Full screen'),
+      h('button.btn.small', { onclick: () => sizeTo(860, 'centre') }, 'Medium'),
+      h('button.btn.small', { onclick: () => sizeTo(560, 'right') }, 'Small, right'),
+      h('button.btn.small', { onclick: () => sizeTo(560, 'left') }, 'Small, left'))));
+    const bg = slide().background || {};
+    body.appendChild(field('Background', h('div.row-flex.wrap', null,
+      h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Background behind the wheel' }); if (!r) return; snapshot(); const b = slide().background = slide().background || { color: '#000000' }; b.media = r.file; b.kind = r.kind; b.scale = 'fill'; if (r.kind === 'video') b.loop = true; commit(); paintInspector(); } }, bg.media ? 'Change background…' : 'Add a background…'),
+      h('button.btn.small', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p) return; snapshot(); const b = slide().background = slide().background || { color: '#000000' }; b.media = await bp.call('media:copyIn', p); b.kind = M.kindOf(p); b.scale = 'fill'; if (b.kind === 'video') b.loop = true; commit(); paintInspector(); } }, 'From a file…'),
+      bg.media || (bg.color && bg.color !== '#000000') ? h('button.btn.small', { onclick: () => { snapshot(); slide().background = { color: '#000000' }; commit(); paintInspector(); } }, 'None') : null)));
     body.appendChild(textInput(el.kind === 'picker' ? 'Title' : 'Title above the wheel', el, 'title', { placeholder: 'Optional' }));
     body.appendChild(textInput('Result wording', el, 'resultText', { placeholder: 'e.g. {name} can go!  ({name} is replaced by the pick)' }));
     body.appendChild(perName(el));

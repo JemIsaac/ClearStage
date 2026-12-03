@@ -66,7 +66,7 @@
     return out;
   };
   // Which items can take extra slides dropped on them.
-  const NO_DROP = ['wheel', 'picker', 'ticker', 'clock', 'stopwatch', 'countdown', 'web', 'capture', 'camera'];
+  const NO_DROP = ['ticker', 'clock', 'stopwatch', 'countdown', 'web', 'capture', 'camera'];
   Importer.canTakeSlides = d => !!d && d.type === 'presentation' && !d.isSong && !NO_DROP.includes(d.subtype);
   // What's being dragged right now (dataTransfer can't be read until the drop).
   Importer.drag = null;

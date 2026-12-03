@@ -56,7 +56,7 @@
   function newWheel(name, entries) {
     return newPresentation(name || 'Wheel', {
       type: 'presentation', subtype: 'wheel',
-      slides: [{ id: uid('s'), background: { color: '#0b1f3a' }, notes: '', elements: [{ id: uid('e'), kind: 'wheel', x: 0, y: 0, w: W, h: H, entries: entries || [], removed: [], removeAfterPick: true, title: name || '', colors: null, spinSeconds: 5, sound: true }] }]
+      slides: [{ id: uid('s'), background: { color: '#000000' }, notes: '', elements: [{ id: uid('e'), kind: 'wheel', x: 0, y: 0, w: W, h: H, entries: entries || [], removed: [], removeAfterPick: true, title: name || '', colors: null, spinSeconds: 5, sound: true }] }]
     });
   }
   function newCountdown(name, mode, value) {
