@@ -549,21 +549,17 @@
     nameEl.addEventListener('dblclick', ev => { ev.stopPropagation(); G.renameTitle(nameEl, null); });
     title.append(nameEl);
     let sec = null, inSec = 0;
-    const closeSec = () => { if (sec && !inSec && !S.collapsed.has(sec.id)) grid.appendChild(h('div.grid-sec-empty', { dataset: { header: sec.id } }, 'Nothing in this section yet — drop items here or onto it in the playlist')); };
+    const closeSec = () => { if (sec && !inSec) grid.appendChild(h('div.grid-sec-empty', { dataset: { header: sec.id } }, 'Nothing in this section yet — drop items here or onto it in the playlist')); };
     for (const e of pl.entries) {
       if (e.type === 'header') {
         closeSec(); sec = e; inSec = 0;
         const chip = h('span.sec-chip', { style: { '--hc': e.color || '#5b6b8c' }, title: 'Double-click to rename this section' }, e.name || 'Section');
         chip.addEventListener('dblclick', ev => { ev.stopPropagation(); G.renameTitle(chip, e); });
-        const shut = S.collapsed.has(e.id);
-        const n = shut ? (() => { let c = 0; for (let k = pl.entries.indexOf(e) + 1; k < pl.entries.length && pl.entries[k].type !== 'header'; k++) if (pl.entries[k].type === 'doc' && S.docs[pl.entries[k].docId]) c++; return c; })() : 0;
-        const chev = h('button.hchev' + (shut ? '.shut' : ''), { title: shut ? 'Show what’s in this section' : 'Tuck this section away', onclick: ev => { ev.stopPropagation(); S.toggleCollapsed(e.id); } }, UI.icon('chev', 16));
-        const row = h('div.grid-sec' + (e.id === S.selEntryId ? '.sel' : '') + (shut ? '.shut' : ''), { dataset: { header: e.id }, style: { '--hc': e.color || '#5b6b8c' } }, chev, chip, shut && n ? h('span.sec-hidden', null, n + ' item' + (n === 1 ? '' : 's')) : null, e.note ? h('span.sec-note', { title: e.note }, e.note.split('\n')[0]) : null);
+        const row = h('div.grid-sec' + (e.id === S.selEntryId ? '.sel' : ''), { dataset: { header: e.id }, style: { '--hc': e.color || '#5b6b8c' } }, chip, e.note ? h('span.sec-note', { title: e.note }, e.note.split('\n')[0]) : null);
         row.addEventListener('click', () => Playlist.select(e.id));
         grid.appendChild(row);
         continue;
       }
-      if (sec && S.collapsed.has(sec.id)) continue;   // collapsed section: its items are tucked away
       if (e.type === 'separator') { grid.appendChild(h('div.grid-sep')); continue; }
       const d = S.docs[e.docId]; if (!d) continue;
       grid.appendChild(docBlock(d, e)); inSec++;
