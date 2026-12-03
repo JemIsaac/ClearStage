@@ -70,7 +70,7 @@
     if (S.live && S.layers.slide && S.docs[S.live.docId]) Live.goLive(S.live.entryId, S.live.docId, Math.min(S.live.index, S.slidesOf(S.docs[S.live.docId]).length - 1));
   };
 
-  function save(now) { S.saveDoc(st.doc); }
+  function save(now) { const sl = slide(); if (sl) for (const e of sl.elements) if (e.link) S.syncWheel(e); S.saveDoc(st.doc); }
   function snapshot() { st.undo.push(JSON.stringify(st.doc.slides.concat([{ __meta: { groups: st.doc.groups, arrangement: st.doc.arrangement } }]))); if (st.undo.length > 80) st.undo.shift(); st.redo = []; }
   function restore(json) {
     const arr = JSON.parse(json); const meta = arr.pop().__meta;
@@ -513,6 +513,14 @@
       h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Background behind the wheel' }); if (!r) return; snapshot(); const b = slide().background = slide().background || { color: '#000000' }; b.media = r.file; b.kind = r.kind; b.scale = 'fill'; if (r.kind === 'video') b.loop = true; commit(); paintInspector(); } }, bg.media ? 'Change background…' : 'Add a background…'),
       h('button.btn.small', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p) return; snapshot(); const b = slide().background = slide().background || { color: '#000000' }; b.media = await bp.call('media:copyIn', p); b.kind = M.kindOf(p); b.scale = 'fill'; if (b.kind === 'video') b.loop = true; commit(); paintInspector(); } }, 'From a file…'),
       bg.media || (bg.color && bg.color !== '#000000') ? h('button.btn.small', { onclick: () => { snapshot(); slide().background = { color: '#000000' }; commit(); paintInspector(); } }, 'None') : null)));
+    // Copy it to other slides: linked copies share names and results, separate copies have their own
+    const links = el.link ? S.linkedWheels(el.link).length : 0;
+    body.appendChild(field('Copies', h('div', null,
+      h('div.row-flex.wrap', null,
+        h('button.btn.small', { title: 'Copy, then paste on another slide (Ctrl V in the editor, or right-click a slide). Every linked copy shows the same names and results.', onclick: () => { snapshot(); if (!el.link) el.link = M.uid('w'); commit(); E.clip = JSON.stringify(el); paintInspector(); toast('Linked wheel copied. Paste it on another slide (Ctrl V here, or right-click a slide › Paste wheel).'); } }, UI.icon('link', 13), ' Copy linked'),
+        h('button.btn.small', { title: 'Copy, then paste on another slide. The copy gets its own names and results.', onclick: () => { const c = JSON.parse(JSON.stringify(el)); delete c.link; c.removed = []; delete c.pending; E.clip = JSON.stringify(c); toast('Wheel copied. Paste it on another slide (Ctrl V here, or right-click a slide › Paste wheel).'); } }, UI.icon('copy', 13), ' Copy separate'),
+        el.link ? h('button.btn.small', { title: 'Stop sharing with the other copies; this one keeps its names and results', onclick: () => { snapshot(); delete el.link; commit(); paintInspector(); toast('Unlinked. This wheel now has its own names and results.'); } }, 'Unlink') : null),
+      el.link ? h('p.muted.small', null, UI.icon('link', 12), ' Linked with ' + (links - 1) + ' other cop' + (links - 1 === 1 ? 'y' : 'ies') + ': names and results are shared.') : null)));
     body.appendChild(textInput(el.kind === 'picker' ? 'Title' : 'Title above the wheel', el, 'title', { placeholder: 'Optional' }));
     body.appendChild(textInput('Result wording', el, 'resultText', { placeholder: 'e.g. {name} can go!  ({name} is replaced by the pick)' }));
     body.appendChild(perName(el));
@@ -823,7 +831,7 @@
     if ((e.key === 'Delete' || e.key === 'Backspace') && el) { e.preventDefault(); delEl(el); }
     else if (e.ctrlKey && e.key.toLowerCase() === 'd' && el) { e.preventDefault(); dupEl(el); }
     else if (e.ctrlKey && e.key.toLowerCase() === 'c' && el) { E.clip = JSON.stringify(el); }
-    else if (e.ctrlKey && e.key.toLowerCase() === 'v' && E.clip) { e.preventDefault(); snapshot(); const c = JSON.parse(E.clip); c.id = M.uid('e'); slide().elements.push(c); st.sel = c.id; commit(); paintInspector(); }
+    else if (e.ctrlKey && e.key.toLowerCase() === 'v' && E.clip) { e.preventDefault(); snapshot(); const c = JSON.parse(E.clip); c.id = M.uid('e'); if (c.link) { const src = S.linkedWheels(c.link)[0]; if (src) for (const k of ['entries', 'removed', 'pending']) c[k] = JSON.parse(JSON.stringify(src.el[k] === undefined ? null : src.el[k])) || undefined; } slide().elements.push(c); st.sel = c.id; commit(); paintInspector(); }
     else if (e.key.startsWith('Arrow') && el) {
       e.preventDefault(); const d = e.shiftKey ? 10 : 1; snapshot();
       if (e.key === 'ArrowLeft') el.x -= d; if (e.key === 'ArrowRight') el.x += d; if (e.key === 'ArrowUp') el.y -= d; if (e.key === 'ArrowDown') el.y += d;

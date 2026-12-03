@@ -182,6 +182,21 @@
   };
   S.defaultPlaylistName = defaultPlaylistName;
 
+  // ---- Linked wheels: copies of a wheel (or name picker) on different slides that share one set of names and results ----
+  const WHEEL_SHARED = ['entries', 'removed', 'pending', 'removeAfterPick', 'colors', 'spinSeconds', 'sound', 'title', 'resultText', 'perName', 'style', 'font', 'textColor', 'lastWinner'];
+  S.linkedWheels = link => { const out = []; if (!link) return out; for (const d of Object.values(S.docs)) for (const sl of d.slides || []) for (const e of sl.elements || []) if ((e.kind === 'wheel' || e.kind === 'picker') && e.link === link) out.push({ doc: d, el: e }); return out; };
+  S.syncWheel = el => {
+    if (!el || !el.link) return 0;
+    let n = 0;
+    for (const { doc, el: other } of S.linkedWheels(el.link)) {
+      if (other === el) continue;
+      let changed = false;
+      for (const k of WHEEL_SHARED) { const a = JSON.stringify(el[k]), b = JSON.stringify(other[k]); if (a !== b) { if (el[k] === undefined) delete other[k]; else other[k] = JSON.parse(a); changed = true; } }
+      if (changed) { S.saveDoc(doc, { quiet: true }); n++; }
+    }
+    return n;
+  };
+
   // Docs that only live in a playlist get deleted with it (library items never do).
   S.removeEntry = id => {
     try { const e0 = (S.playlist() || { entries: [] }).entries.find(e => e.id === id); bp.call('log', 'remove entry', id, e0 && e0.docId, new Error().stack.split('\n').slice(2, 5).join(' < ')); } catch (x) {}

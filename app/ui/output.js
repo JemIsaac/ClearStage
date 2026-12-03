@@ -177,7 +177,7 @@
             if (v.__inPoint) { const seekIn = () => { try { v.currentTime = v.__inPoint; } catch (e) {} }; if (v.readyState >= 1) seekIn(); else v.addEventListener('loadedmetadata', seekIn, { once: true }); }
             if (v.__outPoint || v.__inPoint) { v.loop = false; v.addEventListener('timeupdate', () => { const out = v.__outPoint || v.duration; if (!out || v.currentTime < out - 0.05 || v.__loopMode === 'soft') return; if (v.__loopMode === 'normal') { v.currentTime = v.__inPoint || 0; v.play().catch(() => {}); } else if (!v.paused) { v.pause(); report({ important: true, event: 'ended', layer: 'slideVideo' }); } }); }
             v.play().catch(() => {}); v.addEventListener('ended', () => { if (v.__loopMode === 'soft') softRestart(v); else report({ important: true, event: 'ended', layer: 'slideVideo' }); }); },
-          onWheel: (ctl, el) => liveWheels.push({ canvas: ctl, ctl: ctl.setAngle ? ctl : null, el, angle: el.angle || 0 }),
+          onWheel: (ctl, el) => { liveWheels.push({ canvas: ctl, ctl: ctl.setAngle ? ctl : null, el, angle: el.angle || 0 }); if (el.link && el.lastWinner && !sameSlide) setTimeout(() => showResult(el, el.lastWinner), 300); },  // linked copies show the latest result
           onGame: (ctl, el, box) => liveGames.push({ el, ctl, box })
         }), trOf(p.slide.transition, tr), { opaque: !!(p.slide.slide.background && !p.slide.slide.background.transparent) });
       } else swapInto($('slides'), () => {}, tr);

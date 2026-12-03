@@ -560,6 +560,13 @@
       items.push({ label: 'Copy slide', hint: 'Ctrl C', onClick: () => { pickSlide(); Select.copySlides(false); } });
       if (Select.clip && Select.clip.kind === 'slides' && Importer.canTakeSlides(doc)) items.push({ label: 'Paste ' + Select.clipLabel() + ' after this', hint: 'Ctrl V', onClick: () => { pickSlide(); Select.pasteSlides(); } });
       if (entryId) items.push({ label: 'Whole item', sub: Select.itemClipItems(entryId) });
+      { let wc = null; try { wc = Editor.clip && JSON.parse(Editor.clip); } catch (x) {}
+        if (wc && (wc.kind === 'wheel' || wc.kind === 'picker')) items.push({ label: 'Paste ' + (wc.kind === 'picker' ? 'name picker' : 'wheel') + (wc.link ? ' (linked)' : '') + ' on this slide', icon: 'wheel', onClick: () => {
+          const c = JSON.parse(JSON.stringify(wc)); c.id = BPModel.uid('e');
+          if (c.link) { const src = S.linkedWheels(c.link)[0]; if (src) for (const k of ['entries', 'removed', 'pending', 'lastWinner']) { if (src.el[k] === undefined) delete c[k]; else c[k] = JSON.parse(JSON.stringify(src.el[k])); } }
+          if (slide.elements.length && c.w >= 1920) Object.assign(c, { x: 1920 - 860 - 80, y: 110, w: 860, h: 860 });
+          slide.elements.push(c); S.saveDoc(doc); S.emit('grid'); UI.toast((c.link ? 'Linked wheel' : 'Wheel') + ' added to slide ' + (i + 1));
+        } }); }
       if (window.Plugins && Plugins.isEnabled('wheel') && !slide.elements.some(x => x.kind === 'wheel')) items.push({ label: 'Add a wheel spinner to this slide', icon: 'wheel', onClick: () => Editor.open(doc.id, { slideIndex: i, add: 'wheel' }) });
       items.push({ label: 'Duplicate slide', onClick: () => { const c = JSON.parse(JSON.stringify(slide)); c.id = BPModel.uid('s'); c.elements.forEach(e => e.id = BPModel.uid('e')); doc.slides.splice(real + 1, 0, c); S.saveDoc(doc); G.render(); } });
       items.push({ label: 'Group', sub: [...(doc.groups || []).map(g => ({ label: g.name, onClick: () => { slide.groupId = g.id; S.saveDoc(doc); G.render(); } })), { sep: true }, { label: 'New group…', onClick: async () => { const n = await UI.ask('Group name', 'Verse 1'); if (!n) return; const g = { id: BPModel.uid('g'), name: n, color: BPModel.groupColor(n) }; doc.groups = doc.groups || []; doc.groups.push(g); slide.groupId = g.id; S.saveDoc(doc); G.render(); } }, { label: 'No group', onClick: () => { slide.groupId = null; S.saveDoc(doc); G.render(); } }] });
