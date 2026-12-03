@@ -165,6 +165,7 @@
   async function init() {
     const data = await bp.call('init');
     S.load(data);
+    try { S.tidyPlaylistNames(); } catch (e) {}
     S.version = data.version; S.displays = data.displays || []; S.remote = data.remote || {};
     App.applyAccent(S.settings.accent);
     // A separate test copy: say so everywhere, so it's never mistaken for the real one

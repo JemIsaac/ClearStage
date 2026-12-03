@@ -156,10 +156,30 @@
     S.emit('playlist'); S.emit('grid');
     return entries;
   };
+  // New playlists are just "New playlist" (then "New playlist 2" …), no date
   function defaultPlaylistName() {
-    const d = new Date();
-    return d.toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) + ' – ' + (S.campusObj().name || 'Event');
+    const taken = new Set(Object.values(S.playlists).filter(p => !S.campus || S.wsOf(p) === S.campus).map(p => p.name));
+    let n = 'New playlist', k = 2; while (taken.has(n)) n = 'New playlist ' + k++;
+    return n;
   }
+  // Tidy names ClearStage made earlier with a date in them ("Thu 3 Dec – Main hall", "Assembly – 3 Dec")
+  S.tidyPlaylistNames = () => {
+    if (S.settings.plNamesTidied) return;
+    const D = '(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)', M = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
+    const lead = new RegExp('^' + D + ' \\d{1,2} ' + M + ' – (.+)$'), tail = new RegExp('^(.+) – \\d{1,2} ' + M + '$');
+    const ws = new Set((S.library.campuses || []).map(c => c.name));
+    let n = 0;
+    for (const p of Object.values(S.playlists)) {
+      let m = p.name.match(lead), v = null;
+      if (m) v = ws.has(m[1]) || m[1] === 'Event' ? null : m[1];
+      else if ((m = p.name.match(tail))) v = m[1];
+      if (!m) continue;
+      if (!v) { const taken = new Set(Object.values(S.playlists).filter(x => S.wsOf(x) === S.wsOf(p)).map(x => x.name)); v = 'New playlist'; let k = 2; while (taken.has(v)) v = 'New playlist ' + k++; }
+      p.name = v; S.savePlaylist(p, { quiet: true }); n++;
+    }
+    S.saveSettings({ plNamesTidied: true });
+    return n;
+  };
   S.defaultPlaylistName = defaultPlaylistName;
 
   // Docs that only live in a playlist get deleted with it (library items never do).

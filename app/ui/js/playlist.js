@@ -64,7 +64,7 @@
       pls.forEach((pl, i) => {
         const n = pl.entries.filter(e => e.type === 'doc').length;
         const row = h('div.pk-row' + (pl.id === S.playlistId ? '.cur' : '') + (i === hi ? '.hi' : ''), { title: pl.name },
-          h('span.pk-name', null, pl.name), h('span.pk-meta', null, n + ' item' + (n === 1 ? '' : 's') + ' · ' + when(pl.modified)), pl.id === S.playlistId ? h('span.pk-check', null, '✓') : null);
+          h('span.pk-name', null, pl.name), h('span.pk-meta', null, n + ' item' + (n === 1 ? '' : 's')), pl.id === S.playlistId ? h('span.pk-check', null, '✓') : null);
         row.addEventListener('click', () => { P.closePicker(); P.open(pl.id); });
         row.addEventListener('mousemove', () => { if (hi !== i) { hi = i; rows.forEach((r2, k) => r2.classList.toggle('hi', k === i)); } });
         row.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); P.itemMenu(e.clientX, e.clientY, pl, () => picker && paint()); });
@@ -403,7 +403,7 @@
       if (e.type === 'doc' && S.docs[docId].scope === 'template') { const c = S.cloneDoc(S.docs[docId], { scope: 'playlist' }); S.saveDoc(c); docId = c.id; }
       return S.newEntry(e.type, { name: e.name, color: e.color, docId, note: e.note, watch: e.watch });
     });
-    P.create(t.name + ' – ' + new Date().toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }), entries);
+    P.create(t.name, entries);
   };
 
   // ---- Watched folders ----
