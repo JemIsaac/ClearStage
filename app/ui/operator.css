@@ -875,7 +875,8 @@ label.check.inline input { margin-top: 0; }
 
 /* ---------- Settings: calmer layout, consistent spacing ---------- */
 .set-pane { padding: 22px 32px 48px; }
-.set-pane > * { max-width: 780px; }
+.set-pane > *, .set-page > * { max-width: 780px; }
+.set-pane > .set-page { max-width: none; }
 .set-title { margin: 0 0 20px; font-size: 22px; }
 .set-card { padding: 20px 22px; margin-bottom: 16px; gap: 16px; border-radius: 12px; }
 .set-card-head h3 { font-size: 15px !important; }

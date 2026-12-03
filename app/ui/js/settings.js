@@ -75,12 +75,19 @@
         nav.innerHTML = '';
         for (const [k, l, ic] of TABS) nav.appendChild(h('button' + (k === state.cur ? '.on' : ''), { onclick: () => go(k) }, h('span.set-ic', null, UI.icon(ic)), l));
       };
+      // Each paint builds a fresh page and only shows it if no newer paint started meanwhile
+      // (two quick paints used to both add their cards, showing things twice).
+      let paintNo = 0;
       const paint = async () => {
         paintNav();
-        pane.innerHTML = '';
-        const title = TABS.find(t => t[0] === state.cur);
-        pane.appendChild(h('h2.set-title', null, title[1]));
-        await SECTIONS[state.cur](pane, paint);
+        const my = ++paintNo, cur = state.cur, page = h('div.set-page');
+        const title = TABS.find(t => t[0] === cur);
+        page.appendChild(h('h2.set-title', null, title[1]));
+        const shownSoon = setTimeout(() => { if (my === paintNo) pane.replaceChildren(page); }, 120);   // a slow page shows as it fills
+        await SECTIONS[cur](page, paint);
+        clearTimeout(shownSoon);
+        if (my !== paintNo) return;
+        if (page.parentNode !== pane) pane.replaceChildren(page);
         if (state.highlight) {
           const el = pane.querySelector('[data-key="' + state.highlight + '"]');
           if (el) { el.scrollIntoView({ block: 'center' }); el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1600); }

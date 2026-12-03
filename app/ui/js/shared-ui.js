@@ -388,9 +388,9 @@
     const status = h('p.hint', null, text(SharedUI.update));
     const btns = h('div.row-flex.wrap');
     const paintBtns = up => {
-      btns.replaceChildren(
+      btns.replaceChildren(...[
         up && up.available && up.ready ? h('button.btn.primary', { onclick: () => SharedUI.updateNow() }, 'Update now') : null,
-        h('button.btn', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…'; await SharedUI.checkUpdates(); repaint && repaint(); } }, 'Check for updates'));
+        h('button.btn', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…'; await SharedUI.checkUpdates(); repaint && repaint(); } }, 'Check for updates')].filter(Boolean));
     };
     paintBtns(SharedUI.update);
     bp.call('update:info').catch(() => null).then(up => {
