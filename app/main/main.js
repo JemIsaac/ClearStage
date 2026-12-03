@@ -3,7 +3,7 @@ const { app, BrowserWindow, ipcMain, dialog, screen, desktopCapturer, powerSaveB
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
-const { Store, BG_FOLDER, writeAtomic: writeAtomicStore } = require('./store');
+const { Store, BG_FOLDER, BG_STOCK, BG_STOCK_NAME, writeAtomic: writeAtomicStore } = require('./store');
 const { UserBackups } = require('./userbackup');
 const { Importer } = require('./media');
 const { Bible } = require('./bible');
@@ -464,6 +464,15 @@ function ipc() {
   h('bible:freeList', () => bible.freeList());
   // ---- Built-in backgrounds (photos and looping videos that come with ClearStage) ----
   const bgDir = path.join(APP_DIR, 'assets', 'backgrounds');
+  h('bg:refresh', async () => {
+    try {
+      const r = await refreshStock(p => sendOp('import:progress', { job: 'stock', label: 'Refreshing stock backgrounds', i: p.i, total: p.total, name: p.name }));
+      sendOp('import:progress', { job: 'stock', done: true, message: r.added || r.repaired ? 'Stock backgrounds refreshed' : 'Stock backgrounds were already complete' });
+      sendOp('data:reload', Object.assign(store.loadAll(), { mediaBase: mediaBase(), thumbsBase: thumbsBase() }));
+      if (mirror) mirror.kick(); if (shared) shared.kick();
+      return r;
+    } catch (e) { log('bg refresh', e); return { error: e.message }; }
+  });
   h('bg:list', () => {
     let man = { items: [] }; try { man = JSON.parse(fs.readFileSync(path.join(bgDir, 'manifest.json'), 'utf8')); } catch (e) {}
     return (man.items || []).filter(i => fs.existsSync(path.join(bgDir, i.file))).map(i => Object.assign({}, i, { path: path.join(bgDir, i.file), url: pathToFileURL(path.join(bgDir, i.file)).href, thumbUrl: pathToFileURL(path.join(bgDir, i.thumb)).href }));
@@ -829,9 +838,69 @@ function handlePendingReset() {
 // Every background is added once only (remembered in library.bgSeeded), so deleting one keeps it gone,
 // and backgrounds added in a later version show up after updating. Fixed ids keep PCs from making copies.
 // New backgrounds (first run, or an update that ships more) need the folder; if it was deleted, it's made again.
+// The backgrounds that ship with ClearStage live in their own folder, BACKGROUNDS › Stock.
 function ensureBgFolder() {
   const lib = store.loadAll().library;
-  if (!(lib.folders || []).some(f => f.id === BG_FOLDER)) { lib.folders = lib.folders || []; lib.folders.push({ id: BG_FOLDER, name: require('./store').BG_NAME, builtin: true }); store.saveLibrary(lib); }
+  lib.folders = lib.folders || [];
+  let changed = false;
+  if (!lib.folders.some(f => f.id === BG_FOLDER)) { lib.folders.push({ id: BG_FOLDER, name: require('./store').BG_NAME, builtin: true }); changed = true; }
+  const stock = lib.folders.find(f => f.id === BG_STOCK);
+  if (!stock) { const i = lib.folders.findIndex(f => f.id === BG_FOLDER); lib.folders.splice(i + 1, 0, { id: BG_STOCK, name: BG_STOCK_NAME, builtin: true, parentId: BG_FOLDER }); changed = true; }
+  else if (stock.parentId !== BG_FOLDER && lib.folders.some(f => f.id === BG_FOLDER)) { stock.parentId = BG_FOLDER; changed = true; }
+  if (changed) store.saveLibrary(lib);
+  // Once: stock backgrounds added by older versions move from BACKGROUNDS into BACKGROUNDS › Stock
+  if (!lib.bgStockMoved) {
+    for (const f of fs.readdirSync(store.p('docs')).filter(n => n.startsWith('bg-') && n.endsWith('.json'))) {
+      const d = require('./store').readJSON(store.p('docs', f), null);
+      if (d && d.builtinBg && d.scope === 'library' && d.folderId === BG_FOLDER) { d.folderId = BG_STOCK; d.modified = Date.now(); writeAtomicStore(store.p('docs', f), JSON.stringify(d)); }
+    }
+    const cur = store.loadAll().library; cur.bgStockMoved = true; store.saveLibrary(cur);
+  }
+}
+// Stock backgrounds: from this install, or downloaded again from GitHub if the install is missing them.
+const STOCK_URL = 'https://raw.githubusercontent.com/JemIsaac/ClearStage/main/app/assets/backgrounds/';
+async function stockFile(rel) {
+  const local = path.join(APP_DIR, 'assets', 'backgrounds', rel);
+  if (fs.existsSync(local)) return local;
+  const cached = path.join(store.userDataDir, 'stock-backgrounds', rel);
+  if (fs.existsSync(cached)) return cached;
+  const res = await require('electron').net.fetch(STOCK_URL + rel.split('/').map(encodeURIComponent).join('/'), { cache: 'no-store' });
+  if (!res.ok) throw new Error('Couldn’t download ' + rel + ' (' + res.status + ')');
+  fs.mkdirSync(path.dirname(cached), { recursive: true });
+  fs.writeFileSync(cached + '.part', Buffer.from(await res.arrayBuffer())); fs.renameSync(cached + '.part', cached);
+  return cached;
+}
+// Settings → Backups & data → Refresh stock backgrounds: put back any that were deleted, and fetch any
+// missing video or picture files again. Your own backgrounds and any you renamed or moved are left alone.
+async function refreshStock(onProgress) {
+  const bgDir = path.join(APP_DIR, 'assets', 'backgrounds');
+  let man = null;
+  try { man = JSON.parse(fs.readFileSync(path.join(bgDir, 'manifest.json'), 'utf8')); }
+  catch (e) { const r = await require('electron').net.fetch(STOCK_URL + 'manifest.json', { cache: 'no-store' }); if (!r.ok) throw new Error('Couldn’t get the list of stock backgrounds'); man = await r.json(); }
+  ensureBgFolder();
+  const M = require('../shared/model'), items = man.items || [];
+  let added = 0, repaired = 0;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i]; onProgress && onProgress({ i, total: items.length, name: it.title });
+    const id = 'bg-' + it.id, docFile = store.p('docs', id + '.json');
+    const d0 = require('./store').readJSON(docFile, null);
+    try {
+      if (d0 && d0.scope === 'library') {
+        if (d0.file && fs.existsSync(store.p('media', d0.file))) continue;
+        d0.file = await importer.copyIn(await stockFile(it.file)); d0.modified = Date.now();
+        writeAtomicStore(docFile, JSON.stringify(d0)); repaired++; continue;
+      }
+      const file = await importer.copyIn(await stockFile(it.file));
+      let thumb;
+      if (it.kind === 'video' && it.thumb) { try { fs.copyFileSync(await stockFile(it.thumb), store.p('thumbs', id + '.jpg')); thumb = id + '.jpg'; } catch (e) {} }
+      const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: BG_STOCK, scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
+      d.id = id; d.builtinBg = it.id; if (thumb) d.thumb = thumb;
+      d.created = d.modified = Date.now();   // newer than the deletion, so sharing brings it back everywhere too
+      writeAtomicStore(docFile, JSON.stringify(d)); added++;
+    } catch (e) { log('stock background', it.id, e); }
+  }
+  const cur = store.loadAll().library; cur.bgSeeded = [...new Set([...(cur.bgSeeded || []), ...items.map(i => i.id)])]; store.saveLibrary(cur);
+  return { added, repaired, total: items.length };
 }
 async function seedBackgrounds() {
   await (async () => { try {
@@ -849,7 +918,7 @@ async function seedBackgrounds() {
         const file = await importer.copyIn(path.join(bgDir, it.file));
         let thumb;
         if (it.kind === 'video' && it.thumb) { try { fs.copyFileSync(path.join(bgDir, it.thumb), store.p('thumbs', id + '.jpg')); thumb = id + '.jpg'; } catch (e) {} }
-        const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: BG_FOLDER, scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
+        const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: BG_STOCK, scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
         d.id = id; d.builtinBg = it.id; if (thumb) d.thumb = thumb;
         d.created = d.modified = 1;      // older than any real edit, so a change or delete on another PC always wins
         writeAtomicStore(docFile, JSON.stringify(d));
@@ -971,6 +1040,7 @@ app.whenReady().then(async () => {
   // Library backup off this PC: a minute after opening, then every 30 minutes (only when something changed)
   setTimeout(() => libBackup.run(), 60 * 1000);
   setInterval(() => libBackup.run(), 30 * 60 * 1000);
+  try { ensureBgFolder(); } catch (e) { log('backgrounds folder', e); }
   await seedBackgrounds();
   ipc();
   createOperator();

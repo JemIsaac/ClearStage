@@ -13,6 +13,7 @@
   const INDEX = [
     ['general', 'pptx', 'PowerPoint import', 'ppt pptx slides exact editable powerpoint import fonts keynote ask each time remember'],
     ['display', 'accent', 'Highlight colour', 'accent colour color highlight theme blue green buttons selection appearance'],
+    ['backups', 'stockbg', 'Stock backgrounds', 'stock backgrounds refresh redownload download restore missing videos photos built in'],
     ['display', 'clock', 'Clock and date', 'clock time date 24 hour 12 hour seconds format home screen'],
     ['uo', 'control', 'Control another PC’s screens', 'universal output another pc remote screens network control other computer hall drive'],
     ['uo', 'allow', 'Let other PCs use this PC’s screens', 'universal output allow other pc control my screens take over pin'],
@@ -568,6 +569,14 @@
         h('div.row-flex.wrap', null, h('code.path', null, S.dataDir), h('button.btn.small', { onclick: () => bp.call('open:dataFolder') }, 'Open folder'),
           h('button.btn.small', { title: 'Copy everything to another folder and use it from there', onclick: async () => { if (await SharedUI.moveData()) repaint(); } }, 'Move…')),
         null));
+      p.appendChild(card('stockbg', 'Stock backgrounds', 'The backgrounds that come with ClearStage, in Library › BACKGROUNDS › Stock. This puts back any that were deleted and downloads their videos and pictures again if they’re missing. Your own backgrounds aren’t touched.',
+        h('div.row-flex', null, h('button.btn', { onclick: async e => {
+          const b = e.currentTarget; b.disabled = true; b.textContent = 'Refreshing…';
+          const r = await bp.call('bg:refresh');
+          b.disabled = false; b.textContent = 'Refresh stock backgrounds';
+          if (!r || r.error) return toast((r && r.error) || 'Couldn’t refresh them', 'error');
+          toast(r.added || r.repaired ? [r.added ? r.added + ' put back' : '', r.repaired ? r.repaired + ' repaired' : ''].filter(Boolean).join(', ') : 'All ' + r.total + ' stock backgrounds are already here');
+        } }, 'Refresh stock backgrounds'))));
       const resetCard = card('reset', 'Reset to factory settings', 'Start fresh. Everything is set aside in a “Before reset” folder and can be restored.');
       resetCard.appendChild(h('div.row-flex.wrap', null,
         h('button.btn.danger', { onclick: async () => {
