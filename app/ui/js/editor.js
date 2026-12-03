@@ -70,7 +70,13 @@
     if (S.live && S.layers.slide && S.docs[S.live.docId]) Live.goLive(S.live.entryId, S.live.docId, Math.min(S.live.index, S.slidesOf(S.docs[S.live.docId]).length - 1));
   };
 
-  function save(now) { S.saveDoc(st.doc); }
+  function save(now) {
+    // A linked wheel / name picker: pass the change on to its copies on other slides
+    const sl = slide(), sel = selEl();
+    const linked = sel && sel.linkId ? [sel] : (sl ? sl.elements.filter(e => e.linkId && Plugins.isSpinner(e)) : []);
+    for (const e of linked) Plugins.syncLinked(e, st.doc);
+    S.saveDoc(st.doc);
+  }
   function snapshot() { st.undo.push(JSON.stringify(st.doc.slides.concat([{ __meta: { groups: st.doc.groups, arrangement: st.doc.arrangement } }]))); if (st.undo.length > 80) st.undo.shift(); st.redo = []; }
   function restore(json) {
     const arr = JSON.parse(json); const meta = arr.pop().__meta;
@@ -319,10 +325,14 @@
       { label: 'Duplicate', hint: 'Ctrl D', onClick: () => dupEl(el) },
       { label: 'Bring to front', onClick: () => order(el, 'front') }, { label: 'Send to back', onClick: () => order(el, 'back') },
       { label: el.locked ? 'Unlock' : 'Lock position', onClick: () => { el.locked = !el.locked; commit(); } },
+      Plugins.isSpinner(el) ? { label: 'Copy to other slides…', onClick: () => copySpinner(el) } : null,
+      Plugins.isSpinner(el) && el.linkId ? { label: 'Unlink from the other copies', onClick: () => unlinkSpinner(el) } : null,
       { label: 'Fill the slide', onClick: () => { snapshot(); Object.assign(el, { x: 0, y: 0, w: 1920, h: 1080, rotation: 0 }); commit(); paintInspector(); } },
       { sep: true }, { label: 'Delete', danger: true, hint: 'Del', onClick: () => delEl(el) }
     ]);
   }
+  function copySpinner(el) { finishTextEdit(); Plugins.copySpinner(el, st.doc, st.idx, { before: snapshot, after: () => { commit(); paintInspector(); } }); }
+  function unlinkSpinner(el) { snapshot(); Plugins.unlink(el, st.doc); commit(); paintInspector(); toast('Unlinked. This one now has its own names and picks.'); }
   function dupEl(el) { snapshot(); const c = JSON.parse(JSON.stringify(el)); c.id = M.uid('e'); c.x += 30; c.y += 30; slide().elements.push(c); st.sel = c.id; commit(); paintInspector(); }
   function delEl(el) { snapshot(); slide().elements = slide().elements.filter(e => e !== el); st.sel = null; commit(); paintInspector(); }
   function order(el, where) { snapshot(); const a = slide().elements; a.splice(a.indexOf(el), 1); if (where === 'front') a.push(el); else a.unshift(el); commit(); }
@@ -513,6 +523,10 @@
       h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Background behind the wheel' }); if (!r) return; snapshot(); const b = slide().background = slide().background || { color: '#000000' }; b.media = r.file; b.kind = r.kind; b.scale = 'fill'; if (r.kind === 'video') b.loop = true; commit(); paintInspector(); } }, bg.media ? 'Change background…' : 'Add a background…'),
       h('button.btn.small', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p) return; snapshot(); const b = slide().background = slide().background || { color: '#000000' }; b.media = await bp.call('media:copyIn', p); b.kind = M.kindOf(p); b.scale = 'fill'; if (b.kind === 'video') b.loop = true; commit(); paintInspector(); } }, 'From a file…'),
       bg.media || (bg.color && bg.color !== '#000000') ? h('button.btn.small', { onclick: () => { snapshot(); slide().background = { color: '#000000' }; commit(); paintInspector(); } }, 'None') : null)));
+    // Copies on other slides: linked (shared names and picks) or separate
+    const linkNote = Plugins.linkSummary(el, st.doc);
+    if (linkNote) body.appendChild(h('div.ins-link', null, UI.icon('link', 14), h('span', null, linkNote), h('button.btn.small', { onclick: () => unlinkSpinner(el), title: 'Make this one separate again' }, 'Unlink')));
+    body.appendChild(h('div.row-flex.wrap', null, h('button.btn.small', { onclick: () => copySpinner(el), title: 'Put this ' + (el.kind === 'picker' ? 'name picker' : 'wheel') + ' on other slides, linked or as a separate copy' }, 'Copy to other slides…')));
     body.appendChild(textInput(el.kind === 'picker' ? 'Title' : 'Title above the wheel', el, 'title', { placeholder: 'Optional' }));
     body.appendChild(textInput('Result wording', el, 'resultText', { placeholder: 'e.g. {name} can go!  ({name} is replaced by the pick)' }));
     body.appendChild(perName(el));

@@ -118,6 +118,7 @@ Settings → Backups & data → **Reset to factory settings** restarts ClearStag
 Files · song from SongSelect · paste lyrics · Bible reading · blank slides · section header · separator · countdown · website · app or window (live) · camera or capture card · **Add-ons → Wheel spinner**
 
 - **Wheel spinner:** put it on screen, press **Spin** (or S, or use the phone). With "Remove each name after it's picked" turned on, the winner stays on screen until the next spin and is then removed. Use **Reset** to put everyone back.
+- **Same wheel on several slides:** in the editor, select the wheel (or name picker) and press **Copy to other slides…**. Pick the slides, then choose **Linked** (every copy shares the same names and picks, so spinning on one slide updates the rest) or **Separate** (an independent copy with everyone back on). Each copy keeps its own size and position. A linked wheel shows a blue "Linked with…" note; press **Unlink** to make it separate again. Duplicating a linked wheel or its slide keeps it linked; copying a whole presentation gives the copy its own link.
 
 ## Phone / iPad remote
 

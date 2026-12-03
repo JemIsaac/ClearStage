@@ -256,7 +256,7 @@
       Live.lastWinner = st.winner;
       const doc = S.live && S.docs[S.live.docId];
       const el = doc && wheelEl(doc);
-      if (el && el.removeAfterPick) { el.pending = st.winner; S.saveDoc(doc, { quiet: true }); }
+      if (el && el.removeAfterPick) { el.pending = st.winner; Plugins.syncLinked(el, doc); S.saveDoc(doc, { quiet: true }); }
       toast('Picked: ' + st.winner);
       Live.renderPanel(); RemoteBridge.push();
       return;
@@ -271,7 +271,7 @@
     if (!el) return toast('Put a wheel or name picker live first.');
     // Remove the previous winner now (so the reveal stays on screen until the next spin).
     const hadPending = !!el.pending;
-    if (hadPending) { el.removed = [...(el.removed || []), el.pending]; delete el.pending; S.saveDoc(doc, { quiet: true }); Live.goLive(S.live.entryId, doc.id, S.live.index, { force: true }); }
+    if (hadPending) { el.removed = [...(el.removed || []), el.pending]; delete el.pending; Plugins.syncLinked(el, doc); S.saveDoc(doc, { quiet: true }); Live.goLive(S.live.entryId, doc.id, S.live.index, { force: true }); }
     const entries = BPRender.wheelEntries(el);
     if (!entries.length) return toast('Everyone has been picked — press Reset.');
     const winner = entries[Math.floor(Math.random() * entries.length)];
@@ -280,7 +280,7 @@
   Live.resetWheel = () => {
     const doc = S.live && S.docs[S.live.docId];
     const el = doc && wheelEl(doc); if (!el) return;
-    el.removed = []; delete el.pending; S.saveDoc(doc, { quiet: true });
+    el.removed = []; delete el.pending; Plugins.syncLinked(el, doc); S.saveDoc(doc, { quiet: true });
     bp.call('output:cmd', { action: 'banner', op: 'hide' });
     Live.goLive(S.live.entryId, doc.id, S.live.index, { force: true });
   };

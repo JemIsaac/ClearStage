@@ -42,6 +42,99 @@
       paint();
     });
   }
+  // ---- Linked spinners: copies of one wheel / name picker on several slides that share names and picks ----
+  // Each copy keeps its own size and position; everything else (names, colours, sounds, who's been picked) is shared.
+  const PLACE_KEYS = new Set(['id', 'x', 'y', 'w', 'h', 'rotation', 'opacity', 'locked', 'hidden', 'name', 'linkId']);
+  const isSpinner = e => !!e && (e.kind === 'wheel' || e.kind === 'picker');
+  Plugins.isSpinner = isSpinner;
+  const sharedJson = el => { const o = {}; for (const k of Object.keys(el).sort()) if (!PLACE_KEYS.has(k) && el[k] !== undefined) o[k] = el[k]; return JSON.stringify(o); };
+  const allDocs = extra => { const list = Object.values(S.docs); if (extra && !list.includes(extra)) list.push(extra); return list; };
+  // Every other copy linked to this one: [{ doc, slide, index, el }]
+  Plugins.linkedCopies = (el, extraDoc) => {
+    const out = []; if (!el || !el.linkId) return out;
+    for (const d of allDocs(extraDoc)) (d.slides || []).forEach((s, i) => { for (const e of s.elements || []) if (e !== el && e.linkId === el.linkId) out.push({ doc: d, slide: s, index: i, el: e }); });
+    return out;
+  };
+  // Copy this spinner's names and picks to every linked copy. Saves the other presentations; returns true if fromDoc changed too.
+  Plugins.syncLinked = (el, fromDoc) => {
+    if (!isSpinner(el) || !el.linkId) return false;
+    const json = sharedJson(el), touched = new Set();
+    for (const c of Plugins.linkedCopies(el, fromDoc)) {
+      if (sharedJson(c.el) === json) continue;
+      for (const k of Object.keys(c.el)) if (!PLACE_KEYS.has(k)) delete c.el[k];
+      Object.assign(c.el, JSON.parse(json));
+      touched.add(c.doc);
+    }
+    for (const d of touched) if (d !== fromDoc) S.saveDoc(d, { quiet: true });
+    if (touched.size && !Editor.isOpen()) S.emit('grid');
+    return touched.has(fromDoc);
+  };
+  Plugins.unlink = (el, doc) => {
+    const others = Plugins.linkedCopies(el, doc);
+    delete el.linkId;
+    if (others.length === 1) { delete others[0].el.linkId; if (others[0].doc !== doc) S.saveDoc(others[0].doc, { quiet: true }); }   // the last one left isn't linked to anything
+  };
+  // Where a linked spinner also appears, in words (for the inspector)
+  Plugins.linkSummary = (el, doc) => {
+    const c = Plugins.linkedCopies(el, doc); if (!c.length) return '';
+    const here = c.filter(x => x.doc === doc).length, elsewhere = new Set(c.filter(x => x.doc !== doc).map(x => x.doc.id)).size;
+    const parts = [];
+    if (here) parts.push(here + ' other slide' + (here > 1 ? 's' : ''));
+    if (elsewhere) parts.push(elsewhere + ' other presentation' + (elsewhere > 1 ? 's' : ''));
+    return 'Linked with ' + parts.join(' and ') + '. Names and picks are shared.';
+  };
+
+  // Copy a spinner onto other slides, either linked or as a separate copy.
+  // opts: { before() — called before anything changes (editor undo), after() — called once it's done }
+  Plugins.copySpinner = (el, doc, curIdx, opts = {}) => {
+    const what = el.kind === 'picker' ? 'name picker' : 'wheel';
+    const slideLabel = (s, i) => { const t = (s.elements || []).find(e => e.kind === 'text' && (e.text || '').trim()); const has = (s.elements || []).some(isSpinner); return 'Slide ' + (i + 1) + (t ? ' · ' + t.text.trim().split('\n')[0].slice(0, 40) : '') + (has ? ' (has a wheel or picker)' : ''); };
+    const pl = S.playlist();
+    const others = pl ? pl.entries.filter(e => e.type === 'doc').map(e => S.docs[e.docId]).filter((d, i, a) => d && d !== doc && d.type === 'presentation' && (d.slides || []).length && a.indexOf(d) === i) : [];
+    let mode = 'linked';
+    const picks = [];   // { doc, index } or { doc, index: 'new' }
+    UI.modal('Copy this ' + what + ' to other slides', body => {
+      const modeRow = h('div.cp-modes');
+      const modeBtn = (v, title, sub) => { const b = h('button.cp-mode' + (mode === v ? '.on' : ''), { onclick: () => { mode = v; modeRow.querySelectorAll('.cp-mode').forEach(x => x.classList.toggle('on', x === b)); } }, h('b', null, title), h('span.muted', null, sub)); return b; };
+      modeRow.append(
+        modeBtn('linked', 'Linked', 'Every copy shows the same names and picks. Spin on any slide and the others keep up.'),
+        modeBtn('separate', 'Separate', 'An independent copy with all names back on. Changes to one don’t affect the other.'));
+      body.append(modeRow);
+      const list = h('div.cp-list');
+      const box = (label, pick) => { const c = h('input', { type: 'checkbox' }); c.addEventListener('change', () => { const i = picks.indexOf(pick); if (c.checked && i < 0) picks.push(pick); if (!c.checked && i >= 0) picks.splice(i, 1); }); return h('label.check', null, c, h('span', null, label)); };
+      list.append(h('div.cp-head', null, doc.name || 'This presentation'));
+      doc.slides.forEach((s, i) => { if (i !== curIdx) list.append(box(slideLabel(s, i), { doc, index: i })); });
+      list.append(box('A new slide at the end', { doc, index: 'new' }));
+      for (const d of others) {
+        list.append(h('div.cp-head', null, d.name || 'Untitled'));
+        d.slides.forEach((s, i) => list.append(box(slideLabel(s, i), { doc: d, index: i })));
+        list.append(box('A new slide at the end', { doc: d, index: 'new' }));
+      }
+      body.append(list);
+    }, { width: 560, buttons: [
+      { label: 'Cancel', onClick: c => c() },
+      { label: 'Copy', primary: true, onClick: close => {
+        if (!picks.length) return toast('Tick at least one slide.', 'warn');
+        if (opts.before) opts.before();
+        if (mode === 'linked' && !el.linkId) el.linkId = M.uid('wl');
+        if (mode === 'linked') Plugins.syncLinked(el, doc);   // bring existing copies up to date first
+        const src = doc.slides[curIdx], changed = new Set();
+        // Add new slides last so the slide numbers ticked above still point at the right slides
+        for (const p of picks.slice().sort((a, b) => (a.index === 'new') - (b.index === 'new'))) {
+          const c = JSON.parse(JSON.stringify(el)); c.id = M.uid('e');
+          if (mode === 'separate') { delete c.linkId; c.removed = []; delete c.pending; }
+          if (p.index === 'new') p.doc.slides.push({ id: M.uid('s'), background: JSON.parse(JSON.stringify((src && src.background) || { color: '#000000' })), notes: '', groupId: null, autoAdvance: 0, transition: null, elements: [c] });
+          else p.doc.slides[p.index].elements.push(c);
+          changed.add(p.doc);
+        }
+        for (const d of changed) if (d !== doc) S.saveDoc(d);
+        close();
+        const n = picks.length;
+        toast((mode === 'linked' ? 'Linked copy' : 'Copy') + ' added to ' + n + ' slide' + (n > 1 ? 's' : ''));
+        if (opts.after) opts.after(); else { S.saveDoc(doc); S.emit('grid'); }
+      } }] });
+  };
+
   const newWheelDoc = t => { const d = M.newWheel(t ? t.name : 'Wheel', DEFAULT_NAMES.slice()); const el = d.slides[0].elements[0]; el.title = ''; if (t) Plugins.applyTemplate(el, t); return d; };
   const newPickerDoc = t => { const el = els.picker(); if (t) Plugins.applyTemplate(el, t); return oneSlide(t ? t.name : 'Name picker', 'picker', el); };
   // Choose blank or one of your templates (skips the question when there are none).

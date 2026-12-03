@@ -200,7 +200,8 @@
   S.cloneDoc = (doc, overrides) => {
     const c = JSON.parse(JSON.stringify(doc));
     c.id = M.uid('d');
-    for (const s of c.slides || []) { s.id = M.uid('s'); for (const e of s.elements || []) e.id = M.uid('e'); }
+    const links = {};   // linked wheels: copies inside the new presentation stay linked to each other, not to the original
+    for (const s of c.slides || []) { s.id = M.uid('s'); for (const e of s.elements || []) { e.id = M.uid('e'); if (e.linkId) e.linkId = links[e.linkId] || (links[e.linkId] = M.uid('wl')); } }
     return Object.assign(c, overrides || {});
   };
 })();
