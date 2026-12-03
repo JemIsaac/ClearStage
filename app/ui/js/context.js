@@ -30,8 +30,7 @@
   };
   C.libraryItems = folderId => [
     folderId ? null : { label: 'New folder', icon: 'folder', onClick: C.newFolder },
-    folderId ? null : { label: 'New heading', icon: 'type', onClick: () => Library.addMark('heading') },
-    folderId ? null : { label: 'New divider', icon: 'minus', onClick: () => Library.addMark('divider') },
+    folderId ? null : { label: 'New heading or divider', icon: 'type', hint: 'blank = line', onClick: () => Library.addMark() },
     { label: 'Import files' + (folderId ? ' into this folder' : '') + '…', icon: 'download', onClick: () => C.importToLibrary(folderId) },
     { label: 'New presentation', onClick: () => C.newLibraryItem(folderId, false) },
     { label: 'New song', onClick: () => C.newLibraryItem(folderId, true) },
@@ -55,8 +54,9 @@
   C.addToEnd = async (type, rename) => {
     const pl = ensurePl();
     let e;
-    if (type === 'header') { const v = await ask('Section heading', '', { placeholder: 'e.g. Welcome, Worship, Notices', ok: 'Add' }); if (!v || !v.trim()) return; e = S.newEntry('header', { name: v.trim() }); }
-    else e = S.newEntry('separator');
+    // One kind of marker: type a name for a section heading, leave it blank for a divider line
+    const v = await ask('Heading', '', { placeholder: 'e.g. Welcome, Worship, Notices · leave blank for a divider line', ok: 'Add' }); if (v === null) return;
+    e = v.trim() ? S.newEntry('header', { name: v.trim() }) : S.newEntry('separator');
     const sel = S.selEntryId && pl.entries.findIndex(x => x.id === S.selEntryId);
     const at = rename === 'here' && sel >= 0 ? sel + 1 : pl.entries.length;
     pl.entries.splice(at, 0, e); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
@@ -74,8 +74,7 @@
       { sep: true },
       { label: 'Import files…', icon: 'download', onClick: C.importToPlaylist },
       { label: 'New', icon: 'plus', sub: Insert.items() },
-      { label: 'Add section heading…', onClick: () => C.addToEnd('header') },
-      { label: 'Add divider line', onClick: () => C.addToEnd('separator') },
+      { label: 'Add heading or divider…', onClick: () => C.addToEnd('header') },
       { label: 'Import run sheet…', onClick: () => RunSheet.open() },
       { sep: true },
       { label: 'Select all', hint: 'Ctrl A', disabled: !has, onClick: () => Select.selectAllEntries() },
@@ -108,7 +107,7 @@
     { label: 'Import files into the playlist…', icon: 'download', onClick: C.importToPlaylist },
     { label: 'New', icon: 'plus', sub: Insert.items() },
     { label: 'Paste' + (Select.clip && Select.clip.kind === 'entries' ? clipText() : ''), disabled: !Select.clip || (Select.clip.kind === 'slides' && !doc), onClick: () => Select.clip.kind === 'slides' ? Select.pasteSlides() : Select.pasteEntries(false) },
-    { label: 'Add section heading…', onClick: () => C.addToEnd('header') }
+    { label: 'Add heading or divider…', onClick: () => C.addToEnd('header') }
   ]);
 
   document.addEventListener('DOMContentLoaded', () => {

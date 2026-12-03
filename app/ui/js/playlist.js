@@ -136,7 +136,7 @@
       row.dataset.id = e.id;
       row.draggable = true;
       row.addEventListener('click', ev => { Select.clickEntry(e.id, ev); P.select(e.id); });
-      row.addEventListener('dblclick', ev => { if (e.type === 'doc' || e.type === 'header') { ev.preventDefault(); P.inlineRename(row, e); } });
+      row.addEventListener('dblclick', ev => { if (e.type === 'doc' || e.type === 'header' || e.type === 'separator') { ev.preventDefault(); P.inlineRename(row, e); } });
       row.addEventListener('contextmenu', ev => { ev.preventDefault(); if (Select.entries.size > 1 && Select.entries.has(e.id)) return Select.multiEntryMenu(ev.clientX, ev.clientY); Select.clickEntry(e.id); P.select(e.id); entryMenu(e, ev.clientX, ev.clientY); });
       row.addEventListener('dragstart', ev => { ev.dataTransfer.setData('application/x-bp-entry', e.id); ev.dataTransfer.effectAllowed = 'move'; row.classList.add('dragging'); Importer.drag = { kind: 'entry', entryIds: [e.id], docIds: e.docId ? [e.docId] : [] }; });
       row.addEventListener('dragend', () => row.classList.remove('dragging'));
@@ -210,8 +210,14 @@
   }
 
   // Double-click a name to rename it right there in the list.
+  // Headings and dividers are one thing: with text it's a section heading, without text it's a divider line
+  P.setMark = (e, v) => {
+    v = String(v || '').trim();
+    if (v) { e.type = 'header'; e.name = v; } else { e.type = 'separator'; delete e.name; }
+    S.savePlaylist(S.playlist()); S.emit('playlist'); S.emit('grid');
+  };
   P.inlineRename = (row, e) => {
-    const nameEl = row.querySelector('.name, .hname'); if (!nameEl) return;
+    const nameEl = row.querySelector('.name, .hname, .sepline'); if (!nameEl) return;
     const d = e.type === 'doc' ? S.docs[e.docId] : null;
     if (e.type === 'doc' && !d) return;
     const input = h('input.inline-rename', { value: d ? d.name : (e.name || '') });
@@ -222,7 +228,8 @@
     const finish = save => {
       if (done) return; done = true;
       const v = input.value.trim();
-      if (save && v) { if (d) { d.name = v; S.saveDoc(d); S.emit('library'); } else { e.name = v; S.savePlaylist(S.playlist()); } }
+      if (save && d && v) { d.name = v; S.saveDoc(d); S.emit('library'); }
+      else if (save && !d && v !== (e.name || '')) return P.setMark(e, v);
       S.emit('playlist'); S.emit('grid');
     };
     input.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
@@ -306,9 +313,9 @@
   };
 
   async function renameEntry(e) {
-    const v = await ask('Rename section', e.name || '');
+    const v = await ask(e.type === 'separator' ? 'Add text to make it a heading' : 'Rename heading (leave blank for a divider line)', e.name || '');
     if (v === null) return;
-    e.name = v.trim() || e.name; S.savePlaylist(S.playlist()); S.emit('playlist'); S.emit('grid');
+    P.setMark(e, v);
   }
 
   const COLORS = ['#5b6b8c', '#2a4fd6', '#e0457b', '#f5a623', '#1d8a4f', '#9b5de5', '#20b2aa', '#c4322b'];
@@ -335,9 +342,11 @@
       if (d.type !== 'media') items.push({ label: (d.overlay ? '✓ ' : '') + 'Show on top of other slides (overlay)', onClick: () => { d.overlay = !d.overlay; S.saveDoc(d); S.emit('playlist'); UI.toast(d.overlay ? '“' + d.name + '” now goes on top of whatever is showing' : '“' + d.name + '” is a normal item again'); } });
       items.push({ sep: true });
     }
+    if (e.type === 'separator') { items.push({ label: 'Add text (make it a heading)…', onClick: () => renameEntry(e) }); items.push({ sep: true }); }
     if (e.type === 'header') {
       items.push({ label: 'Transition for this section', sub: Grid.trSub(null, t => Grid.setSectionTransition(e.id, t)) });
       items.push({ label: 'Rename', onClick: () => renameEntry(e) });
+      items.push({ label: 'Make it a divider (no text)', onClick: () => P.setMark(e, '') });
       items.push({ label: 'Colour', sub: UI.colourItems(e.color, c => { e.color = c; S.savePlaylist(pl); S.emit('playlist'); }, { round: true }) });
       items.push({ label: 'Note for operator…', onClick: async () => { const v = await ask('Note', e.note || '', { multiline: true }); if (v !== null) { e.note = v; S.savePlaylist(pl); S.emit('playlist'); S.emit('notes'); } } });
       items.push({ label: e.watch ? 'Unlink folder' : 'Link to a folder (auto-updates)…', onClick: async () => {
@@ -346,8 +355,7 @@
       } });
       items.push({ sep: true });
     }
-    items.push({ label: 'Add section heading here', onClick: () => addAfter(e, S.newEntry('header', { name: 'New section' }), true) });
-    items.push({ label: 'Add divider line here', onClick: () => addAfter(e, S.newEntry('separator')) });
+    items.push({ label: 'Add heading or divider here…', onClick: async () => { const v = await ask('Heading', '', { placeholder: 'Leave blank for a divider line', ok: 'Add' }); if (v === null) return; addAfter(e, v.trim() ? S.newEntry('header', { name: v.trim() }) : S.newEntry('separator')); } });
     items.push({ label: 'Import files here…', onClick: async () => { const p = await bp.call('dialog:open'); if (!p.length) return; const docs = await Importer.importCombined(p, { scope: 'playlist' }); if (docs.length) S.insertDocs(docs, { afterEntryId: e.id }); } });
     items.push({ sep: true });
     const sel = Select.entryMenuItems();
@@ -377,8 +385,7 @@
       { sep: true },
       { label: 'Import run sheet…', onClick: () => RunSheet.open(), disabled: false },
       { label: 'Import files…', onClick: () => ContextMenus.importToPlaylist() },
-      { label: 'Add section heading…', onClick: () => ContextMenus.addToEnd('header') },
-      { label: 'Add divider line', onClick: () => ContextMenus.addToEnd('separator') },
+      { label: 'Add heading or divider…', onClick: () => ContextMenus.addToEnd('header') },
       { label: 'Paste' + (Select.clip ? ' (' + Select.clipLabel() + ')' : ''), disabled: !Select.clip, onClick: () => Select.pasteEntries(false) },
       { label: 'Rename playlist', disabled: !pl, onClick: () => P.renameInline() },
       { label: 'Duplicate playlist', disabled: !pl, onClick: () => P.duplicate(pl) },

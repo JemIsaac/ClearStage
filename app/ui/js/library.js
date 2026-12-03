@@ -73,7 +73,7 @@
     const seen = new Set();
     for (const f of S.library.folders) {
       // Headings and dividers organise the list (hidden while searching)
-      if (f.type) { if (!L.text && S.inWs(f.workspaces)) box.appendChild(f.type === 'divider' ? dividerRow(f) : headingRow(f)); continue; }
+      if (f.type) { if (!L.text && S.inWs(f.workspaces)) box.appendChild(f.type === 'divider' || !String(f.name || '').trim() ? dividerRow(f) : headingRow(f)); continue; }
       if (isTop(f)) drawFolder(f, 0, seen);
     }
     // Folders kept for other workspaces are still in the Library folder in File Explorer: list them here too
@@ -102,32 +102,39 @@
   // ---- Headings and dividers in the Library list ----
   const COLOURS = [['', 'Automatic'], ['#e0b04a', 'Gold'], ['#e0457b', 'Pink'], ['#f05a3c', 'Red'], ['#f5a623', 'Orange'], ['#22c55e', 'Green'], ['#20b2aa', 'Teal'], ['#3d7bfd', 'Blue'], ['#9b5de5', 'Purple'], ['#8a93a6', 'Grey']];
   const colourSub = (o, after) => COLOURS.map(([c, n]) => ({ label: n, swatch: c || null, checked: (o.color || '') === c, onClick: () => { if (c) o.color = c; else delete o.color; S.saveLibrary(); L.render(); after && after(); } }));
+  // One kind of marker: with text it's a heading, without text it's a divider line
+  const setMark = (f, v) => { v = String(v || '').trim(); f.type = v ? 'heading' : 'divider'; f.name = v; S.saveLibrary(); L.render(); };
+  const editMark = row => { const f = S.library.folders.find(x => x.id === row.dataset.fid); if (f) inlineEdit(row, f.name || '', v => setMark(f, v), { blank: true }); };
   function headingRow(f) {
-    const row = h('div.row.lib-heading', { 'data-fid': f.id, style: { '--hc': f.color || '#5b6b8c' }, title: 'Heading · double-click to rename · right-click for more' }, h('span.name', null, f.name));
+    const row = h('div.row.lib-heading', { 'data-fid': f.id, style: { '--hc': f.color || '#5b6b8c' }, title: 'Heading · double-click to change (clear the text to make it a divider) · right-click for more' }, h('span.name', null, f.name));
     let last = 0;
-    row.addEventListener('click', () => { const now = Date.now(); if (now - last < 420) { last = 0; inlineEdit(row, f.name, v => { f.name = v; S.saveLibrary(); L.render(); }); } else last = now; });
+    row.addEventListener('click', () => { const now = Date.now(); if (now - last < 420) { last = 0; editMark(row); } else last = now; });
     row.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [
-      { label: 'Rename', icon: 'pencil', onClick: () => inlineEdit(row, f.name, v => { f.name = v; S.saveLibrary(); L.render(); }) },
+      { label: 'Rename', icon: 'pencil', onClick: () => editMark(row) },
+      { label: 'Make it a divider (no text)', icon: 'minus', onClick: () => setMark(f, '') },
       { label: 'Colour', sub: colourSub(f) },
       { label: 'Move up', onClick: () => move(f, -1) }, { label: 'Move down', onClick: () => move(f, 1) },
       { sep: true }, { label: 'Remove heading', icon: 'trash', danger: true, onClick: () => removeMark(f) }]); });
     return row;
   }
   function dividerRow(f) {
-    const row = h('div.row.lib-divider', { 'data-fid': f.id, title: 'Divider · right-click for more' }, h('span.sepline'));
+    const row = h('div.row.lib-divider', { 'data-fid': f.id, title: 'Divider · double-click to add text and make it a heading' }, h('span.sepline'));
+    row.addEventListener('dblclick', () => editMark(row));
     row.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [
+      { label: 'Add text (make it a heading)…', icon: 'type', onClick: () => editMark(row) },
       { label: 'Move up', onClick: () => move(f, -1) }, { label: 'Move down', onClick: () => move(f, 1) },
       { sep: true }, { label: 'Remove divider', icon: 'trash', danger: true, onClick: () => removeMark(f) }]); });
     return row;
   }
   function removeMark(f) { S.library.folders = S.library.folders.filter(x => x !== f); S.saveLibrary(); L.render(); }
   L.addMark = type => {
-    const f = { id: M.uid('f'), type, name: type === 'heading' ? 'Heading' : '' };
+    const f = { id: M.uid('f'), type: 'divider', name: '' };
     // goes just below the folder you last clicked, or at the end
     const at = L.sel && L.sel.kind === 'folder' ? S.library.folders.findIndex(x => x.id === L.sel.id) : -1;
     if (at >= 0) S.library.folders.splice(at + 1, 0, f); else S.library.folders.push(f);
     S.saveLibrary(); L.render();
-    if (type === 'heading') requestAnimationFrame(() => { const row = document.querySelector('#library .row.lib-heading[data-fid="' + f.id + '"]'); inlineEdit(row, f.name, v => { f.name = v; S.saveLibrary(); L.render(); }); });
+    // Type a name for a heading, or just press Enter for a divider line
+    requestAnimationFrame(() => { const row = document.querySelector('#library .row[data-fid="' + f.id + '"]'); if (row) editMark(row); });
   };
 
   // ---- Selecting Library items: click one, Shift-click for everything in between, Ctrl-click to add or remove one ----
@@ -348,15 +355,15 @@
   L.setLock = (f, on) => { f.locked = !!on; S.saveLibrary(); L.render(); toast(on ? '“' + f.name + '” is locked' : '“' + f.name + '” is unlocked'); };
 
   // Rename right there in the list (no pop-up): type, Enter to keep, Esc to cancel
-  function inlineEdit(row, value, save) {
-    const nameEl = row && row.querySelector('.name'); if (!nameEl) return;
+  function inlineEdit(row, value, save, opts = {}) {
+    const nameEl = row && row.querySelector('.name, .sepline'); if (!nameEl) return;
     const input = h('input.inline-rename', { value });
     nameEl.replaceWith(input); row.draggable = false;
     L.editing = true; L.editInput = input;
     // Focus after this click has finished, so the click (or the redraw it causes) doesn't take focus away
     setTimeout(() => { input.focus(); input.select(); }, 0);
     let done = false;
-    const finish = keep => { if (done) return; done = true; L.editing = false; L.renderLater = false; const v = input.value.trim(); if (keep && v && v !== value) save(v); else L.render(); };
+    const finish = keep => { if (done) return; done = true; L.editing = false; L.renderLater = false; const v = input.value.trim(); if (keep && (v || opts.blank) && v !== value) save(v); else L.render(); };
     input.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== input && input.isConnected) finish(true); else if (!input.isConnected) { L.editing = false; } }, 0); });
     for (const t of ['click', 'dblclick', 'mousedown']) input.addEventListener(t, ev => ev.stopPropagation());
