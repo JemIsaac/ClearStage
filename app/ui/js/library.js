@@ -16,6 +16,10 @@
   }
 
   // While a name is being typed, redrawing would throw the text box away: wait until it's done.
+  const clearDropMarks = () => { $$('#library .drop-into').forEach(x => x.classList.remove('drop-into')); const b = $('#library'); if (b) b.classList.remove('drop-zone'); };
+  document.addEventListener('dragend', clearDropMarks, true);
+  document.addEventListener('drop', () => setTimeout(clearDropMarks, 0), true);
+  document.addEventListener('dragleave', e => { if (!e.relatedTarget) clearDropMarks(); }, true);   // left the window
   L.render = () => { L.schedule.cancel(); if (L.editing && L.editInput && L.editInput.isConnected) { L.renderLater = true; return; } L.editing = false; UI.keepScroll($('#library'), L.renderInner); };
   L.renderInner = () => {
     const box = $('#library'); box.innerHTML = '';
@@ -149,7 +153,7 @@
   function folderDrop(row, f, headRow) {
     const mark = headRow || row;
     row.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); $$('#library .drop-into').forEach(x => x !== mark && x.classList.remove('drop-into')); mark.classList.add('drop-into'); });
-    row.addEventListener('dragleave', () => mark.classList.remove('drop-into'));
+    // (no dragleave: moving between rows of the same folder used to switch the highlight off and on, so it flashed)
     row.addEventListener('drop', async e => {
       e.preventDefault(); e.stopPropagation(); mark.classList.remove('drop-into'); L.lastFolder = f.id;
       const fid = e.dataTransfer.getData('application/x-bp-folder');
@@ -181,7 +185,8 @@
   document.addEventListener('DOMContentLoaded', () => {
     const box = $('#library');
     const target = () => { const fs = S.realFolders(); return fs.find(f => f.id === L.lastFolder) || fs.find(f => L.open[f.id]) || fs[0]; };
-    box.addEventListener('dragover', e => { e.preventDefault(); box.classList.add('drop-zone'); });
+    // The whole-Library outline is only for things coming in (files, playlist items), not for moving Library items around
+    box.addEventListener('dragover', e => { e.preventDefault(); $$('#library .drop-into').forEach(x => x.classList.remove('drop-into')); const t = [...e.dataTransfer.types]; if (t.includes('Files') || t.includes('application/x-bp-entry')) box.classList.add('drop-zone'); });
     box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop-zone'); });
     box.addEventListener('drop', async e => {
       box.classList.remove('drop-zone');
