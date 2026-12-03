@@ -154,7 +154,7 @@
   // Middle of a presentation row = add into it; top/bottom edge = place before/after.
   function intoDoc(row, entry, ev) {
     const d = entry && entry.type === 'doc' && S.docs[entry.docId];
-    if (!d || !Importer.dragAddsSlides(ev, d)) return null;
+    if (!d || !(Importer.dragAddsSlides(ev, d) || Importer.dragMerges(ev, d))) return null;
     const r = row.getBoundingClientRect(), y = ev.clientY - r.top;
     return y > r.height * 0.22 && y < r.height * 0.78 ? d : null;
   }
@@ -167,7 +167,8 @@
       ev.preventDefault(); ev.stopPropagation();
       clearMarks();
       const types = [...ev.dataTransfer.types];
-      if (intoDoc(row, entry, ev)) row.classList.add('drop-into-doc');
+      const into = intoDoc(row, entry, ev);
+      if (into) { row.classList.add('drop-into-doc'); row.classList.toggle('merge', Importer.canMerge(into)); }
       else if (entry && entry.type === 'header' && !types.includes('application/x-bp-entry')) row.classList.add('drop-into');
       else if (entry) row.classList.add(dropPos(row, ev) === 'before' ? 'drop-before' : 'drop-after');
       else row.classList.add('drop-into');
@@ -176,7 +177,7 @@
     row.addEventListener('drop', async ev => {
       ev.preventDefault(); ev.stopPropagation();
       const target = intoDoc(row, entry, ev);
-      if (target) { clearMarks(); return Importer.dropOnPresentation(target, ev); }
+      if (target) { clearMarks(); return Importer.canMerge(target) ? Importer.mergeOnto(target, entry.id, ev) : Importer.dropOnPresentation(target, ev); }
       const pos = entry ? dropPos(row, ev) : 'after';
       clearMarks();
       const pl = S.playlist();

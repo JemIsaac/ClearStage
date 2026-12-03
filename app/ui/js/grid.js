@@ -338,6 +338,22 @@
         S.emit('playlist'); G.render();
       });
     }
+    // Drop a photo or video on a photo/video item to layer it on top (becomes one slide with layers).
+    if (entry && Importer.canMerge(doc)) {
+      block.appendChild(h('div.drop-tag', null, UI.icon('layers', 14), ' Layer on top of “' + doc.name + '”'));
+      block.addEventListener('dragover', e => {
+        if (!Importer.dragMerges(e, doc)) return;
+        e.preventDefault(); e.stopPropagation();
+        document.querySelectorAll('.doc-block.drop-target').forEach(b => b !== block && b.classList.remove('drop-target'));
+        block.classList.add('drop-target'); hideLine();
+      });
+      block.addEventListener('dragleave', e => { if (!block.contains(e.relatedTarget)) block.classList.remove('drop-target'); });
+      block.addEventListener('drop', async e => {
+        if (!block.classList.contains('drop-target')) return;
+        e.preventDefault(); e.stopPropagation(); block.classList.remove('drop-target');
+        await Importer.mergeOnto(doc, entry.id, e);
+      });
+    }
     // Drop photos, videos or slides on a presentation to add them to it (it lights up to show where they'll go).
     if (Importer.canTakeSlides(doc)) {
       const tag = h('div.drop-tag', null, UI.icon('plus', 14), ' Add to “' + doc.name + '”');

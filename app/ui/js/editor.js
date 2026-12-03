@@ -310,9 +310,41 @@
       ...[['element', el ? kindName(el) : 'Element'], ['slide', 'Slide'], ['item', st.doc.isSong ? 'Song' : 'Item']].map(([k, l]) => h('button' + (st.tab === k ? '.on' : ''), { onclick: () => { st.tab = k; paintInspector(); } }, l)));
     box.appendChild(tabs);
     const body = h('div.ins-body'); box.appendChild(body);
-    if (st.tab === 'element') { if (el) elementInspector(body, el); else body.appendChild(h('p.muted', null, 'Click something on the slide to change it, or add text, images and more from the toolbar.')); }
+    if (st.tab === 'element') { layersPanel(body); if (el) elementInspector(body, el); else body.appendChild(h('p.muted', null, 'Click something on the slide to change it, or add text, images and more from the toolbar.')); }
     if (st.tab === 'slide') slideInspector(body);
     if (st.tab === 'item') itemInspector(body);
+  }
+  // Layers: everything on the slide, top layer first. Click to select, drag or use the arrows to restack,
+  // hide something without deleting it, or lock it so it can't be moved by accident.
+  const ICON = { text: 'text', image: 'image', video: 'film', shape: 'square', web: 'globe', camera: 'camera', capture: 'window', timer: 'timer', wheel: 'wheel', picker: 'users', ticker: 'ticker', game: 'trophy' };
+  const layerName = el => el.name || (el.kind === 'text' ? String(el.text || '').split('\n')[0].slice(0, 40) || 'Text' : (el.kind === 'image' || el.kind === 'video') && el.src ? String(el.src).replace(/^.*[\\/]/, '').replace(/^[0-9a-f]{8,}[-_]/i, '').replace(/\.[^.]+$/, '') || kindName(el) : kindName(el));
+  function layersPanel(body) {
+    const sl = slide(); if (!sl || !sl.elements.length) return;
+    const a = sl.elements, list = h('div.layers');
+    const move = (el, to) => { snapshot(); a.splice(a.indexOf(el), 1); a.splice(Math.max(0, Math.min(a.length, to)), 0, el); commit(); paintInspector(); };
+    a.slice().reverse().forEach(el => {
+      const i = a.indexOf(el);
+      const row = h('div.layer' + (st.sel === el.id ? '.on' : '') + (el.hidden ? '.off' : ''), { draggable: true, title: 'Click to select · drag to restack · double-click to rename' },
+        h('span.layer-ico', null, UI.icon(ICON[el.kind] || 'layers', 14)),
+        h('span.layer-name', null, layerName(el)),
+        h('button.icon-btn.tiny', { title: 'Move up (in front)', disabled: i === a.length - 1, onclick: ev => { ev.stopPropagation(); move(el, i + 1); } }, '▲'),
+        h('button.icon-btn.tiny', { title: 'Move down (behind)', disabled: i === 0, onclick: ev => { ev.stopPropagation(); move(el, i - 1); } }, '▼'),
+        h('button.icon-btn.tiny' + (el.hidden ? '.dim' : ''), { title: el.hidden ? 'Show' : 'Hide', onclick: ev => { ev.stopPropagation(); snapshot(); el.hidden = !el.hidden; if (el.hidden && st.sel === el.id) st.sel = null; commit(); paintInspector(); } }, UI.icon('eye', 13)),
+        h('button.icon-btn.tiny' + (el.locked ? '' : '.dim'), { title: el.locked ? 'Unlock' : 'Lock position', onclick: ev => { ev.stopPropagation(); snapshot(); el.locked = !el.locked; commit(); paintInspector(); } }, UI.icon('lock', 13)));
+      row.addEventListener('click', () => { if (el.hidden) return; st.sel = el.id; paintCanvas(); paintInspector(); });
+      row.addEventListener('dblclick', async () => { const v = await UI.ask('Layer name', layerName(el)); if (v === null) return; snapshot(); if (v.trim()) el.name = v.trim(); else delete el.name; commit(); paintInspector(); });
+      row.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-layer', el.id); e.dataTransfer.effectAllowed = 'move'; });
+      row.addEventListener('dragover', e => { if (![...e.dataTransfer.types].includes('application/x-bp-layer')) return; e.preventDefault(); e.stopPropagation(); const r = row.getBoundingClientRect(); row.classList.toggle('drop-above', e.clientY < r.top + r.height / 2); row.classList.toggle('drop-below', e.clientY >= r.top + r.height / 2); });
+      row.addEventListener('dragleave', () => row.classList.remove('drop-above', 'drop-below'));
+      row.addEventListener('drop', e => {
+        const id = e.dataTransfer.getData('application/x-bp-layer'); if (!id) return; e.preventDefault(); e.stopPropagation();
+        const above = row.classList.contains('drop-above'); row.classList.remove('drop-above', 'drop-below');
+        const src = a.find(x => x.id === id); if (!src || src === el) return;
+        snapshot(); a.splice(a.indexOf(src), 1); const j = a.indexOf(el); a.splice(above ? j + 1 : j, 0, src); commit(); paintInspector();
+      });
+      list.appendChild(row);
+    });
+    body.appendChild(h('div.layers-box', null, h('div.layers-head', null, UI.icon('layers', 13), ' Layers', h('span.muted', null, 'top first')), list));
   }
   const kindName = el => ({ text: 'Text', image: 'Image', video: 'Video', shape: 'Shape', web: 'Website', camera: 'Camera', capture: 'App / window', timer: 'Countdown', wheel: 'Wheel', picker: 'Name picker', ticker: 'Ticker', game: (window.BPGames && BPGames.TYPES[el.game] || {}).name || 'Game' })[el.kind] || 'Element';
 

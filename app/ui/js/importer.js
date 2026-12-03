@@ -118,6 +118,47 @@
     if (n) { UI.toast('Added ' + n + ' slide' + (n === 1 ? '' : 's') + ' to “' + target.name + '”'); S.emit('playlist'); S.emit('grid'); }
   };
 
+  // ---- Layer a photo or video on top of another one ----
+  // Dropping onto a photo/video item turns it into a one-slide presentation: the item stays at the back,
+  // what was dropped sits on top (transparent PNGs show through). Restack it in the editor's Layers list.
+  Importer.canMerge = d => isVisual(d) && !(window.Music && Music.isPlaylist && Music.isPlaylist(d));
+  Importer.dragMerges = (ev, target) => {
+    if (!Importer.canMerge(target)) return false;
+    const types = [...ev.dataTransfer.types];
+    if (Importer.isFileDrag(types)) return true;
+    const g = Importer.drag; if (!g) return false;
+    if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]) && id !== target.id);
+    return false;
+  };
+  const layerOf = d => { const el = JSON.parse(JSON.stringify(Importer.slideFromMedia(d).elements[0])); el.id = M.uid('e'); el.name = d.name; delete el.locked; return el; };
+  Importer.mergeOnto = async (target, entryId, ev) => {
+    const entryIds = (ev.dataTransfer.getData('application/x-bp-entries') || ev.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
+    const docIds = (ev.dataTransfer.getData('application/x-bp-docs') || ev.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(Boolean);
+    let tops = [], moved = [];
+    if (entryIds.length) for (const id of entryIds) { const en = S.entry(id), d = en && S.docs[en.docId]; if (isVisual(d) && d.id !== target.id && id !== entryId) { tops.push(d); moved.push(id); } }
+    else if (docIds.length) tops = docIds.map(id => S.docs[id]).filter(d => isVisual(d) && d.id !== target.id);
+    else {
+      const paths = await Importer.dropPaths(ev); if (!paths.length) return false;
+      const docs = await Importer.importPaths(paths, { scope: 'playlist', noSave: true });
+      docs.forEach(d => S.saveDoc(d));
+      tops = docs.filter(isVisual);
+      const rest = docs.filter(d => !isVisual(d)); if (rest.length) S.insertDocs(rest);
+    }
+    if (!tops.length) return false;
+    const base = Importer.slideFromMedia(target); base.elements[0].name = target.name; delete base.elements[0].locked;
+    base.elements.push(...tops.map(layerOf));
+    const pres = M.newPresentation(target.name, { scope: 'playlist' });
+    pres.slides = [base]; pres.transition = target.transition;
+    S.saveDoc(pres);
+    const pl = S.playlist(), en = entryId && S.entry(entryId);
+    if (en) { en.docId = pres.id; }
+    else S.insertDocs([pres]);
+    if (pl) { pl.entries = pl.entries.filter(x => !moved.includes(x.id)); S.savePlaylist(pl); }
+    UI.toast('Layered ' + tops.map(d => '“' + d.name + '”').join(', ') + ' on top of “' + target.name + '”', '', { label: 'Edit layers', fn: () => Editor.open(pres.id, { slideIndex: 0 }) });
+    S.emit('playlist'); S.emit('grid');
+    return true;
+  };
+
   // Files dropped into the playlist or slide area: photos/videos are combined into one presentation.
   Importer.importCombined = async (paths, opts = {}) => {
     const docs = Importer.combine(await Importer.importPaths(paths, Object.assign({}, opts, { noSave: true })), opts);
