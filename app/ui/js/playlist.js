@@ -322,7 +322,7 @@
       if (d.scope !== 'library') {
         // Saves a copy to the Library (the playlist keeps its own, so changing one never changes the other).
         const toLib = f => { const c = S.cloneDoc(d, { scope: 'library', folderId: f ? f.id : null }); S.saveDoc(c); S.emit('library'); toast('Saved a copy to ' + (f ? f.name : 'the Library')); };
-        items.push(S.realFolders().length ? { label: 'Save to Library', sub: [...S.realFolders().map(f => ({ label: f.name, onClick: () => toLib(f) })), { sep: true }, { label: 'No folder', onClick: () => toLib(null) }] } : { label: 'Save to Library', onClick: () => toLib(null) });
+        items.push(S.realFolders().length ? { label: 'Save to Library', sub: [...S.realFolders().map(f => ({ label: window.Library && Library.pathName ? Library.pathName(f) : f.name, onClick: () => toLib(f) })), { sep: true }, { label: 'No folder', onClick: () => toLib(null) }] } : { label: 'Save to Library', onClick: () => toLib(null) });
       }
       else items.push({ label: 'Make a separate copy for this playlist', onClick: () => { const c = S.cloneDoc(d, { scope: 'playlist' }); S.saveDoc(c); e.docId = c.id; S.savePlaylist(pl); S.emit('playlist'); S.emit('grid'); } });
       if (d.sourceKind === 'powerpoint') items.push({ label: d.importMode === 'exact' ? 'Re-import as Editable' : 'Re-import as Exact', onClick: () => reimport(d) });

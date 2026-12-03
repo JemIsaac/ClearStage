@@ -1336,3 +1336,10 @@ button.hs-row:hover { background: var(--raise); }
 .ck-date { margin-top: 4px; color: var(--muted); font-size: 14px; }
 .ck-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 0; flex-wrap: wrap; }
 .hk-time { font-variant-numeric: tabular-nums; }
+/* Folders inside folders */
+#library .row.folder { padding-left: calc(8px + var(--depth, 0) * 16px); }
+#library .row.lib-item { padding-left: calc(30px + var(--depth, 0) * 16px); }
+#library .row.folder[draggable="true"] { cursor: pointer; }
+#library .row.folder.drop-into { box-shadow: inset 0 0 0 2px var(--accent); }
+#library .row.lib-item.in-folder { padding-left: calc(40px + var(--depth, 0) * 16px); }
+#library .row.lib-item.in-folder::before { left: calc(25px + var(--depth, 0) * 16px); }

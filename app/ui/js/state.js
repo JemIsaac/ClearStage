@@ -48,12 +48,14 @@
   // ---- Each workspace has its own library; items and folders can be shared with others ----
   // workspaces: undefined (older content: everywhere) | '*' (every workspace, incl. new ones) | [ids]
   S.inWs = (w, ws = S.campus) => w === undefined || w === null || w === '*' || (Array.isArray(w) && w.includes(ws));
-  S.folderVisible = f => !f.type && S.inWs(f.workspaces);          // real folders only (not headings / dividers)
+  // Real folders only (not headings / dividers); a folder inside a hidden one is hidden too
+  const folderShown = (f, depth) => { if (f.type || !S.inWs(f.workspaces)) return false; const p = f.parentId && depth < 20 && S.library.folders.find(x => x.id === f.parentId); return p ? folderShown(p, depth + 1) : true; };
+  S.folderVisible = f => folderShown(f, 0);
   S.realFolders = () => S.library.folders.filter(f => !f.type);
   S.docVisible = d => {
     if (d.workspaces !== undefined && d.workspaces !== null) return S.inWs(d.workspaces);
     const f = d.folderId && S.library.folders.find(x => x.id === d.folderId);
-    return f ? S.inWs(f.workspaces) : true;
+    return f ? S.folderVisible(f) : true;
   };
   // New library things belong to the workspace you're in (items in a folder follow the folder).
   S.stampWorkspace = obj => {

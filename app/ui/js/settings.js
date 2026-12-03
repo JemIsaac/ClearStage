@@ -664,7 +664,7 @@
       }
       case 'template': { const docs = d.__docs; delete d.__docs; docsBack(docs); S.library.templates = S.library.templates || []; S.library.templates.push(d); S.saveLibrary(); break; }
       case 'workspace': { if (!S.library.campuses.some(c => c.id === d.id)) S.library.campuses.push(d); S.saveLibrary(); break; }
-      case 'folder': { const docs = d.__docs; delete d.__docs; if (!S.library.folders.some(f => f.id === d.id)) S.library.folders.push(d); docsBack(docs); S.saveLibrary(); break; }
+      case 'folder': { const docs = d.__docs, subs = d.__subfolders || []; delete d.__docs; delete d.__subfolders; if (d.parentId && !S.library.folders.some(f => f.id === d.parentId)) delete d.parentId; for (const f of [d, ...subs]) if (!S.library.folders.some(x => x.id === f.id)) S.library.folders.push(f); docsBack(docs); S.saveLibrary(); break; }
       case 'theme': { if (!S.library.themes.some(t => t.id === d.id)) S.library.themes.push(d); S.saveLibrary(); break; }
       default: toast('Unknown item type', 'error'); return;
     }
