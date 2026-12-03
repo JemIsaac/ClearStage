@@ -103,7 +103,7 @@
   const COLOURS = [['', 'Automatic'], ['#e0b04a', 'Gold'], ['#e0457b', 'Pink'], ['#f05a3c', 'Red'], ['#f5a623', 'Orange'], ['#22c55e', 'Green'], ['#20b2aa', 'Teal'], ['#3d7bfd', 'Blue'], ['#9b5de5', 'Purple'], ['#8a93a6', 'Grey']];
   const colourSub = (o, after) => COLOURS.map(([c, n]) => ({ label: n, swatch: c || null, checked: (o.color || '') === c, onClick: () => { if (c) o.color = c; else delete o.color; S.saveLibrary(); L.render(); after && after(); } }));
   // One kind of marker: with text it's a heading, without text it's a divider line
-  const setMark = (f, v) => { v = String(v || '').trim(); f.type = v ? 'heading' : 'divider'; f.name = v; S.saveLibrary(); L.render(); };
+  const setMark = (f, v, raw) => { v = String(v || '').trim(); if (v && !raw) return UI.corrected(v, t => setMark(f, t, true)); f.type = v ? 'heading' : 'divider'; f.name = v; S.saveLibrary(); L.render(); };
   const editMark = row => { const f = S.library.folders.find(x => x.id === row.dataset.fid); if (f) inlineEdit(row, f.name || '', v => setMark(f, v), { blank: true }); };
   function headingRow(f) {
     const row = h('div.row.lib-heading', { 'data-fid': f.id, style: { '--hc': f.color || '#5b6b8c' }, title: 'Heading · double-click to change (clear the text to make it a divider) · right-click for more' }, h('span.name', null, f.name));

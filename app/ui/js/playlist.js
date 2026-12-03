@@ -212,8 +212,9 @@
 
   // Double-click a name to rename it right there in the list.
   // Headings and dividers are one thing: with text it's a section heading, without text it's a divider line
-  P.setMark = (e, v) => {
+  P.setMark = (e, v, raw) => {
     v = String(v || '').trim();
+    if (v && !raw) return UI.corrected(v, t => P.setMark(e, t, true));   // auto-correct typos in heading names
     if (v) { e.type = 'header'; e.name = v; } else { e.type = 'separator'; delete e.name; }
     S.savePlaylist(S.playlist()); S.emit('playlist'); S.emit('grid');
   };
@@ -356,7 +357,7 @@
       } });
       items.push({ sep: true });
     }
-    items.push({ label: 'Add heading or divider here…', onClick: async () => { const v = await ask('Heading', '', { placeholder: 'Leave blank for a divider line', ok: 'Add' }); if (v === null) return; addAfter(e, v.trim() ? S.newEntry('header', { name: v.trim() }) : S.newEntry('separator')); } });
+    items.push({ label: 'Add heading or divider here…', onClick: async () => { const v = await ask('Heading', '', { placeholder: 'Leave blank for a divider line', ok: 'Add' }); if (v === null) return; const ne = v.trim() ? S.newEntry('header', { name: v.trim() }) : S.newEntry('separator'); addAfter(e, ne); if (ne.type === 'header') P.setMark(ne, ne.name); } });
     items.push({ label: 'Import files here…', onClick: async () => { const p = await bp.call('dialog:open'); if (!p.length) return; const docs = await Importer.importCombined(p, { scope: 'playlist' }); if (docs.length) S.insertDocs(docs, { afterEntryId: e.id }); } });
     items.push({ sep: true });
     const sel = Select.entryMenuItems();

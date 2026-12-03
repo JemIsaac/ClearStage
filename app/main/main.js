@@ -112,6 +112,19 @@ function createOperator() {
     webPreferences: { preload: path.join(APP_DIR, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: true }
   });
   operatorWin.removeMenu();
+  // Spelling: Australian English, and a right-click menu with suggestions in any text box
+  try { const langs = operatorWin.webContents.session.availableSpellCheckerLanguages || []; const want = ['en-AU', 'en-GB', 'en-US'].filter(l => !langs.length || langs.includes(l)); if (want.length) operatorWin.webContents.session.setSpellCheckerLanguages([want[0]]); } catch (e) {}
+  operatorWin.webContents.on('context-menu', (e, params) => {
+    if (!params.isEditable) return;
+    const items = [];
+    if (params.misspelledWord) {
+      for (const s of params.dictionarySuggestions.slice(0, 5)) items.push({ label: s, click: () => operatorWin.webContents.replaceMisspelling(s) });
+      if (!params.dictionarySuggestions.length) items.push({ label: 'No suggestions', enabled: false });
+      items.push({ label: 'Add “' + params.misspelledWord + '” to the dictionary', click: () => operatorWin.webContents.session.addWordToSpellCheckerDictionary(params.misspelledWord) }, { type: 'separator' });
+    }
+    items.push({ role: 'cut', label: 'Cut' }, { role: 'copy', label: 'Copy' }, { role: 'paste', label: 'Paste' }, { type: 'separator' }, { role: 'selectAll', label: 'Select all' });
+    Menu.buildFromTemplate(items).popup({ window: operatorWin });
+  });
   // A link or picture dropped from a browser must never replace the app with a web page
   operatorWin.webContents.on('will-navigate', e => { if (!/operator\.html/.test(e.url || '')) e.preventDefault(); });
   operatorWin.loadFile(path.join(APP_DIR, 'ui', 'operator.html'));
@@ -644,6 +657,7 @@ function ipc() {
     const w = new BrowserWindow({ width: 1200, height: 800, title: 'Sign in — the output will use this sign-in', webPreferences: { partition: 'persist:web' } });
     w.removeMenu(); w.loadURL(url); return true;
   });
+  h('spell:learn', w => { try { operatorWin.webContents.session.addWordToSpellCheckerDictionary(String(w)); return true; } catch (e) { return false; } });
   h('runsheet:parse', async input => {
     if (input && input.path) {
       const p = input.path;

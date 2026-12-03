@@ -189,5 +189,29 @@
     items.push({ sep: true }, { label: 'Custom colour…', onClick: () => { const inp = h('input', { type: 'color', value: current || '#4c7dff' }); inp.style.cssText = 'position:fixed;opacity:0;pointer-events:none'; document.body.appendChild(inp); inp.addEventListener('change', () => { apply(inp.value); inp.remove(); }); inp.addEventListener('blur', () => setTimeout(() => inp.remove(), 300)); inp.click(); } });
     return items;
   }
-  window.UI = { h, $, $$, colourItems, toast, progress, coalesce, keepScroll, modal, closeTopModal, modalOpen, ask, confirmBox, quietly, isQuiet: () => quiet > 0, menu, closeMenu, debounce, esc, field, select, seg, fmtTime };
+  // Auto-correct a short name (headings): fixes clear typos using the spell checker's first suggestion.
+  // Leaves alone words in CAPITALS, words with numbers, and anything where the fix would change it a lot (names like Beecroft).
+  function lev(a, b) { const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1) - (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? 1 : 0)); return d[m][n]; }
+  function autocorrect(text) {
+    const sp = window.bp && bp.spell; if (!sp || !text) return { text, changes: [] };
+    const changes = [];
+    const out = String(text).replace(/[A-Za-z][A-Za-z’']*/g, (w, at, all) => {
+      if (w.length < 3 || w === w.toUpperCase() || !sp.wrong(w)) return w;
+      if (/\b(mr|mrs|ms|miss|dr|rev|fr|pastor|bishop|canon|sr|br)\.?\s+$/i.test(all.slice(0, at))) return w;   // a person's name
+      const s = (sp.suggest(w) || [])[0]; if (!s || /\s/.test(s)) return w;
+      if (s[0].toLowerCase() !== w[0].toLowerCase() || lev(w.toLowerCase(), s.toLowerCase()) > (w.length > 6 ? 2 : 1)) return w;
+      const fixed = w[0] === w[0].toUpperCase() ? s[0].toUpperCase() + s.slice(1) : s;
+      if (fixed !== w) changes.push({ from: w, to: fixed });
+      return fixed;
+    });
+    return { text: out, changes };
+  }
+  // Correct, then say what changed with an Undo that also teaches the spell checker the original word
+  function corrected(text, apply) {
+    const r = autocorrect(text);
+    apply(r.text);
+    if (r.changes.length) toast('Corrected ' + r.changes.map(c => '“' + c.from + '” → “' + c.to + '”').join(', '), '', { label: 'Undo', fn: () => { r.changes.forEach(c => bp.call('spell:learn', c.from).catch(() => {})); apply(text); } });
+    return r.text;
+  }
+  window.UI = { autocorrect, corrected, h, $, $$, colourItems, toast, progress, coalesce, keepScroll, modal, closeTopModal, modalOpen, ask, confirmBox, quietly, isQuiet: () => quiet > 0, menu, closeMenu, debounce, esc, field, select, seg, fmtTime };
 })();

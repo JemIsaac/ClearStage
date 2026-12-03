@@ -60,6 +60,7 @@
     const sel = S.selEntryId && pl.entries.findIndex(x => x.id === S.selEntryId);
     const at = rename === 'here' && sel >= 0 ? sel + 1 : pl.entries.length;
     pl.entries.splice(at, 0, e); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
+    if (e.type === 'header') Playlist.setMark(e, e.name);   // auto-correct typos
   };
   C.importToPlaylist = async () => {
     const p = await bp.call('dialog:open'); if (!p.length) return;
