@@ -1503,3 +1503,6 @@ body.is-dragging iframe, body.is-dragging webview { pointer-events: none; }
 .lib-row:hover .lib-row-head .btn, .lib-row.sel .lib-row-head .btn { opacity: 1; }
 .lib-row.sel .lib-row-name { color: var(--accent); }
 .lib-row .thumb-meta .lt-name.muted { font-weight: 400; color: var(--muted); margin-left: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Editor: several things picked */
+.sel-box.multi { border-style: dashed; }
+.marquee { position: absolute; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); z-index: 12; pointer-events: none; box-sizing: border-box; }

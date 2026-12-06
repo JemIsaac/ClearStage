@@ -329,6 +329,12 @@
         { label: multi ? 'Remove ' + Select.entries.size + ' items' : 'Remove from playlist', danger: true, hint: 'Del', onClick: () => { if (!multi) { Select.entries = new Set([entry.id]); Select.anchor = entry.id; } Select.deleteKey(); } }
       ]);
     });
+    // Drag an item by its name: drop it on a presentation to put a copy of its slides there (or between items to move it)
+    if (entry && (doc.type === 'presentation' || doc.type === 'media')) {
+      head.draggable = true; head.classList.add('drag-out'); head.title = 'Drag onto a presentation to copy these slides into it · drag between items to move it';
+      head.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-entry', entry.id); e.dataTransfer.setData('application/x-bp-itemcopy', doc.id); e.dataTransfer.effectAllowed = 'copyMove'; Importer.drag = { kind: 'itemcopy', docId: doc.id, entryIds: [entry.id] }; });
+      head.addEventListener('dragend', () => { Importer.drag = null; });
+    }
     if (!entry && doc.scope === 'library') {
       head.draggable = true; head.classList.add('drag-out'); head.title = 'Drag into the playlist';
       head.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-doc', doc.id); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: [doc.id] }; });
@@ -550,6 +556,9 @@
         const head = h('div.lib-row-head', null, h('span.lt-ico', null, Playlist.iconFor(d)), h('span.lib-row-name', null, d.name), h('span.muted', null, d.type === 'media' ? d.kind : sl.length + ' slide' + (sl.length === 1 ? '' : 's')), h('span.flex'), add);
         head.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (Library.picked.size > 1 && Library.picked.has(d.id)) return Library.manyMenu(e.clientX, e.clientY); Library.itemMenu(d, e.clientX, e.clientY); });
         head.addEventListener('dblclick', () => Editor.open(d.id));
+        head.draggable = true; head.title = 'Drag into the playlist to add it, or onto a presentation to copy its slides there';
+        head.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-doc', d.id); e.dataTransfer.setData('application/x-bp-itemcopy', d.id); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'itemcopy', docId: d.id, docIds: [d.id] }; });
+        head.addEventListener('dragend', () => { Importer.drag = null; });
         const row = h('div.thumbs.lib-tiles');
         if (!sl.length) row.appendChild(itemTile(d, pf.id, 0));
         else sl.forEach((s, i) => row.appendChild(itemTile(d, pf.id, i)));

@@ -80,6 +80,7 @@
     const g = Importer.drag; if (!g) return false;
     if (g.kind === 'slide') return g.docId !== target.id;
     if (g.kind === 'slides') return !target.arrangement;
+    if (g.kind === 'itemcopy') { const d = S.docs[g.docId]; return !!d && d.id !== target.id && (isVisual(d) || (d.type === 'presentation' && S.slidesOf(d).length > 0)); }
     if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]) && id !== target.id);
     return false;
   };
@@ -92,6 +93,14 @@
       target.slides.splice(Math.min(r.at, target.slides.length), 0, ...r.slides); S.saveDoc(target);
       UI.toast('Moved ' + r.slides.length + ' slides into “' + target.name + '”', '', { label: 'Undo', fn: () => History.doUndo() }); S.emit('playlist'); S.emit('grid');
       return r.slides.length;
+    }
+    if (Importer.drag && Importer.drag.kind === 'itemcopy') {   // an item dragged by its name: a copy of all its slides goes in
+      const d = S.docs[Importer.drag.docId]; if (!d || d.id === target.id) return 0;
+      const copies = isVisual(d) ? [Importer.slideFromMedia(d)] : JSON.parse(JSON.stringify(S.slidesOf(d))).map(s => { s.id = M.uid('s'); (s.elements || []).forEach(e => e.id = M.uid('e')); if (s.groupId && !(target.groups || []).some(g => g.id === s.groupId)) delete s.groupId; return s; });
+      if (pos == null) target.slides.push(...copies); else target.slides.splice(pos, 0, ...copies);
+      S.saveDoc(target);
+      UI.toast('Copied ' + copies.length + ' slide' + (copies.length === 1 ? '' : 's') + ' of “' + d.name + '” into “' + target.name + '”', '', { label: 'Undo', fn: () => History.doUndo() });
+      S.emit('playlist'); S.emit('grid'); return copies.length;
     }
     const add = slides => { if (!slides.length) return 0; if (pos == null) target.slides.push(...slides); else { target.slides.splice(pos, 0, ...slides); pos += slides.length; } S.saveDoc(target); return slides.length; };
     let n = 0;

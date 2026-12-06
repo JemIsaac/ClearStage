@@ -81,6 +81,11 @@
   function redo() { if (!st.redo.length) return; st.undo.push(JSON.stringify(st.doc.slides.concat([{ __meta: { groups: st.doc.groups, arrangement: st.doc.arrangement } }]))); restore(st.redo.pop()); }
   const slide = () => st.doc.slides[st.idx];
   const selEl = () => st.sel && slide() ? slide().elements.find(e => e.id === st.sel) : null;
+  // Several things picked at once (Shift / Ctrl + click, or drag a box round them): they move, align and delete together
+  const picks = () => { const sl = slide(); if (!sl) return []; const ids = new globalThis.Set([...(st.multi || [])]); if (st.sel) ids.add(st.sel); return sl.elements.filter(e => ids.has(e.id)); };
+  const multiOn = () => picks().length > 1;
+  const clearMulti = () => { if (st.multi) st.multi.clear(); };
+  const togglePick = el => { st.multi = st.multi || new globalThis.Set(); if (st.sel && st.sel !== el.id) st.multi.add(st.sel); if (st.multi.has(el.id) || st.sel === el.id) { st.multi.delete(el.id); if (st.sel === el.id) st.sel = [...st.multi].pop() || null; } else { st.multi.add(el.id); st.sel = el.id; } };
   const commit = () => { save(); paintCanvas(); paintSlides(); };
 
   // ---------- Layout ----------
@@ -135,7 +140,34 @@
     st.root = h('div.editor', null, top, h('div.ed-body', null, h('div.ed-sidewrap', null, st.sideBtn, st.side), st.slidesBox, h('div.ed-center', null, st.canvasWrap, st.reflowBox), st.inspector));
     document.body.appendChild(st.root);
     document.addEventListener('keydown', onKey, true);
-    st.canvasWrap.addEventListener('mousedown', e => { if (e.target === st.canvasWrap || e.target === st.canvas) { finishTextEdit(); st.sel = null; paintCanvas(); paintInspector(); } });
+    st.canvasWrap.addEventListener('mousedown', e => {
+      if (!(e.target === st.canvasWrap || e.target === st.canvas || e.target.classList.contains('bp-stage') || e.target.closest('.bp-bg'))) return;
+      finishTextEdit();
+      if (!e.shiftKey && !e.ctrlKey) { st.sel = null; clearMulti(); }
+      paintCanvas(); paintInspector();
+      // Drag a box to pick everything it touches
+      if (e.button !== 0 || !st.canvas) return;
+      const r0 = st.canvas.getBoundingClientRect(), s = st.scale, x0 = (e.clientX - r0.left) / s, y0 = (e.clientY - r0.top) / s;
+      let band = null;
+      const mv = ev => {
+        const x1 = (ev.clientX - r0.left) / s, y1 = (ev.clientY - r0.top) / s;
+        if (!band && Math.abs(x1 - x0) + Math.abs(y1 - y0) < 6) return;
+        const stage = st.canvas.querySelector('.bp-stage') || st.canvas;
+        if (!band) { band = h('div.marquee'); stage.appendChild(band); }
+        const L = Math.min(x0, x1), T = Math.min(y0, y1), W = Math.abs(x1 - x0), H = Math.abs(y1 - y0);
+        Object.assign(band.style, { left: L + 'px', top: T + 'px', width: W + 'px', height: H + 'px', borderWidth: (1.5 / s) + 'px' });
+        band._r = { L, T, R: L + W, B: T + H };
+      };
+      const up = () => {
+        window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up);
+        if (!band) return;
+        const { L, T, R, B } = band._r; band.remove();
+        const hit = slide().elements.filter(el => !el.hidden && !el.locked && el.x < R && el.x + el.w > L && el.y < B && el.y + el.h > T);
+        st.multi = new globalThis.Set(hit.map(x => x.id)); st.sel = hit.length ? hit[hit.length - 1].id : null;
+        paintCanvas(); paintInspector();
+      };
+      window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+    });
     // Drop images/videos straight onto the canvas.
     st.canvasWrap.addEventListener('dragover', e => e.preventDefault());
     st.canvasWrap.addEventListener('drop', async e => {
@@ -209,8 +241,9 @@
       node.addEventListener('dblclick', ev => { if (el.kind === 'text') startTextEdit(el, node); });
       node.addEventListener('contextmenu', ev => { ev.preventDefault(); st.sel = el.id; paintCanvas(); paintInspector(); elMenu(el, ev.clientX, ev.clientY); });
     }
-    // Selection box
-    const el = selEl();
+    // Selection boxes: one per picked thing; handles only when a single thing is picked
+    if (multiOn()) for (const p of picks()) stage.appendChild(h('div.sel-box.multi', { style: { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px', transform: p.rotation ? `rotate(${p.rotation}deg)` : '', borderWidth: (2 / s) + 'px' } }));
+    const el = multiOn() ? null : selEl();
     if (el) {
       const box = h('div.sel-box', { style: { left: el.x + 'px', top: el.y + 'px', width: el.w + 'px', height: el.h + 'px', transform: el.rotation ? `rotate(${el.rotation}deg)` : '', borderWidth: (2 / s) + 'px' } });
       if (!el.locked) for (const hd of ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w']) {
@@ -227,7 +260,10 @@
   function startDrag(ev, el, node, mode) {
     if (ev.button !== 0 || st.editingText) return;
     ev.stopPropagation(); ev.preventDefault();
-    if (st.sel !== el.id) { st.sel = el.id; paintCanvas(); paintInspector(); if (mode === 'move' && !el.locked) { /* allow immediate drag */ } }
+    if (mode === 'move' && (ev.shiftKey || ev.ctrlKey || ev.metaKey)) { togglePick(el); paintCanvas(); paintInspector(); return; }
+    const group = mode === 'move' && multiOn() && picks().includes(el) ? picks().filter(p => !p.locked) : null;
+    if (!group && st.sel !== el.id) { st.sel = el.id; clearMulti(); paintCanvas(); paintInspector(); }
+    if (group) return startGroupDrag(ev, group);
     if (el.locked) return;
     const s = st.scale, x0 = ev.clientX, y0 = ev.clientY, o = { x: el.x, y: el.y, w: el.w, h: el.h };
     let moved = false, snap = null;
@@ -265,6 +301,25 @@
       window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp);
       if (moved) { commit(); paintInspector(); }
     };
+    window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
+  }
+
+  // Move several picked things together
+  function startGroupDrag(ev, group) {
+    const s = st.scale, x0 = ev.clientX, y0 = ev.clientY, o = group.map(g => ({ g, x: g.x, y: g.y }));
+    let moved = false;
+    const onMove = e => {
+      const dx = (e.clientX - x0) / s, dy = (e.clientY - y0) / s;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 2) return;
+      if (!moved) { snapshot(); moved = true; }
+      for (const { g, x, y } of o) {
+        g.x = Math.round(x + dx); g.y = Math.round(y + dy);
+        const n = st.canvas.querySelector(`.bp-el[data-id="${g.id}"]`); if (n) Object.assign(n.style, { left: g.x + 'px', top: g.y + 'px' });
+      }
+      const boxes = st.canvas.querySelectorAll('.sel-box.multi'); const ps = picks();
+      boxes.forEach((b, i) => { const p = ps[i]; if (p) Object.assign(b.style, { left: p.x + 'px', top: p.y + 'px' }); });
+    };
+    const onUp = () => { window.removeEventListener('mousemove', onMove); window.removeEventListener('mouseup', onUp); if (moved) { commit(); paintInspector(); } };
     window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
   }
 
@@ -337,7 +392,9 @@
     toast((isWheel ? (linked ? 'Linked wheel' : 'Wheel') : 'Copied') + (isWheel ? ' copied' : '') + '. Paste it on any slide (Ctrl V here, or right-click a slide).');
   };
   function pasteEl() {
-    if (!E.clip) return; snapshot(); const c = JSON.parse(E.clip); c.id = M.uid('e');
+    if (!E.clip) return; snapshot(); const parsed = JSON.parse(E.clip);
+    if (Array.isArray(parsed)) { const ids = []; for (const c of parsed) { c.id = M.uid('e'); slide().elements.push(c); ids.push(c.id); } st.multi = new globalThis.Set(ids); st.sel = ids[ids.length - 1]; commit(); paintInspector(); return; }
+    const c = parsed; c.id = M.uid('e');
     if (c.link) { const src = S.linkedWheels(c.link)[0]; if (src) for (const k of ['entries', 'removed', 'pending', 'lastWinner']) { if (src.el[k] === undefined) delete c[k]; else c[k] = JSON.parse(JSON.stringify(src.el[k])); } }
     slide().elements.push(c); st.sel = c.id; commit(); paintInspector();
   }
@@ -379,9 +436,28 @@
       ...[['element', el ? kindName(el) : 'Element'], ['slide', 'Slide'], ['item', st.doc.isSong ? 'Song' : 'Item']].map(([k, l]) => h('button' + (st.tab === k ? '.on' : ''), { onclick: () => { st.tab = k; paintInspector(); } }, l)));
     box.appendChild(tabs);
     const body = h('div.ins-body'); box.appendChild(body);
-    if (st.tab === 'element') { layersPanel(body); if (el) elementInspector(body, el); else body.appendChild(h('p.muted', null, 'Click something on the slide to change it, or add text, images and more from the toolbar.')); }
+    if (st.tab === 'element' && multiOn()) { layersPanel(body); multiInspector(body); }
+    else if (st.tab === 'element') { layersPanel(body); if (el) elementInspector(body, el); else body.appendChild(h('p.muted', null, 'Click something on the slide to change it, or add text, images and more from the toolbar.')); }
     if (st.tab === 'slide') slideInspector(body);
     if (st.tab === 'item') itemInspector(body);
+  }
+  // Several things picked: line them up, keep them together, or remove them
+  function multiInspector(body) {
+    const ps = picks();
+    const L = Math.min(...ps.map(p => p.x)), T = Math.min(...ps.map(p => p.y)), R = Math.max(...ps.map(p => p.x + p.w)), B = Math.max(...ps.map(p => p.y + p.h));
+    const align = fn => { snapshot(); ps.forEach(p => { if (!p.locked) fn(p); }); commit(); paintInspector(); };
+    const b = (label, fn, title) => h('button.btn.small', { title, onclick: fn }, label);
+    body.appendChild(h('p', null, h('b', null, ps.length + ' things picked'), h('span.muted', null, ' · drag any of them to move them together, Shift+click to add or remove one')));
+    body.appendChild(field('Line up', h('div.row-flex.wrap', null,
+      b('Left', () => align(p => p.x = L)), b('Centre', () => align(p => p.x = Math.round((L + R) / 2 - p.w / 2))), b('Right', () => align(p => p.x = R - p.w)),
+      b('Top', () => align(p => p.y = T)), b('Middle', () => align(p => p.y = Math.round((T + B) / 2 - p.h / 2))), b('Bottom', () => align(p => p.y = B - p.h)))));
+    body.appendChild(field('On the slide', h('div.row-flex.wrap', null,
+      b('Centre all on the slide', () => { const dx = Math.round(960 - (L + R) / 2), dy = Math.round(540 - (T + B) / 2); align(p => { p.x += dx; p.y += dy; }); }),
+      b('Bring to front', () => { snapshot(); const a = slide().elements; ps.forEach(p => { a.splice(a.indexOf(p), 1); a.push(p); }); commit(); paintInspector(); }),
+      b('Send to back', () => { snapshot(); const a = slide().elements; ps.slice().reverse().forEach(p => { a.splice(a.indexOf(p), 1); a.unshift(p); }); commit(); paintInspector(); }))));
+    body.appendChild(h('div.row-flex', null,
+      h('button.btn.small', { onclick: () => { snapshot(); const ids = []; for (const p of ps) { const c = JSON.parse(JSON.stringify(p)); c.id = M.uid('e'); c.x += 30; c.y += 30; slide().elements.push(c); ids.push(c.id); } st.multi = new globalThis.Set(ids); st.sel = ids[ids.length - 1]; commit(); paintInspector(); } }, 'Duplicate'),
+      h('button.btn.small.danger', { onclick: () => { snapshot(); slide().elements = slide().elements.filter(x => !ps.includes(x)); st.sel = null; clearMulti(); commit(); paintInspector(); } }, 'Delete ' + ps.length)));
   }
   // Layers: everything on the slide, top layer first. Click to select, drag or use the arrows to restack,
   // hide something without deleting it, or lock it so it can't be moved by accident.
@@ -393,14 +469,14 @@
     const move = (el, to) => { snapshot(); a.splice(a.indexOf(el), 1); a.splice(Math.max(0, Math.min(a.length, to)), 0, el); commit(); paintInspector(); };
     a.slice().reverse().forEach(el => {
       const i = a.indexOf(el);
-      const row = h('div.layer' + (st.sel === el.id ? '.on' : '') + (el.hidden ? '.off' : ''), { draggable: true, title: 'Click to select · drag to restack · double-click to rename' },
+      const row = h('div.layer' + (st.sel === el.id || (st.multi && st.multi.has(el.id)) ? '.on' : '') + (el.hidden ? '.off' : ''), { draggable: true, title: 'Click to select · drag to restack · double-click to rename' },
         h('span.layer-ico', null, UI.icon(ICON[el.kind] || 'layers', 14)),
         h('span.layer-name', null, layerName(el)),
         h('button.icon-btn.tiny', { title: 'Move up (in front)', disabled: i === a.length - 1, onclick: ev => { ev.stopPropagation(); move(el, i + 1); } }, h('span.flip-y', null, UI.icon('chev', 13))),
         h('button.icon-btn.tiny', { title: 'Move down (behind)', disabled: i === 0, onclick: ev => { ev.stopPropagation(); move(el, i - 1); } }, UI.icon('chev', 13)),
         h('button.icon-btn.tiny' + (el.hidden ? '.dim' : ''), { title: el.hidden ? 'Show' : 'Hide', onclick: ev => { ev.stopPropagation(); snapshot(); el.hidden = !el.hidden; if (el.hidden && st.sel === el.id) st.sel = null; commit(); paintInspector(); } }, UI.icon('eye', 13)),
         h('button.icon-btn.tiny' + (el.locked ? '' : '.dim'), { title: el.locked ? 'Unlock' : 'Lock position', onclick: ev => { ev.stopPropagation(); snapshot(); el.locked = !el.locked; commit(); paintInspector(); } }, UI.icon('lock', 13)));
-      row.addEventListener('click', () => { if (el.hidden) return; st.sel = el.id; paintCanvas(); paintInspector(); });
+      row.addEventListener('click', ev => { if (el.hidden) return; if (ev.shiftKey || ev.ctrlKey || ev.metaKey) togglePick(el); else { st.sel = el.id; clearMulti(); } paintCanvas(); paintInspector(); });
       row.addEventListener('dblclick', async () => { const v = await UI.ask('Layer name', layerName(el)); if (v === null) return; snapshot(); if (v.trim()) el.name = v.trim(); else delete el.name; commit(); paintInspector(); });
       row.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-layer', el.id); e.dataTransfer.effectAllowed = 'move'; });
       row.addEventListener('dragover', e => { if (![...e.dataTransfer.types].includes('application/x-bp-layer')) return; e.preventDefault(); e.stopPropagation(); const r = row.getBoundingClientRect(); row.classList.toggle('drop-above', e.clientY < r.top + r.height / 2); row.classList.toggle('drop-below', e.clientY >= r.top + r.height / 2); });
@@ -841,11 +917,20 @@
     if (!st || UI.modalOpen()) return;
     const t = e.target;
     const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (st.editingText) { st.editingText.inner.blur(); } else if (st.sel) { st.sel = null; paintCanvas(); paintInspector(); } else E.close(); return; }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (st.editingText) { st.editingText.inner.blur(); } else if (st.sel || multiOn()) { st.sel = null; clearMulti(); paintCanvas(); paintInspector(); } else E.close(); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 'z' && !typing) { e.preventDefault(); undo(); return; }
     if (e.ctrlKey && (e.key.toLowerCase() === 'y' || (e.shiftKey && e.key.toLowerCase() === 'z')) && !typing) { e.preventDefault(); redo(); return; }
     if (typing || st.mode !== 'slides') return;
     const el = selEl();
+    if (multiOn()) {
+      const ps = picks();
+      if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); snapshot(); slide().elements = slide().elements.filter(x => !ps.includes(x)); st.sel = null; clearMulti(); commit(); paintInspector(); return; }
+      if (e.key.startsWith('Arrow') && !e.ctrlKey) { e.preventDefault(); const d = e.shiftKey ? 10 : 1; snapshot(); for (const p of ps) { if (p.locked) continue; if (e.key === 'ArrowLeft') p.x -= d; if (e.key === 'ArrowRight') p.x += d; if (e.key === 'ArrowUp') p.y -= d; if (e.key === 'ArrowDown') p.y += d; } commit(); return; }
+      if (e.ctrlKey && e.key.toLowerCase() === 'c') { E.clip = JSON.stringify(ps.map(p => { const c = JSON.parse(JSON.stringify(p)); if (c.kind === 'wheel' || c.kind === 'picker') { delete c.link; c.removed = []; delete c.pending; } return c; })); toast('Copied ' + ps.length + ' things. Paste them on any slide with Ctrl V.'); return; }
+      if (e.ctrlKey && e.key.toLowerCase() === 'd') { e.preventDefault(); snapshot(); const ids = []; for (const p of ps) { const c = JSON.parse(JSON.stringify(p)); c.id = M.uid('e'); c.x += 30; c.y += 30; slide().elements.push(c); ids.push(c.id); } st.multi = new globalThis.Set(ids); st.sel = ids[ids.length - 1]; commit(); paintInspector(); return; }
+      if (e.ctrlKey && e.key.toLowerCase() === 'a') { e.preventDefault(); return; }
+    }
+    if (e.ctrlKey && e.key.toLowerCase() === 'a' && slide()) { e.preventDefault(); st.multi = new globalThis.Set(slide().elements.filter(x => !x.hidden && !x.locked).map(x => x.id)); st.sel = [...st.multi].pop() || null; paintCanvas(); paintInspector(); return; }
     if ((e.key === 'Delete' || e.key === 'Backspace') && el) { e.preventDefault(); delEl(el); }
     else if (e.ctrlKey && e.key.toLowerCase() === 'd' && el) { e.preventDefault(); dupEl(el); }
     else if (e.ctrlKey && e.key.toLowerCase() === 'c' && el) { E.copyEl(el, false); }
