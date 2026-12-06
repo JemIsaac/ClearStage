@@ -242,8 +242,9 @@
     card.addEventListener('dragover', e => {
       let z = zoneAt(e);
       if (z === 'merge' && !Importer.canMerge(doc)) z = 'after';            // a presentation: middle adds at the end
+      if (z === 'merge' && !Importer.libDropOk(e, doc, 'merge')) z = 'after';   // e.g. a presentation dragged onto a photo: one presentation
       if (!Importer.libDropOk(e, doc, z)) { clearZ(); return; }
-      e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move';
+      e.preventDefault(); e.stopPropagation();   // (no dropEffect: Library drags are 'copy', and a mismatch blocks the drop)
       document.querySelectorAll('#grid .lib-tile.merge-x, #grid .lib-tile.drop-before-x, #grid .lib-tile.drop-after-x').forEach(t => t !== card && t.classList.remove('merge-x', 'drop-before-x', 'drop-after-x'));
       card.classList.toggle('merge-x', z === 'merge'); card.classList.toggle('drop-before-x', z === 'before'); card.classList.toggle('drop-after-x', z === 'after');
     });

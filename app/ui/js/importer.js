@@ -132,12 +132,13 @@
   // one presentation. Onto a presentation: added as slides (left = at the start). The item you drop on keeps its
   // name, folder and links; the dragged Library items are used up (to the Recycle bin) unless a playlist uses them.
   Importer.libDropOk = (ev, target, zone) => {
-    const g = Importer.drag; if (!g || target.scope !== 'library') return false;
+    const g = Importer.drag; if (!g || target.scope === 'playlist') return false;
     const ids = (g.docIds || []).filter(id => id !== target.id && S.docs[id]);
     if (g.kind !== 'doc' || !ids.length) return false;
-    const vis = ids.filter(id => isVisual(S.docs[id]));
-    if (isVisual(target)) return zone === 'merge' ? vis.length > 0 : ids.every(id => isVisual(S.docs[id]) || Importer.canTakeSlides(S.docs[id]));
-    return Importer.canTakeSlides(target) && ids.every(id => isVisual(S.docs[id]) || Importer.canTakeSlides(S.docs[id]));
+    const usable = d => isVisual(d) || (d.type === 'presentation' && S.slidesOf(d).length > 0);   // anything with pictures or slides
+    if (!ids.every(id => usable(S.docs[id]))) return false;
+    if (isVisual(target)) return zone === 'merge' ? ids.some(id => isVisual(S.docs[id])) : true;
+    return Importer.canTakeSlides(target);
   };
   Importer.libDrop = (target, zone) => {
     const g = Importer.drag; const srcs = (g && g.docIds || []).filter(id => id !== target.id).map(id => S.docs[id]).filter(Boolean);
@@ -146,6 +147,7 @@
     const toPres = d => { if (d.type === 'presentation') return; const sl = Importer.slideFromMedia(d); delete d.file; delete d.kind; delete d.scale; delete d.loop; delete d.seconds; delete d.end; d.type = 'presentation'; d.slides = [sl]; d.groups = d.groups || []; };
     let what;
     if (zone === 'merge') {
+      srcs.splice(0, srcs.length, ...srcs.filter(isVisual));   // only photos / videos can be layers
       const layers = srcs.filter(isVisual).map(d => { const el = Importer.slideFromMedia(d).elements[0]; el.name = d.name; return el; });
       toPres(target); const base = target.slides[0]; base.elements[0].name = base.elements[0].name || target.name;
       base.elements.unshift(...layers); what = 'Put ' + srcs.length + ' behind “' + target.name + '”';
