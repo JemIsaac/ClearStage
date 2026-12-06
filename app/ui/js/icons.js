@@ -54,6 +54,8 @@
     refresh: '<path d="M21 12a9 9 0 1 1-2.6-6.4L21 8"/><path d="M21 3v5h-5"/>',
     move: '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/>',
     external: '<path d="M14 4h6v6"/><path d="M10 14 20 4"/><path d="M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6"/>',
+    arrowUp: '<path d="M12 19V5"/><path d="m6 11 6-6 6 6"/>',
+    arrowDown: '<path d="M12 5v14"/><path d="m6 13 6 6 6-6"/>',
     wheel: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="2"/><path d="M12 2v8M12 14v8M2 12h8M14 12h8M4.9 4.9l5.7 5.7M13.4 13.4l5.7 5.7M19.1 4.9l-5.7 5.7M10.6 13.4l-5.7 5.7"/>',
     shuffle: '<path d="M2 18h1.4a4 4 0 0 0 3.3-1.7l6.6-8.6A4 4 0 0 1 16.6 6H22M18 2l4 4-4 4M2 6h1.9a4 4 0 0 1 3 1.4M22 18h-5.4a4 4 0 0 1-3.2-1.6M18 14l4 4-4 4"/>',
     ticker: '<rect x="2" y="15" width="20" height="6" rx="1.5"/><path d="M6 18h8M16 18h2M4 4h16M4 9h10"/>',

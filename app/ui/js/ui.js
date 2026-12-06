@@ -132,6 +132,7 @@
   // Menus look the same everywhere: every row has an icon column (so labels line up), and common actions
   // get their usual icon even when the code that built the menu didn't name one.
   const AUTO_ICON = [
+    [/^(move|bring|send|shift)\b.*\b(up|top|forward|front|earlier)\b|^(to front|forward|up)$/i, 'arrowUp'], [/^(move|bring|send|shift)\b.*\b(down|bottom|backward|back|later)\b|^(to back|backward|down)$/i, 'arrowDown'],
     [/loop/i, 'loop'], [/divider/i, 'minus'], [/^link\b/i, 'link'], [/^(make|turn into|convert)/i, 'sparkle'], [/options|playback|^set up|^setup/i, 'sliders'], [/^save\b|^keep\b/i, 'save'], [/^(pin|unpin)\b/i, 'check'], [/^show (only )?(on|in) /i, 'eye'],
     [/^cut\b/i, 'cut'], [/^copy .*linked|^copy linked/i, 'link'], [/^copy\b/i, 'copy'], [/^paste\b/i, 'paste'], [/^duplicate\b/i, 'duplicate'],
     [/^(delete|remove|empty|clear the bin)\b/i, 'trash'], [/^(rename|edit|change text)\b/i, 'pencil'], [/^(add|new|insert)\b/i, 'plus'],
