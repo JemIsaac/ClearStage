@@ -236,6 +236,24 @@
     card.addEventListener('dblclick', ev => { ev.stopPropagation(); Editor.open(doc.id); });
     card.addEventListener('dragstart', e => { const L = window.Library; const ids = L && L.picked.has(doc.id) && L.picked.size > 1 ? [...L.picked].filter(id => S.docs[id]) : [doc.id]; e.dataTransfer.setData('application/x-bp-doc', ids[0]); if (ids.length > 1) e.dataTransfer.setData('application/x-bp-docs', ids.join(',')); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: ids }; card.classList.add('dragging'); });
     card.addEventListener('dragend', () => { Importer.drag = null; card.classList.remove('dragging'); });
+    // Drop Library items on this one, like in a playlist: middle merges (photos/videos), sides make one presentation
+    const zoneAt = e => { const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; return x < 0.28 ? 'before' : x > 0.72 ? 'after' : 'merge'; };
+    const clearZ = () => card.classList.remove('merge-x', 'drop-before-x', 'drop-after-x');
+    card.addEventListener('dragover', e => {
+      let z = zoneAt(e);
+      if (z === 'merge' && !Importer.canMerge(doc)) z = 'after';            // a presentation: middle adds at the end
+      if (!Importer.libDropOk(e, doc, z)) { clearZ(); return; }
+      e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'move';
+      document.querySelectorAll('#grid .lib-tile.merge-x, #grid .lib-tile.drop-before-x, #grid .lib-tile.drop-after-x').forEach(t => t !== card && t.classList.remove('merge-x', 'drop-before-x', 'drop-after-x'));
+      card.classList.toggle('merge-x', z === 'merge'); card.classList.toggle('drop-before-x', z === 'before'); card.classList.toggle('drop-after-x', z === 'after');
+    });
+    card.addEventListener('dragleave', e => { if (!card.contains(e.relatedTarget)) clearZ(); });
+    card.addEventListener('drop', e => {
+      const z = card.classList.contains('merge-x') ? 'merge' : card.classList.contains('drop-before-x') ? 'before' : card.classList.contains('drop-after-x') ? 'after' : null;
+      clearZ(); if (!z) return;
+      e.preventDefault(); e.stopPropagation();
+      Importer.libDrop(doc, z);
+    });
     card.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (Library.picked.size > 1 && Library.picked.has(doc.id)) return Library.manyMenu(e.clientX, e.clientY); if (Library.itemMenu) Library.itemMenu(doc, e.clientX, e.clientY); });
     if (window.Library && Library.picked.size > 1 && Library.picked.has(doc.id)) card.classList.add('msel');
     return card;

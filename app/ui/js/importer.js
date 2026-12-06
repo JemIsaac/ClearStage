@@ -127,6 +127,44 @@
     if (n) { UI.toast('Added ' + n + ' slide' + (n === 1 ? '' : 's') + ' to “' + target.name + '”'); S.emit('playlist'); S.emit('grid'); }
     return n;
   };
+  // ---- The same drag-and-drop inside a Library folder (the big folder view) ----
+  // Middle of a photo/video: what you drag goes behind it as a layer. Left / right of it: both become slides of
+  // one presentation. Onto a presentation: added as slides (left = at the start). The item you drop on keeps its
+  // name, folder and links; the dragged Library items are used up (to the Recycle bin) unless a playlist uses them.
+  Importer.libDropOk = (ev, target, zone) => {
+    const g = Importer.drag; if (!g || target.scope !== 'library') return false;
+    const ids = (g.docIds || []).filter(id => id !== target.id && S.docs[id]);
+    if (g.kind !== 'doc' || !ids.length) return false;
+    const vis = ids.filter(id => isVisual(S.docs[id]));
+    if (isVisual(target)) return zone === 'merge' ? vis.length > 0 : ids.every(id => isVisual(S.docs[id]) || Importer.canTakeSlides(S.docs[id]));
+    return Importer.canTakeSlides(target) && ids.every(id => isVisual(S.docs[id]) || Importer.canTakeSlides(S.docs[id]));
+  };
+  Importer.libDrop = (target, zone) => {
+    const g = Importer.drag; const srcs = (g && g.docIds || []).filter(id => id !== target.id).map(id => S.docs[id]).filter(Boolean);
+    if (!srcs.length) return false;
+    const slidesOf = d => isVisual(d) ? [Importer.slideFromMedia(d)] : JSON.parse(JSON.stringify(S.slidesOf(d))).map(s => { s.id = M.uid('s'); (s.elements || []).forEach(e => e.id = M.uid('e')); return s; });
+    const toPres = d => { if (d.type === 'presentation') return; const sl = Importer.slideFromMedia(d); delete d.file; delete d.kind; delete d.scale; delete d.loop; delete d.seconds; delete d.end; d.type = 'presentation'; d.slides = [sl]; d.groups = d.groups || []; };
+    let what;
+    if (zone === 'merge') {
+      const layers = srcs.filter(isVisual).map(d => { const el = Importer.slideFromMedia(d).elements[0]; el.name = d.name; return el; });
+      toPres(target); const base = target.slides[0]; base.elements[0].name = base.elements[0].name || target.name;
+      base.elements.unshift(...layers); what = 'Put ' + srcs.length + ' behind “' + target.name + '”';
+    } else {
+      toPres(target);
+      const add = srcs.flatMap(slidesOf);
+      if (zone === 'before') target.slides.unshift(...add); else target.slides.push(...add);
+      what = '“' + target.name + '” now has ' + target.slides.length + ' slides';
+    }
+    S.saveDoc(target);
+    const used = id => Object.values(S.playlists).some(p => p.entries.some(e => e.docId === id));
+    let kept = 0;
+    for (const d of srcs) { if (used(d.id)) kept++; else S.deleteDoc(d.id); }
+    if (window.Library) { Library.picked.clear(); Library.render(); }
+    UI.toast(what + (kept ? ' (' + kept + ' kept, as a playlist uses ' + (kept === 1 ? 'it' : 'them') + ')' : ''), '', { label: 'Undo', fn: () => History.doUndo() });
+    S.emit('library'); S.emit('grid');
+    return true;
+  };
+
   // Drop a photo/video beside another photo/video item: both become slides of one presentation, side by side
   Importer.combineBeside = async (target, entryId, ev, side) => {
     const pres = M.newPresentation(target.name, { scope: 'playlist' });
