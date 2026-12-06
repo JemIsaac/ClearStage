@@ -3,12 +3,19 @@
 (function () {
   const { h, $, toast, field, select, seg } = UI;
   const Set = window.Settings = {};
+  // Tabs in groups, each group about one job. [key, label, icon, group heading shown above it]
   const TABS = [
-    ['general', 'General', 'sliders'], ['display', 'Appearance', 'palette'], ['screens', 'Screens & output', 'monitor'],
-    ['workspaces', 'Workspaces & logos', 'home'], ['themes', 'Themes', 'palette'], ['bible', 'Bible & songs', 'book'], ['plugins', 'Plugins', 'puzzle'],
-    ['remote', 'Phone remote', 'phone'], ['sync', 'Shared workspaces', 'sync'], ['uo', 'Universal output', 'split'], ['keys', 'Keyboard shortcuts', 'keyboard'],
-    ['bin', 'Recycle bin', 'trash'], ['backups', 'Backups & data', 'save'], ['about', 'About & help', 'info']
+    ['general', 'Slides & media', 'slides', 'Presenting'], ['screens', 'Screens & output', 'monitor'], ['themes', 'Themes', 'palette'], ['bible', 'Bible & songs', 'book'],
+    ['workspaces', 'Workspaces & logos', 'home', 'Workspaces & Library'], ['library', 'Library', 'folder'], ['sync', 'Sharing between PCs', 'sync'],
+    ['plugins', 'Plugins', 'puzzle', 'Connections'], ['remote', 'Phone remote', 'phone'], ['uo', 'Universal output', 'split'],
+    ['display', 'Appearance', 'sliders', 'This PC'], ['keys', 'Keyboard shortcuts', 'keyboard'], ['backups', 'Backups & data', 'save'], ['bin', 'Recycle bin', 'trash'], ['about', 'About & help', 'info']
   ];
+  // Cards that live on a different tab from the code that draws them ('tab:key' → tab, or null to leave out)
+  const MOVE = {
+    'backups:librarybackup': 'library', 'backups:libraryfolder': 'library', 'backups:stockbg': 'library', 'workspaces:libeverywhere': 'library',
+    'sync:library': 'library', 'general:setup': 'about', 'sync:updates': null
+  };
+  const homeOf = (tab, key) => { const m = MOVE[tab + ':' + key]; return m === undefined ? tab : m; };
   // Search index: [tab, card key, title, extra words people might type]
   const INDEX = [
     ['general', 'pptx', 'PowerPoint import', 'ppt pptx slides exact editable powerpoint import fonts keynote ask each time remember'],
@@ -60,6 +67,7 @@
   let state = { cur: 'general', highlight: null, query: '' };
 
   Set.open = (tab, highlight) => {
+    if (tab && highlight && homeOf(tab, highlight) && homeOf(tab, highlight) !== tab) tab = homeOf(tab, highlight);
     state = { cur: TABS.some(t => t[0] === tab) ? tab : (tab === 'campuses' ? 'workspaces' : 'general'), highlight: highlight || null, query: '' };
     UI.modal('Settings', (body) => {
       body.classList.add('set-body');
@@ -73,7 +81,7 @@
 
       const paintNav = () => {
         nav.innerHTML = '';
-        for (const [k, l, ic] of TABS) nav.appendChild(h('button' + (k === state.cur ? '.on' : ''), { onclick: () => go(k) }, h('span.set-ic', null, UI.icon(ic)), l));
+        for (const [k, l, ic, grp] of TABS) { if (grp) nav.appendChild(h('div.set-group', null, grp)); nav.appendChild(h('button' + (k === state.cur ? '.on' : ''), { onclick: () => go(k) }, h('span.set-ic', null, UI.icon(ic)), l)); }
       };
       // Each paint builds a fresh page and only shows it if no newer paint started meanwhile
       // (two quick paints used to both add their cards, showing things twice).
@@ -84,7 +92,15 @@
         const title = TABS.find(t => t[0] === cur);
         page.appendChild(h('h2.set-title', null, title[1]));
         const shownSoon = setTimeout(() => { if (my === paintNo) pane.replaceChildren(page); }, 120);   // a slow page shows as it fills
-        await SECTIONS[cur](page, paint);
+        if (SECTIONS[cur]) await SECTIONS[cur](page, paint);
+        // Leave out cards that belong on another tab, and bring in the ones that belong here
+        for (const c of [...page.querySelectorAll(':scope > .set-card[data-key]')]) if (homeOf(cur, c.dataset.key) !== cur) c.remove();
+        for (const src of new globalThis.Set(Object.keys(MOVE).filter(k => MOVE[k] === cur).map(k => k.split(':')[0]))) {
+          const tmp = h('div'); try { await SECTIONS[src](tmp, paint); } catch (e) { console.warn(e); }
+          for (const c of tmp.querySelectorAll(':scope > .set-card[data-key]')) if (homeOf(src, c.dataset.key) === cur) page.appendChild(c);
+        }
+        if (my !== paintNo) return;
+        if (!page.querySelector('.set-card')) page.appendChild(h('p.muted', null, 'Nothing to set here yet.'));
         clearTimeout(shownSoon);
         if (my !== paintNo) return;
         if (page.parentNode !== pane) pane.replaceChildren(page);
@@ -94,7 +110,7 @@
           state.highlight = null;
         }
       };
-      const go = (k, key) => { state.cur = k; state.highlight = key || null; paint(); };
+      const go = (k, key) => { if (key && homeOf(k, key)) k = homeOf(k, key); state.cur = k; state.highlight = key || null; paint(); };
 
       const paintResults = () => {
         results.innerHTML = '';
@@ -103,7 +119,8 @@
         nav.hidden = !!text;
         if (!text) return;
         for (const hit of Set.search(text)) {
-          const tab = TABS.find(t => t[0] === hit[0]);
+          if (!homeOf(hit[0], hit[1])) continue;
+          const tab = TABS.find(t => t[0] === homeOf(hit[0], hit[1]));
           results.appendChild(h('button.set-hit', { onclick: () => { q.value = ''; paintResults(); go(hit[0], hit[1]); } },
             h('span.set-hit-title', null, hit[2]), h('span.set-hit-tab', null, tab[1])));
         }

@@ -129,6 +129,20 @@
   // Context menu: items [{label, onClick, danger, sub:[...], disabled, sep}]
   let menuEl = null;
   function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
+  // Menus look the same everywhere: every row has an icon column (so labels line up), and common actions
+  // get their usual icon even when the code that built the menu didn't name one.
+  const AUTO_ICON = [
+    [/loop/i, 'loop'], [/divider/i, 'minus'], [/^link\b/i, 'link'], [/^(make|turn into|convert)/i, 'sparkle'], [/options|playback|^set up|^setup/i, 'sliders'], [/^save\b|^keep\b/i, 'save'], [/^(pin|unpin)\b/i, 'check'], [/^show (only )?(on|in) /i, 'eye'],
+    [/^cut\b/i, 'cut'], [/^copy .*linked|^copy linked/i, 'link'], [/^copy\b/i, 'copy'], [/^paste\b/i, 'paste'], [/^duplicate\b/i, 'duplicate'],
+    [/^(delete|remove|empty|clear the bin)\b/i, 'trash'], [/^(rename|edit|change text)\b/i, 'pencil'], [/^(add|new|insert)\b/i, 'plus'],
+    [/^move to folder|^move into/i, 'folder'], [/^move\b/i, 'move'], [/^show in file explorer|^open (the )?folder|^open in file explorer/i, 'folderOpen'],
+    [/^go live|^play\b|^show\b(?! in)/i, 'play'], [/^transition/i, 'sparkle'], [/^(lock|unlock)/i, 'lock'], [/^share\b|^manage access/i, 'share'],
+    [/^(download|export|save as|save a copy)/i, 'download'], [/^(import|upload|choose file)/i, 'upload'], [/^(colour|color)/i, 'palette'], [/^note|^notes/i, 'note'],
+    [/^undo\b|^restore\b|^put back/i, 'undo'], [/^(refresh|reload|check now|sync now|re-?download)/i, 'refresh'], [/^settings|^options|^properties/i, 'settings'],
+    [/^help\b|^how\b/i, 'help'], [/^search|^find\b/i, 'search'], [/^open\b/i, 'external'], [/^(collapse|expand)/i, 'chev'], [/^clear selection|^close\b|^stop\b/i, 'x'],
+    [/^(auto-?advance|timer)/i, 'timer'], [/^group|^layers?\b|^bring|^send (to )?back|^to (front|back)/i, 'layers'], [/^(select all|pick all)/i, 'check'], [/^unlink/i, 'link']
+  ];
+  const autoIcon = label => { for (const [re, ic] of AUTO_ICON) if (re.test(String(label || ''))) return ic; return null; };
   function menu(x, y, items) {
     closeMenu();
     menuEl = h('div.ctx');
@@ -136,7 +150,8 @@
       for (const it of list) {
         if (!it) continue;
         if (it.sep) { parent.appendChild(h('div.ctx-sep')); continue; }
-        const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : ''), null, it.icon && UI.icon ? UI.icon(it.icon, 14) : null, (it.swatch || it.swatchBg) ? h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || '')) : null, h('span', null, it.label), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
+        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick ? null : autoIcon(it.label)));
+        const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : '') + (it.disabled && !it.onClick && !it.sub ? '.heading' : ''), null, (it.swatch || it.swatchBg) ? h('span.ctx-ico', null, h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || ''))) : h('span.ctx-ico', null, ic && UI.icon ? UI.icon(ic, 14) : null), h('span.ctx-label', null, it.label), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
         if (it.sub) {
           const sub = h('div.ctx.sub'); build(it.sub, sub); row.appendChild(sub);
           // Open to the left / move up when there's no room (menus near the screen edge)

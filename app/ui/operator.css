@@ -1454,3 +1454,32 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .grid-sec .hchev { width: 24px; height: 24px; margin: 0 -4px 0 0; }
 .sec-hidden { font-size: 12.5px; color: var(--muted); }
 .row.header.live-in .count::before { content: 'LIVE  '; color: var(--danger, #e5484d); font-weight: 600; font-size: 10.5px; letter-spacing: .04em; }
+/* Settings: tabs in groups */
+.set-group { font-size: 11.5px; font-weight: 600; color: var(--dim); padding: 14px 12px 4px; }
+.set-nav > .set-group:first-child { padding-top: 4px; }
+/* Settings › Plugins */
+.plug-set-row { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); }
+.set-card-head + .plug-set-row, .plug-set-cat + .plug-set-row { border-top: 0; }
+.plug-set-ic { color: var(--muted); display: inline-flex; justify-content: center; }
+.plug-set-row.on .plug-set-ic { color: var(--accent); }
+.plug-set-name { font-weight: 500; }
+.plug-set-desc { font-size: 12.5px; color: var(--muted); line-height: 1.4; margin-top: 2px; }
+.plug-set-cat { font-size: 12px; font-weight: 600; color: var(--dim); padding: 14px 0 4px; }
+/* Menus: one icon column so every label lines up */
+.ctx-item { gap: 10px; padding: 6px 12px 6px 8px; min-height: 30px; }
+.ctx-item > span:first-child { flex: none; }
+.ctx-ico { width: 16px; flex: none; display: inline-flex; align-items: center; justify-content: center; color: var(--muted); }
+.ctx-item:hover .ctx-ico { color: inherit; }
+.ctx-item.danger .ctx-ico { color: inherit; }
+.ctx-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ctx-item .ctx-hint { margin-left: 16px; }
+.ctx-item.heading { opacity: 1; color: var(--dim); font-size: 12px; font-weight: 600; min-height: 24px; padding-top: 4px; padding-bottom: 2px; }
+.ctx-item.heading .ctx-ico { display: none; }
+.ctx-swatch { flex: none; }
+.plug-filter { margin: 0 0 14px; }
+/* One caret everywhere: a chevron, turned when closed */
+.caret-ic { display: inline-flex; margin-left: 6px; color: var(--muted); }
+.pl-caret { display: inline-flex; color: var(--muted); }
+#library .row .caret { display: inline-flex; width: 14px; font-size: 0; justify-content: center; color: var(--dim); transition: transform .12s; }
+#library .row .caret.shut { transform: rotate(-90deg); }
+.flip-y { display: inline-flex; transform: rotate(180deg); }

@@ -215,19 +215,34 @@
     }, { wide: true });
   };
 
-  // Settings tab shows the same list.
+  // Settings tab: what's on, what's installed but off, and what you can add, grouped by kind, each with a line about what it does
   Plugins.settingsSection = (p, repaint) => {
-    const box = h('section.set-card', { 'data-key': 'plugins' }, h('div.set-card-head', null, h('h3', null, 'Plugins'), h('p.set-desc', null, 'Turned-on plugins appear in the Plugins menu and ＋ Add.')));
-    for (const pl of CATALOG) {
+    const row = pl => {
       const installed = Plugins.isInstalled(pl.id), on = Plugins.isEnabled(pl.id);
-      box.appendChild(h('div.bin-row', { style: { gridTemplateColumns: '28px minmax(0,1fr) auto' } },
-        UI.icon(pl.icon, 18),
-        h('span.bin-name', null, pl.name, h('span.muted', null, installed ? (on ? ' · on' : ' · off') : ' · not installed')),
-        !installed ? h('button.btn.small', { onclick: () => { Plugins.install(pl.id); repaint(); } }, 'Install')
-          : h('label.switch', null, h('input', { type: 'checkbox', checked: on, onchange: e => { Plugins.setEnabled(pl.id, e.target.checked); repaint(); } }), h('span.slider'))));
-    }
-    box.appendChild(h('div.row-flex', null, h('button.btn', { onclick: () => Plugins.open('browse') }, 'Browse plugins…'), h('button.btn', { onclick: () => Plugins.open('installed') }, 'Manage plugins…')));
-    p.appendChild(box);
+      const act = !installed ? h('button.btn.small', { onclick: () => { Plugins.install(pl.id); repaint(); } }, UI.icon('plus', 13), ' Add')
+        : h('label.switch', { title: on ? 'Turn off (stays installed)' : 'Turn on' }, h('input', { type: 'checkbox', checked: on, onchange: e => { Plugins.setEnabled(pl.id, e.target.checked); repaint(); } }), h('span.slider'));
+      return h('div.plug-set-row' + (on ? '.on' : ''), null,
+        h('span.plug-set-ic', null, UI.icon(pl.icon, 18)),
+        h('div.plug-set-text', null, h('div.plug-set-name', null, pl.name), h('div.plug-set-desc', null, pl.desc || '')),
+        act);
+    };
+    const on = CATALOG.filter(x => Plugins.isEnabled(x.id)), off = CATALOG.filter(x => Plugins.isInstalled(x.id) && !Plugins.isEnabled(x.id)), avail = CATALOG.filter(x => !Plugins.isInstalled(x.id));
+    const group = (key, title, desc, list, byCat) => {
+      if (!list.length) return;
+      const box = h('section.set-card', { 'data-key': key }, h('div.set-card-head', null, h('h3', null, title + ' · ' + list.length), desc ? h('p.set-desc', null, desc) : null));
+      if (byCat) for (const c of CATS.concat('Other')) { const l = list.filter(x => (CATS.includes(x.cat) ? x.cat : 'Other') === c); if (!l.length) continue; box.appendChild(h('div.plug-set-cat', null, c)); l.forEach(x => box.appendChild(row(x))); }
+      else list.forEach(x => box.appendChild(row(x)));
+      p.appendChild(box);
+    };
+    // A quick filter: 30-odd plugins is a lot to scroll
+    const q = h('input.input.plug-filter', { type: 'search', placeholder: 'Find a plugin…', value: Plugins.setFilter || '' });
+    q.addEventListener('input', () => { Plugins.setFilter = q.value; const t = q.value.trim().toLowerCase(); p.querySelectorAll('.plug-set-row').forEach(r => { r.hidden = !!t && !r.textContent.toLowerCase().includes(t); }); p.querySelectorAll('.plug-set-cat').forEach(c => { let n = c.nextElementSibling, any = false; while (n && n.classList.contains('plug-set-row')) { if (!n.hidden) any = true; n = n.nextElementSibling; } c.hidden = !any; }); });
+    p.appendChild(q);
+    setTimeout(() => { if (q.value) q.dispatchEvent(new Event('input')); }, 0);
+    group('plugins', 'Turned on', 'These show in the Plugins tab of the Library and in ＋ Add. Drag one into the playlist or onto a slide.', on);
+    group('plugins-off', 'Installed but off', 'Hidden from menus until you turn them back on. Anything already in a playlist keeps working.', off);
+    group('plugins-add', 'More plugins', 'Free and built in: add any you need.', avail, true);
+    if (!on.length && !off.length && !avail.length) p.appendChild(h('p.muted', null, 'No plugins available.'));
   };
 
   // ---- Plugins tab in the left drawer: click to add, or drag into the playlist / slide area ----

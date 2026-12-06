@@ -98,7 +98,7 @@
   App.paintCampus = () => {
     const c = S.campusObj();
     const b = $('#campusBtn'); b.innerHTML = ''; b.style.setProperty('--c', c.color || '#2a4fd6');
-    b.append(h('span.cdot'), c.name || 'Workspace', h('span.muted', null, ' ▾'));
+    b.append(h('span.cdot'), c.name || 'Workspace', h('span.caret-ic', null, UI.icon('chev', 13)));
   };
 
   // "Are you sure?" when closing, in the app's own style. Resolves true to close.

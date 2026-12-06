@@ -396,8 +396,8 @@
       const row = h('div.layer' + (st.sel === el.id ? '.on' : '') + (el.hidden ? '.off' : ''), { draggable: true, title: 'Click to select · drag to restack · double-click to rename' },
         h('span.layer-ico', null, UI.icon(ICON[el.kind] || 'layers', 14)),
         h('span.layer-name', null, layerName(el)),
-        h('button.icon-btn.tiny', { title: 'Move up (in front)', disabled: i === a.length - 1, onclick: ev => { ev.stopPropagation(); move(el, i + 1); } }, '▲'),
-        h('button.icon-btn.tiny', { title: 'Move down (behind)', disabled: i === 0, onclick: ev => { ev.stopPropagation(); move(el, i - 1); } }, '▼'),
+        h('button.icon-btn.tiny', { title: 'Move up (in front)', disabled: i === a.length - 1, onclick: ev => { ev.stopPropagation(); move(el, i + 1); } }, h('span.flip-y', null, UI.icon('chev', 13))),
+        h('button.icon-btn.tiny', { title: 'Move down (behind)', disabled: i === 0, onclick: ev => { ev.stopPropagation(); move(el, i - 1); } }, UI.icon('chev', 13)),
         h('button.icon-btn.tiny' + (el.hidden ? '.dim' : ''), { title: el.hidden ? 'Show' : 'Hide', onclick: ev => { ev.stopPropagation(); snapshot(); el.hidden = !el.hidden; if (el.hidden && st.sel === el.id) st.sel = null; commit(); paintInspector(); } }, UI.icon('eye', 13)),
         h('button.icon-btn.tiny' + (el.locked ? '' : '.dim'), { title: el.locked ? 'Unlock' : 'Lock position', onclick: ev => { ev.stopPropagation(); snapshot(); el.locked = !el.locked; commit(); paintInspector(); } }, UI.icon('lock', 13)));
       row.addEventListener('click', () => { if (el.hidden) return; st.sel = el.id; paintCanvas(); paintInspector(); });

@@ -204,7 +204,7 @@
     const b = document.getElementById('outputBtn');
     // Small arrow on the Output button opens the "show on…" menu; right-click does too
     // Output + its arrow are one split button
-    const caret = h('button#outputMenuBtn.out-caret', { title: 'Choose where the output shows (this PC or another PC)', 'aria-label': 'Choose where the output shows' }, h('span', null, '▾'));
+    const caret = h('button#outputMenuBtn.out-caret', { title: 'Choose where the output shows (this PC or another PC)', 'aria-label': 'Choose where the output shows' }, UI.icon('chev', 13));
     const group = h('span.out-group'); b.replaceWith(group); group.append(b, caret);
     caret.addEventListener('click', e => { const r = b.getBoundingClientRect(); UO.menu(r.left, r.bottom + 4); });
     b.addEventListener('contextmenu', e => { e.preventDefault(); UO.menu(e.clientX, e.clientY); });

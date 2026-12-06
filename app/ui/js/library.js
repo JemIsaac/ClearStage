@@ -49,7 +49,7 @@
       const isSel = L.sel && L.sel.kind === 'folder' && L.sel.id === f.id;
       const fixed = f.locked;
       const row = h('div.row.folder' + (open ? '.open' : '') + (isSel ? '.sel' : '') + (f.builtin ? '.builtin' : '') + (f.locked ? '.locked' : ''), { 'data-fid': f.id, draggable: f.builtin || f.locked ? 'false' : 'true', style: { '--depth': depth }, title: f.locked ? 'Locked: you can add to it, but it and its items can’t be renamed or removed · right-click to unlock' : f.builtin ? 'Always here · drag another folder in to tidy up' : 'Click to open · drag onto another folder to put it inside' },
-        h('span.caret', null, open ? '▾' : '▸'), h('span.fico', { style: { color: f.color || '' } }, UI.icon(open ? 'folderOpen' : 'folder', 15)), h('span.name', null, f.name),
+        h('span.caret' + (open ? '' : '.shut'), null, UI.icon('chev', 12)), h('span.fico', { style: { color: f.color || '' } }, UI.icon(open ? 'folderOpen' : 'folder', 15)), h('span.name', null, f.name),
         fixed ? h('span.lib-lock', { title: 'Locked — click to unlock', onclick: ev => { ev.stopPropagation(); L.setLock(f, false); } }, UI.icon('lock', 12)) : shareBadge(f.workspaces),
         h('span.count', null, total || ''));
       // One click opens/closes it; a quick second click (double-click) renames it right there
@@ -82,7 +82,7 @@
     if (elsewhere.length) {
       const openO = !!L.open.__others;
       box.appendChild(h('div.row.lib-others' + (openO ? '.open' : ''), { title: 'Folders that are only shown in other workspaces', onclick: () => { L.open.__others = !openO; L.render(); } },
-        h('span.caret', null, openO ? '▾' : '▸'), h('span.name', null, 'In other workspaces'), h('span.count', null, String(elsewhere.length))));
+        h('span.caret' + (openO ? '' : '.shut'), null, UI.icon('chev', 12)), h('span.name', null, 'In other workspaces'), h('span.count', null, String(elsewhere.length))));
       if (openO) for (const f of elsewhere) {
         const names = (Array.isArray(f.workspaces) ? f.workspaces : []).map(id => (S.library.campuses.find(c => c.id === id) || {}).name).filter(Boolean);
         const r = h('div.row.folder.elsewhere', { title: 'Right-click to show it in this workspace too' },

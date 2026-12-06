@@ -186,7 +186,7 @@
             h('button.btn.primary.big', { onclick: () => Home.openPlaylist(c.id, p.id) }, UI.icon('play', 15), 'Open'),
             first ? h('button.btn.live.big', { title: 'Open it and put the first item on the audience screen', onclick: () => Home.goLive(c.id, p.id) }, h('span.live-dot'), 'Go live') : null,
             h('button.btn.ghost', { title: 'A new playlist in ' + c.name, onclick: async () => { await Home.enter(c.id); if (S.campus === c.id) Playlist.create(S.defaultPlaylistName(), []); } }, UI.icon('plus', 14), 'New playlist'))),
-        entries.length ? h('div.hc-runbox', null, h('div.hc-label', null, 'Run sheet'), run) : null));
+        entries.length ? h('div.hc-runbox', null, h('div.hc-label', null, 'Running order'), run) : null));
     },
     // Open the playlist and put its first item on the audience screen.
     async goLive(wsId, plId) {

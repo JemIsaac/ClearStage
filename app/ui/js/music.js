@@ -364,11 +364,11 @@
           mixSelect(),
           btn(null, 'Match tempo', doc.match ? 'On: when songs blend, the next one is nudged to the same speed and starts on the beat' : 'Off: blends without matching speed', () => Music.toggleMatch(doc), doc.match));
         row2.append(
-          btn(null, 'Sort ▾', 'Put the songs in a different order', e => menu(e.clientX, e.clientY, sortItems())),
+          btn('bars', 'Sort', 'Put the songs in a different order', e => menu(e.clientX, e.clientY, sortItems())),
           btn(null, 'Tick all', 'Play every song', () => { doc.tracks.forEach(t => { t.off = false; }); changed(doc); }),
           btn(null, 'Untick all', 'Untick every song (then tick the ones you want)', () => { doc.tracks.forEach(t => { t.off = true; }); changed(doc); }),
           h('span.flex'),
-          btn('plus', 'Add ▾', 'Add songs or a whole folder (or drop them on the list)', e => menu(e.clientX, e.clientY, [
+          btn('plus', 'Add', 'Add songs or a whole folder (or drop them on the list)', e => menu(e.clientX, e.clientY, [
             { label: 'Songs…', icon: 'music', onClick: async () => { const p = await pickFiles(); if (p && p.length) Music.addFiles(doc, p); } },
             { label: 'A folder of songs…', icon: 'folder', onClick: async () => { const f = await pickFolder(); if (f) Music.addFiles(doc, f.files); } }])));
         bar.append(row1, row2);
