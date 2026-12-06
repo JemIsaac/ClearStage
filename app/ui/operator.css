@@ -1491,3 +1491,6 @@ body.is-dragging #toast .toast-act { pointer-events: none; }
 /* Web pages, videos and canvases inside tiles or previews must not swallow drags */
 .thumb iframe, .thumb webview, .thumb video, .thumb canvas, .thumb img { pointer-events: none; }
 body.is-dragging iframe, body.is-dragging webview { pointer-events: none; }
+/* A tile that won't take what you're dragging says why */
+.thumb.no-drop { position: relative; }
+.thumb.no-drop::before { content: attr(data-why); position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 6; padding: 5px 8px; border-radius: 6px; background: rgba(15,18,24,.88); color: #fff; font-size: 12px; line-height: 1.3; text-align: center; pointer-events: none; }

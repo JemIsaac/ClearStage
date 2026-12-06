@@ -138,7 +138,19 @@
     const usable = d => isVisual(d) || (d.type === 'presentation' && S.slidesOf(d).length > 0);   // anything with pictures or slides
     if (!ids.every(id => usable(S.docs[id]))) return false;
     if (isVisual(target)) return zone === 'merge' ? ids.some(id => isVisual(S.docs[id])) : true;
+    if (zone === 'merge') return Importer.canTakeSlides(target) && S.slidesOf(target).length === 1 && ids.some(id => isVisual(S.docs[id]));   // a one-slide item: layer behind it
     return Importer.canTakeSlides(target);
+  };
+  // Why a drop isn't allowed, in plain words (shown on the tile while you hover)
+  Importer.libDropWhy = target => {
+    const g = Importer.drag;
+    if (!g || g.kind !== 'doc') return 'Drag Library items here';
+    if (target.isSong) return 'Songs keep their own verses: drop beside it instead';
+    if (target.type === 'media' && target.kind === 'audio') return 'Audio has nothing to show on screen';
+    if (target.type === 'presentation' && !Importer.canTakeSlides(target)) return 'This kind of item can’t take slides';
+    const bad = (g.docIds || []).map(id => S.docs[id]).find(d => d && !(d.type === 'media' && (d.kind === 'image' || d.kind === 'video')) && !(d.type === 'presentation' && S.slidesOf(d).length));
+    if (bad) return '“' + bad.name + '” can’t be added (' + (bad.kind === 'audio' ? 'audio' : bad.type) + ')';
+    return 'Can’t drop here';
   };
   Importer.libDrop = (target, zone) => {
     const g = Importer.drag; const srcs = (g && g.docIds || []).filter(id => id !== target.id).map(id => S.docs[id]).filter(Boolean);
@@ -149,7 +161,7 @@
     if (zone === 'merge') {
       srcs.splice(0, srcs.length, ...srcs.filter(isVisual));   // only photos / videos can be layers
       const layers = srcs.filter(isVisual).map(d => { const el = Importer.slideFromMedia(d).elements[0]; el.name = d.name; return el; });
-      toPres(target); const base = target.slides[0]; base.elements[0].name = base.elements[0].name || target.name;
+      toPres(target); const base = target.slides[0]; base.elements = base.elements || []; if (base.elements[0] && target.type === 'media') base.elements[0].name = base.elements[0].name || target.name;
       base.elements.unshift(...layers); what = 'Put ' + srcs.length + ' behind “' + target.name + '”';
     } else {
       toPres(target);

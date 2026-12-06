@@ -238,12 +238,12 @@
     card.addEventListener('dragend', () => { Importer.drag = null; card.classList.remove('dragging'); });
     // Drop Library items on this one, like in a playlist: middle merges (photos/videos), sides make one presentation
     const zoneAt = e => { const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; return x < 0.28 ? 'before' : x > 0.72 ? 'after' : 'merge'; };
-    const clearZ = () => card.classList.remove('merge-x', 'drop-before-x', 'drop-after-x');
+    const clearZ = () => card.classList.remove('merge-x', 'drop-before-x', 'drop-after-x', 'no-drop');
     card.addEventListener('dragover', e => {
       let z = zoneAt(e);
-      if (z === 'merge' && !Importer.canMerge(doc)) z = 'after';            // a presentation: middle adds at the end
-      if (z === 'merge' && !Importer.libDropOk(e, doc, 'merge')) z = 'after';   // e.g. a presentation dragged onto a photo: one presentation
-      if (!Importer.libDropOk(e, doc, z)) { clearZ(); return; }
+      if (z === 'merge' && !Importer.libDropOk(e, doc, 'merge')) z = 'after';   // can't layer: middle adds it as slides instead
+      if (!Importer.libDropOk(e, doc, z)) { clearZ(); if (Importer.drag && Importer.drag.kind === 'doc' && !(Importer.drag.docIds || []).includes(doc.id)) { card.classList.add('no-drop'); card.dataset.why = Importer.libDropWhy(doc); if (!card.__logged) { card.__logged = 1; bp.call('log', 'folder drop refused', doc.name, doc.type, doc.kind || '', doc.scope, card.dataset.why).catch(() => {}); } } return; }
+      card.classList.remove('no-drop');
       e.preventDefault(); e.stopPropagation();   // (no dropEffect: Library drags are 'copy', and a mismatch blocks the drop)
       document.querySelectorAll('#grid .lib-tile.merge-x, #grid .lib-tile.drop-before-x, #grid .lib-tile.drop-after-x').forEach(t => t !== card && t.classList.remove('merge-x', 'drop-before-x', 'drop-after-x'));
       card.classList.toggle('merge-x', z === 'merge'); card.classList.toggle('drop-before-x', z === 'before'); card.classList.toggle('drop-after-x', z === 'after');
@@ -751,7 +751,7 @@
       const l = lineEl(); l.style.top = gap.y + 'px'; l.classList.add('on');
     });
     grid.addEventListener('dragleave', e => { if (!grid.contains(e.relatedTarget)) { hideLine(); clearSlideMarks(); document.querySelectorAll('.doc-block.drop-target').forEach(b => b.classList.remove('drop-target')); } });
-    document.addEventListener('dragend', () => { hideLine(); clearSlideMarks(); }, true);
+    document.addEventListener('dragend', () => { hideLine(); clearSlideMarks(); document.querySelectorAll('.no-drop').forEach(t => t.classList.remove('no-drop')); }, true);
     grid.addEventListener('drop', async e => {
       hideLine();
       e.preventDefault();
