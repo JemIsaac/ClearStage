@@ -1488,3 +1488,6 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 #toast.show .toast-act { pointer-events: auto; }
 body.is-dragging #toast, body.is-dragging #syncCard, body.is-dragging .sync-card { pointer-events: none !important; opacity: .25; }
 body.is-dragging #toast .toast-act { pointer-events: none; }
+/* Web pages, videos and canvases inside tiles or previews must not swallow drags */
+.thumb iframe, .thumb webview, .thumb video, .thumb canvas, .thumb img { pointer-events: none; }
+body.is-dragging iframe, body.is-dragging webview { pointer-events: none; }
