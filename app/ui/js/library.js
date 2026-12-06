@@ -140,7 +140,7 @@
   // ---- Selecting Library items: click one, Shift-click for everything in between, Ctrl-click to add or remove one ----
   L.picked = new window.Set();
   const pickedDocs = () => [...L.picked].map(id => S.docs[id]).filter(Boolean);
-  L.paintPicked = () => { for (const t of $$('#grid .lib-tile[data-doc]')) t.classList.toggle('msel', L.picked.size > 1 && L.picked.has(t.dataset.doc)); for (const r of $$('#library .row.lib-item[data-did]')) r.classList.toggle('sel', L.picked.has(r.dataset.did)); for (const r of $$('#library .row.folder.sel')) r.classList.remove('sel'); };
+  L.paintPicked = () => { for (const r of $$('#grid .lib-row[data-doc]')) r.classList.toggle('sel', L.picked.has(r.dataset.doc)); for (const t of $$('#grid .lib-tile[data-doc]')) t.classList.toggle('msel', L.picked.size > 1 && L.picked.has(t.dataset.doc)); for (const r of $$('#library .row.lib-item[data-did]')) r.classList.toggle('sel', L.picked.has(r.dataset.did)); for (const r of $$('#library .row.folder.sel')) r.classList.remove('sel'); };
   function pickItem(d, ev) {
     const rows = $$('#library .row.lib-item[data-did]').map(r => r.dataset.did);
     if (ev.ctrlKey || ev.metaKey) { if (L.picked.has(d.id)) L.picked.delete(d.id); else L.picked.add(d.id); L.anchor = d.id; }

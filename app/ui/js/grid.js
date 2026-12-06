@@ -206,14 +206,17 @@
 
   // A Library item as one tile: its first slide (or the picture / video) with its name underneath.
   // Presentations look like a little stack of slides; click to open it up right there and see every slide.
-  function itemTile(doc, folderId) {
-    const slides = S.slidesOf(doc), first = slides[0];
-    const multi = doc.type !== 'media' && slides.length > 1;
+  // idx: which slide this tile shows (items in a folder show every slide on their own line; each tile acts for the whole item)
+  function itemTile(doc, folderId, idx) {
+    const slides = S.slidesOf(doc), rowMode = idx != null; idx = idx || 0; const first = slides[idx];
+    const multi = !rowMode && doc.type !== 'media' && slides.length > 1;
     const box = h('div.thumb-img');
     const n = doc.type === 'media' ? doc.kind : slides.length + ' slide' + (slides.length === 1 ? '' : 's');
     const card = h('div.thumb.lib-tile' + (multi ? '.stack' : '') + (G.openTiles.has(doc.id) ? '.open' : ''), { draggable: true, title: doc.name + ' · click to ' + (doc.type === 'media' ? 'select' : 'see its slides') + ', double-click to edit, drag into the playlist to add it', dataset: { doc: doc.id } },
-      box, h('div.thumb-meta', null, h('span.lt-ico', null, Playlist.iconFor(doc)), h('span.lt-name', null, doc.name), h('span.flex'), h('span.lt-n', null, multi ? h('span.lt-stack', null, UI.icon('layers', 11), ' ' + n) : n)));
-    if (first || doc.type === 'media') drawCached(box, doc, doc.type === 'media' ? null : first, 0, slides, 'tile');
+      box, rowMode ? h('div.thumb-meta', null, h('span.lt-n', null, doc.type === 'media' ? doc.kind : String(idx + 1)), first && first.label ? h('span.lt-name.muted', null, first.label) : null)
+        : h('div.thumb-meta', null, h('span.lt-ico', null, Playlist.iconFor(doc)), h('span.lt-name', null, doc.name), h('span.flex'), h('span.lt-n', null, multi ? h('span.lt-stack', null, UI.icon('layers', 11), ' ' + n) : n)));
+    if (rowMode) card.dataset.index = idx;
+    if (first || doc.type === 'media') drawCached(box, doc, doc.type === 'media' ? null : first, idx, slides, 'tile');
     else box.append(h('div.lt-empty', null, 'Empty'));
     // One thing open/selected at a time. Pictures and videos are just selected (no band); presentations open up.
     card.addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });
@@ -221,7 +224,7 @@
       // Ctrl-click adds or removes one, Shift-click picks everything in between (same picks as the Library list)
       const L = window.Library;
       if (L && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) {
-        const ids = [...document.querySelectorAll('#grid .lib-tile[data-doc]')].map(t => t.dataset.doc);
+        const ids = [...new window.Set([...document.querySelectorAll('#grid .lib-tile[data-doc]')].map(t => t.dataset.doc))];
         if (ev.shiftKey && L.anchor && ids.includes(L.anchor)) { const a = ids.indexOf(L.anchor), b = ids.indexOf(doc.id); L.picked = new window.Set(ids.slice(Math.min(a, b), Math.max(a, b) + 1)); }
         else { if (!L.picked.size && G.selDoc) L.picked.add(G.selDoc.id); L.picked.has(doc.id) ? L.picked.delete(doc.id) : L.picked.add(doc.id); L.anchor = doc.id; }
         L.sel = { kind: 'item', id: doc.id }; Select.panel = 'library'; L.paintPicked(); return;
@@ -230,10 +233,10 @@
       const was = G.openTiles.has(doc.id);
       G.openTiles = new Set(was ? [] : [doc.id]);
       // Pictures, videos and one-slide items are just selected: opening a band would only show the same picture again
-      if (doc.type === 'media' || S.slidesOf(doc).length <= 1) { G.openTiles = new Set(); document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open')); if (!was) card.classList.add('open'); Grid.selDoc = was ? null : doc; return; }
+      if (rowMode || doc.type === 'media' || S.slidesOf(doc).length <= 1) { G.openTiles = new Set(); document.querySelectorAll('#grid .lib-row.sel').forEach(r => r.classList.remove('sel')); const rw = card.closest('.lib-row'); if (rw && !was) rw.classList.add('sel'); document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open')); if (!was) card.classList.add('open'); Grid.selDoc = was ? null : doc; return; }
       G.render();
     });
-    card.addEventListener('dblclick', ev => { ev.stopPropagation(); Editor.open(doc.id); });
+    card.addEventListener('dblclick', ev => { ev.stopPropagation(); Editor.open(doc.id, rowMode ? { slideIndex: idx } : undefined); });
     card.addEventListener('dragstart', e => { const L = window.Library; const ids = L && L.picked.has(doc.id) && L.picked.size > 1 ? [...L.picked].filter(id => S.docs[id]) : [doc.id]; e.dataTransfer.setData('application/x-bp-doc', ids[0]); if (ids.length > 1) e.dataTransfer.setData('application/x-bp-docs', ids.join(',')); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: ids }; card.classList.add('dragging'); });
     card.addEventListener('dragend', () => { Importer.drag = null; card.classList.remove('dragging'); });
     // Drop Library items on this one, like in a playlist: middle merges (photos/videos), sides make one presentation
@@ -253,7 +256,7 @@
       const z = card.classList.contains('merge-x') ? 'merge' : card.classList.contains('drop-before-x') ? 'before' : card.classList.contains('drop-after-x') ? 'after' : null;
       clearZ(); if (!z) return;
       e.preventDefault(); e.stopPropagation();
-      Importer.libDrop(doc, z);
+      Importer.libDrop(doc, z, card.dataset.index != null ? +card.dataset.index : (z === 'before' ? 0 : S.slidesOf(doc).length - 1));
     });
     card.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (Library.picked.size > 1 && Library.picked.has(doc.id)) return Library.manyMenu(e.clientX, e.clientY); if (Library.itemMenu) Library.itemMenu(doc, e.clientX, e.clientY); });
     if (window.Library && Library.picked.size > 1 && Library.picked.has(doc.id)) card.classList.add('msel');
@@ -539,9 +542,19 @@
         empty.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); const p = (await Importer.dropPaths(e)); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: pf.id }); G.render(); } });
         grid.appendChild(empty);
       }
-      // One tile per item, like a file browser: click to see its slides, double-click to add to the playlist, drag into the playlist
-      for (const d of items) { tiles.appendChild(itemTile(d, pf.id)); if (G.openTiles.has(d.id) && d.type !== 'media' && S.slidesOf(d).length > 1) tiles.appendChild(openBand(d)); }
-      if (items.length || subs.length) grid.appendChild(tiles);
+      // Folders sit side by side; then each item gets its own line with all of its slides (no opening and closing)
+      if (subs.length) grid.appendChild(tiles);
+      for (const d of items) {
+        const sl = d.type === 'media' ? [null] : S.slidesOf(d);
+        const add = h('button.btn.small.ghost', { title: 'Add to the playlist', onclick: ev => { ev.stopPropagation(); S.insertDocs([d], S.selEntryId ? { afterEntryId: S.selEntryId } : undefined); UI.toast('Added “' + d.name + '” to the playlist'); } }, UI.icon('plus', 13), ' Add to playlist');
+        const head = h('div.lib-row-head', null, h('span.lt-ico', null, Playlist.iconFor(d)), h('span.lib-row-name', null, d.name), h('span.muted', null, d.type === 'media' ? d.kind : sl.length + ' slide' + (sl.length === 1 ? '' : 's')), h('span.flex'), add);
+        head.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (Library.picked.size > 1 && Library.picked.has(d.id)) return Library.manyMenu(e.clientX, e.clientY); Library.itemMenu(d, e.clientX, e.clientY); });
+        head.addEventListener('dblclick', () => Editor.open(d.id));
+        const row = h('div.thumbs.lib-tiles');
+        if (!sl.length) row.appendChild(itemTile(d, pf.id, 0));
+        else sl.forEach((s, i) => row.appendChild(itemTile(d, pf.id, i)));
+        grid.appendChild(h('div.lib-row' + (Library.picked.has(d.id) ? '.sel' : ''), { dataset: { doc: d.id } }, head, row));
+      }
       if (G.scrollTo) { const id = G.scrollTo; G.scrollTo = null; requestAnimationFrame(() => { const t = grid.querySelector('.lib-tile[data-doc="' + id + '"]'); if (t) t.scrollIntoView({ block: 'nearest' }); }); }
       return;
     }

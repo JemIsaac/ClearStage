@@ -138,7 +138,7 @@
     const usable = d => isVisual(d) || (d.type === 'presentation' && S.slidesOf(d).length > 0);   // anything with pictures or slides
     if (!ids.every(id => usable(S.docs[id]))) return false;
     if (isVisual(target)) return zone === 'merge' ? ids.some(id => isVisual(S.docs[id])) : true;
-    if (zone === 'merge') return Importer.canTakeSlides(target) && S.slidesOf(target).length === 1 && ids.some(id => isVisual(S.docs[id]));   // a one-slide item: layer behind it
+    if (zone === 'merge') return Importer.canTakeSlides(target) && !target.arrangement && S.slidesOf(target).length >= 1 && ids.some(id => isVisual(S.docs[id]));   // layer behind that slide
     return Importer.canTakeSlides(target);
   };
   // Why a drop isn't allowed, in plain words (shown on the tile while you hover)
@@ -152,7 +152,8 @@
     if (bad) return '“' + bad.name + '” can’t be added (' + (bad.kind === 'audio' ? 'audio' : bad.type) + ')';
     return 'Can’t drop here';
   };
-  Importer.libDrop = (target, zone) => {
+  Importer.libDrop = (target, zone, idx) => {
+    idx = Math.max(0, Math.min(+idx || 0, ((target.slides || []).length || 1) - 1));
     const g = Importer.drag; const srcs = (g && g.docIds || []).filter(id => id !== target.id).map(id => S.docs[id]).filter(Boolean);
     if (!srcs.length) return false;
     const slidesOf = d => isVisual(d) ? [Importer.slideFromMedia(d)] : JSON.parse(JSON.stringify(S.slidesOf(d))).map(s => { s.id = M.uid('s'); (s.elements || []).forEach(e => e.id = M.uid('e')); return s; });
@@ -161,12 +162,13 @@
     if (zone === 'merge') {
       srcs.splice(0, srcs.length, ...srcs.filter(isVisual));   // only photos / videos can be layers
       const layers = srcs.filter(isVisual).map(d => { const el = Importer.slideFromMedia(d).elements[0]; el.name = d.name; return el; });
-      toPres(target); const base = target.slides[0]; base.elements = base.elements || []; if (base.elements[0] && target.type === 'media') base.elements[0].name = base.elements[0].name || target.name;
+      toPres(target); const base = target.slides[idx] || target.slides[0]; base.elements = base.elements || []; if (base.elements[0] && target.type === 'media') base.elements[0].name = base.elements[0].name || target.name;
       base.elements.unshift(...layers); what = 'Put ' + srcs.length + ' behind “' + target.name + '”';
     } else {
       toPres(target);
       const add = srcs.flatMap(slidesOf);
-      if (zone === 'before') target.slides.unshift(...add); else target.slides.push(...add);
+      const at = target.type === 'presentation' && idx != null && !target.arrangement ? idx + (zone === 'before' ? 0 : 1) : (zone === 'before' ? 0 : target.slides.length);
+      target.slides.splice(Math.min(at, target.slides.length), 0, ...add);
       what = '“' + target.name + '” now has ' + target.slides.length + ' slides';
     }
     S.saveDoc(target);
