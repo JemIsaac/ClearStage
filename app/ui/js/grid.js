@@ -408,7 +408,7 @@
         const x = (e.clientX - r.left) / r.width;
         return x < 0.28 ? 'before' : x > 0.72 ? 'after' : 'merge';
       };
-      const canMove = e => { const t = [...e.dataTransfer.types]; return Importer.isFileDrag(t) || t.includes('application/x-bp-entry') || t.includes('application/x-bp-doc') || t.includes('application/x-bp-docs'); };
+      const canMove = e => { const t = [...e.dataTransfer.types]; return Importer.isFileDrag(t) || t.includes('application/x-bp-entry') || t.includes('application/x-bp-doc') || t.includes('application/x-bp-docs') || (t.includes('application/x-bp-slide') && Importer.drag && Importer.drag.kind === 'slide'); };
       const clear = () => block.classList.remove('drop-target', 'zone-before', 'zone-after');
       block.addEventListener('dragover', e => {
         const moving = Importer.drag && Importer.drag.entryIds && Importer.drag.entryIds.includes(entry.id);

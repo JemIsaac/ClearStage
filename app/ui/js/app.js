@@ -160,6 +160,11 @@
   const desc = el => el && el.closest ? ((el.closest('[data-id],[data-entry],.lib-item,.row,.thumb,.grid,.tail') || el).className || el.tagName) : '?';
   document.addEventListener('dragstart', e => { if (dragLog++ < 200) logLine('dnd start ' + desc(e.target) + ' types=' + [...(e.dataTransfer && e.dataTransfer.types || [])].join(',')); }, true);
   document.addEventListener('drop', e => { if (dragLog < 200) logLine('dnd drop on ' + desc(e.target) + ' types=' + [...(e.dataTransfer && e.dataTransfer.types || [])].join(',') + ' files=' + ((e.dataTransfer && e.dataTransfer.files || []).length)); }, true);
+  // While anything is being dragged, floating messages fade and let the drop through
+  document.addEventListener('dragstart', () => document.body.classList.add('is-dragging'), true);
+  for (const ev of ['dragend', 'drop']) document.addEventListener(ev, () => setTimeout(() => document.body.classList.remove('is-dragging'), 0), true);
+  window.addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) document.body.classList.add('is-dragging'); }, true);
+  window.addEventListener('dragleave', e => { if (!e.relatedTarget) document.body.classList.remove('is-dragging'); }, true);
   document.addEventListener('dragend', e => { if (dragLog < 200) logLine('dnd end effect=' + (e.dataTransfer && e.dataTransfer.dropEffect)); }, true);
 
   async function init() {

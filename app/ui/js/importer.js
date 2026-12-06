@@ -192,7 +192,7 @@
     if (Importer.isFileDrag(types)) return true;
     const g = Importer.drag; if (!g) return false;
     if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]) && id !== target.id);
-    if (g.kind === 'slide') return !!(S.docs[g.docId] && S.docs[g.docId].slides[g.index]);
+    if (g.kind === 'slide') { const sl = S.docs[g.docId] && S.docs[g.docId].slides[g.index]; return !!sl && ((sl.elements || []).length > 0 || !!(sl.background && (sl.background.image || sl.background.media))); }
     return false;
   };
   const layerOf = d => { const el = JSON.parse(JSON.stringify(Importer.slideFromMedia(d).elements[0])); el.id = M.uid('e'); el.name = d.name; delete el.locked; return el; };
@@ -247,7 +247,7 @@
   // Drop onto the middle of a slide: what you dragged (a slide, photo or video) goes behind that slide's layers
   Importer.dragMergesSlide = (ev, doc, idx) => {
     const g = Importer.drag; if (!g || !Importer.canTakeSlides(doc) || !doc.slides[idx]) return false;
-    if (g.kind === 'slide') return !(g.docId === doc.id && g.index === idx);
+    if (g.kind === 'slide') { const sl = S.docs[g.docId] && S.docs[g.docId].slides[g.index]; return !(g.docId === doc.id && g.index === idx) && !!sl && ((sl.elements || []).length > 0 || !!(sl.background && (sl.background.image || sl.background.media))); }   // an empty slide has nothing to layer: it just moves
     if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]));
     return Importer.isFileDrag(ev.dataTransfer.types);
   };
@@ -268,7 +268,7 @@
       else { const paths = await Importer.dropPaths(ev); if (!paths.length) return false; const imp = await Importer.importPaths(paths, { scope: 'playlist', noSave: true }); imp.forEach(d => S.saveDoc(d)); docs = imp.filter(isVisual); }
       layers = docs.map(layerOf); what = docs.map(d => '“' + d.name + '”').join(', ');
     }
-    if (!layers.length) return false;
+    if (!layers.length && !bg) return false;
     const slide = doc.slides.find(s => s === target) || target;
     slide.elements = [...layers, ...(slide.elements || [])];
     if (bg) slide.background = bg;

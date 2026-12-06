@@ -1483,3 +1483,8 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 #library .row .caret { display: inline-flex; width: 14px; font-size: 0; justify-content: center; color: var(--dim); transition: transform .12s; }
 #library .row .caret.shut { transform: rotate(-90deg); }
 .flip-y { display: inline-flex; transform: rotate(180deg); }
+/* Messages never get in the way of a drop: only their button takes clicks, and while dragging they fade back */
+#toast.show { pointer-events: none; }
+#toast.show .toast-act { pointer-events: auto; }
+body.is-dragging #toast, body.is-dragging #syncCard, body.is-dragging .sync-card { pointer-events: none !important; opacity: .25; }
+body.is-dragging #toast .toast-act { pointer-events: none; }
