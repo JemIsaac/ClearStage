@@ -38,8 +38,6 @@
     };
     controls.remove();
     aside.innerHTML = '';
-    const top = h('div.rp-top', null, h('span.flex'), h('button.icon-btn.small.rp-menu', { title: 'Arrange this panel', onclick: e => menu(e.clientX, e.clientY) }, UI.icon('sliders', 14)));
-    aside.appendChild(top);
     for (const s of SECTIONS) {
       const head = h('div.rp-head', null, s.id === 'live' ? h('span.live-dot') : null, h('span.rp-title', null, s.title));
       head.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, s.id); });
@@ -59,6 +57,9 @@
       }
       secs[s.id] = { el, body };
     }
+    // A clear button at the bottom for the panel's settings
+    const foot = h('div.rp-foot', null, h('button.btn.rp-settings', { title: 'Choose what this panel shows', onclick: e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.top - 8, null, true); } }, UI.icon('sliders', 15), h('span', null, 'Panel settings')));
+    secs.__foot = foot;
     apply();
     // Watch the live areas so their "nothing here" note shows when they're empty
     const watch = () => { aside.classList.toggle('rp-has-media', !!transport.children.length); aside.classList.toggle('rp-has-tools', !!extras.children.length); };
@@ -67,11 +68,28 @@
   function apply() {
     const aside = document.querySelector('aside.right'); if (!aside) return;
     for (const id of cfg.order) { const s = secs[id]; if (!s) continue; aside.appendChild(s.el); s.el.hidden = cfg.hidden.includes(id) && id !== 'live'; }
+    if (secs.__foot) aside.appendChild(secs.__foot);
     for (const [id, px] of Object.entries(cfg.heights)) if (secs[id]) secs[id].body.style.height = px + 'px';
     aside.dataset.nextSize = cfg.nextSize; aside.dataset.noteSize = cfg.noteSize;
   }
   function move(id, by) { const i = cfg.order.indexOf(id), j = i + by; if (j < 0 || j >= cfg.order.length) return; cfg.order.splice(i, 1); cfg.order.splice(j, 0, id); apply(); save(); }
-  function menu(x, y, focus) {
+  function menu(x, y, focus, above) {
+    if (!focus) {
+      // The panel's settings, short and plain; everything else is in Settings › Appearance
+      const items = [
+        { label: 'Show in this panel', disabled: true },
+        ...SECTIONS.filter(s => !s.fixed).map(s => ({ label: s.title, checked: !cfg.hidden.includes(s.id), keepOrder: true, onClick: () => { cfg.hidden = cfg.hidden.includes(s.id) ? cfg.hidden.filter(q => q !== s.id) : cfg.hidden.concat(s.id); apply(); save(); } })),
+        { sep: true },
+        { label: 'Next preview size', sub: [['small', 'Small: more room for its notes'], ['half', 'Half and half'], ['large', 'Large']].map(([k, l]) => ({ label: l, checked: cfg.nextSize === k, onClick: () => { cfg.nextSize = k; apply(); save(); } })) },
+        { label: 'Notes text size', sub: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large'], ['huge', 'Extra large']].map(([k, l]) => ({ label: l, checked: cfg.noteSize === k, onClick: () => { cfg.noteSize = k; apply(); save(); } })) },
+        { sep: true },
+        { label: 'Change the order and more…', icon: 'settings', onClick: () => Settings.open('display', 'rightpanel') },
+        { label: 'Reset this panel', icon: 'undo', onClick: () => { cfg = JSON.parse(JSON.stringify(DEF)); apply(); save(); } }
+      ];
+      UI.menu(x, y, items);
+      if (above) { const m = document.querySelector('body > .ctx'); if (m) { const r = m.getBoundingClientRect(); m.style.top = Math.max(8, y - r.height) + 'px'; m.style.left = Math.min(x, innerWidth - r.width - 8) + 'px'; } }
+      return;
+    }
     const items = [];
     if (focus) {
       const s = SECTIONS.find(q => q.id === focus);
@@ -89,6 +107,13 @@
     items.push({ sep: true }, { label: 'Reset this panel', icon: 'undo', onClick: () => { cfg = JSON.parse(JSON.stringify(DEF)); apply(); save(); } });
     UI.menu(x, y, items.filter(Boolean));
   }
-  window.RightPanel = { build, menu };
+  // For Settings › Appearance › Control panel
+  window.RightPanel = {
+    build, menu, SECTIONS, DEF,
+    get: () => { if (!cfg) load(); return cfg; },
+    set: fn => { if (!cfg) load(); fn(cfg); apply(); save(); },
+    move: (id, by) => move(id, by),
+    reset: () => { cfg = JSON.parse(JSON.stringify(DEF)); apply(); save(); }
+  };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 })();

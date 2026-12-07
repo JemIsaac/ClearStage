@@ -174,7 +174,7 @@
       for (const it of list) {
         if (!it) continue;
         if (it.sep) { parent.appendChild(h('div.ctx-sep')); continue; }
-        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick ? null : autoIcon(it.label)));
+        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick ? null : it.checked !== undefined ? null : autoIcon(it.label)));   // pick-one / tick lists stay plain
         const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : '') + (it.disabled && !it.onClick && !it.sub ? '.heading' : ''), null, (it.swatch || it.swatchBg) ? h('span.ctx-ico', null, h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || ''))) : h('span.ctx-ico', null, ic && UI.icon ? UI.icon(ic, 14) : null), h('span.ctx-label', null, it.label), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
         if (it.sub) {
           const sub = h('div.ctx.sub'); build(it.sub, sub); row.appendChild(sub);

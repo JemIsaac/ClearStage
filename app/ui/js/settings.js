@@ -21,6 +21,7 @@
     ['general', 'pptx', 'PowerPoint import', 'ppt pptx slides exact editable powerpoint import fonts keynote ask each time remember'],
     ['display', 'accent', 'Highlight colour', 'accent colour color highlight theme blue green buttons selection appearance'],
     ['backups', 'stockbg', 'Stock backgrounds', 'stock backgrounds refresh redownload download restore missing videos photos built in'],
+    ['display', 'rightpanel', 'Control panel', 'right panel control panel notes next preview playing live tools clear sections order resize hide show layout'],
     ['display', 'clock', 'Clock and date', 'clock time date 24 hour 12 hour seconds format home screen'],
     ['uo', 'control', 'Control another PC’s screens', 'universal output another pc remote screens network control other computer hall drive'],
     ['uo', 'allow', 'Let other PCs use this PC’s screens', 'universal output allow other pc control my screens take over pin'],
@@ -206,6 +207,24 @@
     },
 
     display(p, repaint) {
+      // Control panel (the right-hand side): what it shows, in what order, and how big
+      if (window.RightPanel) {
+        const R = RightPanel, cfg = R.get();
+        const rows = h('div.rp-set-list');
+        cfg.order.forEach((id, i) => {
+          const s = R.SECTIONS.find(x => x.id === id); if (!s) return;
+          rows.appendChild(h('div.rp-set-row', null,
+            h('span.rp-set-name', null, s.title),
+            h('button.icon-btn.small', { title: 'Move up', disabled: i === 0, onclick: () => { R.move(id, -1); repaint(); } }, UI.icon('arrowUp', 13)),
+            h('button.icon-btn.small', { title: 'Move down', disabled: i === cfg.order.length - 1, onclick: () => { R.move(id, 1); repaint(); } }, UI.icon('arrowDown', 13)),
+            s.fixed ? h('span.muted.small', null, 'Always shown') : h('input.switch', { type: 'checkbox', role: 'switch', checked: !cfg.hidden.includes(id), title: 'Show or hide', onchange: e => { R.set(c => { c.hidden = e.target.checked ? c.hidden.filter(x => x !== id) : c.hidden.concat(id); }); } })));
+        });
+        p.appendChild(card('rightpanel', 'Control panel', 'The panel on the right while presenting. Sections stay in place; drag the line under Notes or Live tools to resize them.',
+          rows,
+          field('Next preview size', UI.seg([['small', 'Small'], ['half', 'Half'], ['large', 'Large']], cfg.nextSize, v => R.set(c => { c.nextSize = v; }))),
+          field('Notes text size', UI.seg([['small', 'Small'], ['normal', 'Normal'], ['large', 'Large'], ['huge', 'Extra large']], cfg.noteSize, v => R.set(c => { c.noteSize = v; }))),
+          h('div.row-flex', null, h('button.btn.small', { onclick: () => { R.reset(); repaint(); } }, 'Reset the control panel'))));
+      }
       const ACC = [['#4c7dff', 'Blue'], ['#22a06b', 'Green'], ['#14a3a3', 'Teal'], ['#8b5cf6', 'Purple'], ['#e0457b', 'Pink'], ['#ef7d22', 'Orange'], ['#e5484d', 'Red'], ['#d4a72c', 'Gold']];
       const acc = (S.settings.accent || '#4c7dff').toLowerCase();
       const pick = async c => { App.applyAccent(c); await save({ accent: c }); repaint(); };
