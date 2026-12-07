@@ -29,9 +29,12 @@ function get(url, headers = {}) {
       });
     });
     req.on('error', e => reject(new Error('Could not reach the Bible service. Check the internet connection. (' + e.message + ')')));
-    req.setTimeout(20000, () => req.destroy(new Error('timed out')));
+    req.setTimeout(15000, () => req.destroy(new Error('it took too long to answer')));
   });
 }
+
+// API.Bible moved to rest.api.bible in 2026; keys made on the old portal still work on the old address.
+const API_BASES = ['https://rest.api.bible', 'https://api.scripture.api.bible'];
 
 class Bible {
   constructor(dir, getSettings) {
@@ -157,11 +160,24 @@ class Bible {
     return splitNumbered((body.passages || []).join(' '), ref);
   }
 
+  // Ask API.Bible, trying the new address first and the old one if the key isn't recognised there
+  async apiGet(pathAndQuery, key) {
+    const bases = this.apiBase ? [this.apiBase].concat(API_BASES.filter(b => b !== this.apiBase)) : API_BASES;
+    const isAuth = e => !!e && /\b40[13]\b/.test(e.message);
+    let lastErr;
+    for (const base of bases) {
+      try { const body = await get(base + pathAndQuery, { 'api-key': key, 'Content-Type': 'text/plain' }); this.apiBase = base; return body; }
+      catch (e) { if (!isAuth(lastErr)) lastErr = e; }   // a 'key not accepted' answer says more than a network error
+    }
+    if (isAuth(lastErr)) throw new Error('API.Bible didn’t accept that key. Check you copied all of it, and that your app on api.bible is active.');
+    throw lastErr;
+  }
+
   // Which Bibles an API.Bible key can use (so nobody has to hunt for Bible IDs)
   async listApiBibles(key) {
     key = String(key || (this.getSettings().bible || {}).apiBibleKey || '').trim();
     if (!key) throw new Error('Paste your API.Bible key first.');
-    const body = JSON.parse(await get('https://api.scripture.api.bible/v1/bibles?language=eng', { 'api-key': key }));
+    const body = JSON.parse(await this.apiGet('/v1/bibles?language=eng', key));
     return (body.data || []).map(b => ({ id: b.id, abbr: String(b.abbreviationLocal || b.abbreviation || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), name: b.nameLocal || b.name || '', description: b.descriptionLocal || b.description || '' }))
       .filter(b => b.abbr).sort((a, b) => a.abbr.localeCompare(b.abbr));
   }
@@ -173,7 +189,7 @@ class Bible {
     const start = ref.code + '.' + ref.chapter + (ref.verse ? '.' + ref.verse : '');
     const end = ref.code + '.' + ref.endChapter + (ref.endVerse ? '.' + ref.endVerse : '');
     const pid = start === end ? start : start + '-' + end;
-    const body = JSON.parse(await get('https://api.scripture.api.bible/v1/bibles/' + encodeURIComponent(id) + '/passages/' + encodeURIComponent(pid) + '?content-type=text&include-notes=false&include-titles=false&include-chapter-numbers=false&include-verse-numbers=true&include-verse-spans=false', { 'api-key': s.apiBibleKey }));
+    const body = JSON.parse(await this.apiGet('/v1/bibles/' + encodeURIComponent(id) + '/passages/' + encodeURIComponent(pid) + '?content-type=text&include-notes=false&include-titles=false&include-chapter-numbers=false&include-verse-numbers=true&include-verse-spans=false', s.apiBibleKey));
     return splitNumbered(body.data && body.data.content || '', ref);
   }
 }

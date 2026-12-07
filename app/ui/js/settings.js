@@ -374,7 +374,8 @@
       const listBibles = async () => {
         const key = ab.value.trim(); if (!key) { ab.focus(); return toast('Paste your API.Bible key first', 'warn'); }
         found.innerHTML = ''; found.append(h('div.sh-loading', null, h('span.spin'), 'Checking your key…'));
-        const r = await bp.call('bible:apiList', key);
+        let r;
+        try { r = await bp.call('bible:apiList', key); } catch (e) { r = { __error: e.message }; }
         found.innerHTML = '';
         if (!Array.isArray(r)) { found.append(h('p.hint.warn-text', null, (r && r.__error) || 'Couldn’t check that key')); return; }
         const nb = Object.assign({}, S.settings.bible.apiBibleIds);
@@ -411,7 +412,7 @@
       const freeBox = h('div.bib-found');
       const showFree = async () => {
         freeBox.innerHTML = ''; freeBox.append(h('div.sh-loading', null, h('span.spin'), 'Getting the list…'));
-        const r = await bp.call('bible:freeList');
+        let r; try { r = await bp.call('bible:freeList'); } catch (e) { r = { __error: e.message }; }
         freeBox.innerHTML = '';
         if (!Array.isArray(r)) { freeBox.append(h('p.hint.warn-text', null, (r && r.__error) || 'Couldn’t reach the Free Use Bible API — check the internet connection.')); return; }
         const q = h('input.input', { placeholder: 'Filter (e.g. web, literal, Australian)…', style: { maxWidth: '320px' } });
