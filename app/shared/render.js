@@ -336,6 +336,12 @@
         if (opts.onGame && ctl) opts.onGame(ctl, el, box);
         break;
       }
+      case 'backdrop': {
+        // A plugin's default background, as a layer you can delete
+        const GM = (typeof window !== 'undefined' && window.BPGames) || null;
+        if (GM && GM.drawBackdrop) GM.drawBackdrop(box, el, opts); else css(box, { background: el.fill || 'transparent' });
+        break;
+      }
       case 'picker': {
         // Random name picker: a big card that shuffles through names, then lands on one.
         css(box, { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: (el.h * 0.05) + 'px', fontFamily: '"Segoe UI", system-ui, sans-serif', color: '#fff' });

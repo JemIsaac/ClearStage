@@ -53,10 +53,15 @@
   function newMediaDoc(file, name, kind, opts) {
     return Object.assign({ id: uid('d'), type: 'media', kind, name, file, scope: 'playlist', folderId: null, loop: false, scale: 'fit', volume: 1, inPoint: 0, outPoint: 0, end: 'stop', duration: 0, seconds: 0, created: Date.now(), modified: Date.now() }, opts || {});
   }
+  // The look a plugin slide starts with, as its own bottom layer (a colour, optionally with a soft moving glow).
+  // It's locked so it can't be dragged by accident; delete or hide it to use the slide background instead.
+  function backdropLayer(fill, colors, glow) {
+    return { id: uid('e'), kind: 'backdrop', name: 'Background', x: 0, y: 0, w: W, h: H, fill: fill === null ? null : (fill || '#0b1f3a'), glow: !!glow, colors: (colors || ['#3d7bfd', '#e0457b', '#20b2aa']).slice(0, 3), locked: true };
+  }
   function newWheel(name, entries) {
     return newPresentation(name || 'Wheel', {
       type: 'presentation', subtype: 'wheel',
-      slides: [{ id: uid('s'), background: { color: '#000000' }, notes: '', elements: [{ id: uid('e'), kind: 'wheel', x: 0, y: 0, w: W, h: H, entries: entries || [], removed: [], removeAfterPick: true, title: name || '', colors: null, spinSeconds: 5, sound: true }] }]
+      slides: [{ id: uid('s'), background: { color: '#000000' }, notes: '', elements: [backdropLayer('#000000'), { id: uid('e'), kind: 'wheel', x: 0, y: 0, w: W, h: H, entries: entries || [], removed: [], removeAfterPick: true, title: name || '', colors: null, spinSeconds: 5, sound: true }] }]
     });
   }
   function newCountdown(name, mode, value) {
@@ -148,5 +153,5 @@
     return doc;
   }
 
-  return { W, H, uid, kindOf, MEDIA_EXT, groupColor, textElement, newSlide, newPresentation, newMediaDoc, newWheel, newCountdown, orderedSlides, slidesToReflow, reflowToSlides, applyTheme };
+  return { W, H, uid, kindOf, MEDIA_EXT, groupColor, textElement, newSlide, newPresentation, newMediaDoc, newWheel, newCountdown, backdropLayer, orderedSlides, slidesToReflow, reflowToSlides, applyTheme };
 });

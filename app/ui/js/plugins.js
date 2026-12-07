@@ -42,7 +42,7 @@
       paint();
     });
   }
-  const newWheelDoc = t => { const d = M.newWheel(t ? t.name : 'Wheel', DEFAULT_NAMES.slice()); const el = d.slides[0].elements[0]; el.title = ''; if (t) Plugins.applyTemplate(el, t); return d; };
+  const newWheelDoc = t => { const d = M.newWheel(t ? t.name : 'Wheel', DEFAULT_NAMES.slice()); const el = d.slides[0].elements.find(e => e.kind === 'wheel'); el.title = ''; if (t) Plugins.applyTemplate(el, t); return d; };
   const newPickerDoc = t => { const el = els.picker(); if (t) Plugins.applyTemplate(el, t); return oneSlide(t ? t.name : 'Name picker', 'picker', el); };
   // Choose blank or one of your templates (skips the question when there are none).
   const chooseThen = (o, make) => {
@@ -50,9 +50,14 @@
     if (!tpls().length) return done(null);
     menu(o.x || 400, o.y || 200, [{ label: 'Blank (set it up in the editor)', onClick: () => done(null) }, { sep: true }, ...tpls().map(t => ({ label: t.name, hint: (t.entries || []).length + ' names', onClick: () => done(t) }))]);
   };
-  const oneSlide = (name, subtype, el, bg, extra) => {
+  // One full-screen plugin slide. Its usual look goes in a Background layer underneath (with the
+  // moving glow for games), so it can be deleted to show a photo, video or colour instead.
+  // Overlays (the ticker) have no background at all.
+  const oneSlide = (name, subtype, el, bg, extra, glow) => {
     const d = M.newPresentation(name, Object.assign({ subtype }, extra || {}));
-    d.slides.push({ id: M.uid('s'), background: { color: bg || '#0b1f3a' }, notes: '', elements: [el] });
+    const over = extra && extra.overlay;
+    if (el.kind === 'game') el.backdrop = false;
+    d.slides.push({ id: M.uid('s'), background: { color: over ? (bg || '#000000') : '#000000' }, notes: '', elements: over ? [el] : [M.backdropLayer(bg || '#0b1f3a', glow, !!glow), el] });
     return d;
   };
   const els = {
@@ -127,7 +132,7 @@
   // Game & classroom plugins (drawn by shared/games.js)
   for (const [type, T] of Object.entries((window.BPGames && BPGames.TYPES) || {})) {
     CATALOG.push({ id: type, cat: T.cat || 'Games', name: T.name, icon: T.icon, by: 'ClearStage', version: '2.0', desc: T.desc, game: true,
-      add: o => { const d = oneSlide(T.name, 'game', BPGames.newElement(type, M.uid('e')), T.bg || '#0b1f3a'); S.insertDocs([d], o.where); if (T.setupFirst && !o.remote) Editor.open(d.id); } });
+      add: o => { const d = oneSlide(T.name, 'game', BPGames.newElement(type, M.uid('e')), T.bg || '#0b1f3a', null, T.accent || ['#3d7bfd', '#e0457b', '#20b2aa']); S.insertDocs([d], o.where); if (T.setupFirst && !o.remote) Editor.open(d.id); } });
   }
   const CATS = ['Games', 'Classroom', 'Presentation'];
   Plugins.CATALOG = CATALOG;

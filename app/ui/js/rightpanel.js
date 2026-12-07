@@ -1,5 +1,6 @@
 // The right-hand panel: fixed sections that never jump around, each with a heading.
-// Sections can be shown / hidden, reordered and resized (drag the line under one); notes can be bigger.
+// Sections can be shown / hidden, reordered, and Notes resized (drag the line under it). Live tools always
+// grows to fit its controls so nothing is cut off; the whole panel scrolls if it runs out of room.
 // Saved on this PC. Right-click a heading, or use the ⋯ button, to change it.
 (function () {
   const { h } = UI;
@@ -12,9 +13,9 @@
     { id: 'media', title: 'Playing' },
     { id: 'tools', title: 'Live tools' }
   ];
-  const DEF = { order: SECTIONS.map(s => s.id), hidden: [], heights: { notes: 96, tools: 120 }, nextSize: 'half', noteSize: 'normal' };
+  const DEF = { order: SECTIONS.map(s => s.id), hidden: [], heights: { notes: 96 }, nextSize: 'half', noteSize: 'normal' };
   let cfg;
-  const load = () => { try { cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { cfg = Object.assign({}, DEF); } cfg.heights = Object.assign({}, DEF.heights, cfg.heights || {}); for (const s of SECTIONS) if (!cfg.order.includes(s.id)) cfg.order.push(s.id); cfg.order = cfg.order.filter(id => SECTIONS.some(s => s.id === id)); };
+  const load = () => { try { cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { cfg = Object.assign({}, DEF); } cfg.heights = Object.assign({}, DEF.heights, cfg.heights || {}); delete cfg.heights.tools; /* Live tools always fits its controls */ for (const s of SECTIONS) if (!cfg.order.includes(s.id)) cfg.order.push(s.id); cfg.order = cfg.order.filter(id => SECTIONS.some(s => s.id === id)); };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
   const secs = {};
 

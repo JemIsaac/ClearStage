@@ -86,6 +86,16 @@
     // Defaults added in later versions
     if (!S.library.templates) S.library.templates = [];
     if (!S.library.campuses) S.library.campuses = [];
+    // Games made before 0.60 drew their glow themselves; give them a Background layer instead so it can be removed
+    for (const d of Object.values(S.docs)) for (const sl of (d && d.type === 'presentation' && d.slides) || []) {
+      const els = sl.elements || [], g = els.find(e => e.kind === 'game' && e.backdrop !== false && !e.x && !e.y && e.w === M.W && e.h === M.H);
+      if (!g || els.some(e => e.kind === 'backdrop')) continue;
+      const bg = sl.background || {}, T = (window.BPGames && BPGames.TYPES[g.game]) || {};
+      g.backdrop = false;
+      // Same look as before: over a photo or video the layer is just the glow (see-through)
+      els.unshift(M.backdropLayer(bg.media ? null : (bg.color || T.bg || '#0b1f3a'), T.accent, true));
+      if (!bg.media) sl.background = Object.assign({}, bg, { color: '#000000' });
+    }
     History.reset();
   };
 

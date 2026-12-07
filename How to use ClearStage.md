@@ -118,6 +118,8 @@ Settings → Backups & data → **Reset to factory settings** restarts ClearStag
 Files · song from SongSelect · paste lyrics · Bible reading · blank slides · section header · separator · countdown · website · app or window (live) · camera or capture card · **Add-ons → Wheel spinner**
 
 - **Wheel spinner:** put it on screen, press **Spin** (or S, or use the phone). With "Remove each name after it's picked" turned on, the winner stays on screen until the next spin and is then removed. Use **Reset** to put everyone back.
+- **Plugin backgrounds:** a wheel, name picker, clock or game starts with its usual look as a locked **Background** layer at the bottom of the slide. Click it in Layers to change its colour or moving glow, or delete it and give the slide your own colour, photo or video. Picking a slide photo or video removes it for you.
+- **Live tools** (right-hand panel) grows to fit the controls of whatever is live, so nothing is cut off. If the panel runs out of room, it scrolls.
 
 ## Phone / iPad remote
 
