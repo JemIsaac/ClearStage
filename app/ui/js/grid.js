@@ -443,9 +443,7 @@
         const moving = (e.dataTransfer.getData('application/x-bp-entries') || e.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
         const libIds = (e.dataTransfer.getData('application/x-bp-docs') || e.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(id => S.docs[id]);
         if (moving.length) {
-          const ms = moving.map(id => pl.entries.find(x => x.id === id)).filter(Boolean);
-          for (const m of ms) { const k = pl.entries.indexOf(m); pl.entries.splice(k, 1); if (k < to) to--; }
-          pl.entries.splice(to, 0, ...ms); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid'); return;
+          S.moveEntries(pl, moving, to); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid'); return;
         }
         if (libIds.length) return S.insertDocs(libIds.map(id => S.docs[id]), { index: to });
         const paths = await Importer.dropPaths(e); if (!paths.length) return;
@@ -864,9 +862,8 @@
       const moving = e.dataTransfer.getData('application/x-bp-entry');
       if (moving) { // move a playlist item to this spot
         const pl = S.playlist(); const from = pl.entries.findIndex(x => x.id === moving); if (from < 0) return;
-        let to = where.index !== undefined ? where.index : pl.entries.length;
-        const [m] = pl.entries.splice(from, 1); if (from < to) to--;
-        pl.entries.splice(to, 0, m); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
+        const to = where.index !== undefined ? where.index : pl.entries.length;
+        S.moveEntries(pl, [moving], to); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
         return;
       }
       if (e.dataTransfer.getData('application/x-bp-doc') || G.peeking()) return;

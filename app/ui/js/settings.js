@@ -268,7 +268,7 @@
           const cs = Object.assign({}, s.campusSettings || {}); cs[S.campus] = Object.assign({}, cs[S.campus], { outputDisplayId: id });
           await save({ outputDisplayId: id, campusSettings: cs }); if (S.outputOpen) bp.call('output:reopen');
         })),
-        chk('Live preview shows the real output', S.settings.mirrorPreview !== false, async v => { await save({ mirrorPreview: v }); v ? Live.startMirror() : Live.stopMirror(); }),
+        chk('Live preview shows the real output', S.settings.mirrorPreview !== false, async v => { await save({ mirrorPreview: v }); v ? Live.startMirror() : Live.stopMirror(); if (!v) Live.syncFrames(false); Live.renderPanel(); }),
         chk('Keep playing media on this PC when the output is off', S.settings.previewWhenOff !== false, async v => { await save({ previewWhenOff: v }); bp.call('output:preview').catch(() => {}); }, 'Sound comes out of this computer and the preview keeps moving.'),
         chk('Show the output in a window instead of full screen', s.outputWindowed, async v => { await save({ outputWindowed: v }); if (S.outputOpen) bp.call('output:reopen'); }, 'Handy for video calls or testing on one screen.'),
         h('p.hint', null, 'Press Esc on the output to close it.')));

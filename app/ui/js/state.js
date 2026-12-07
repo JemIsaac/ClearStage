@@ -133,6 +133,25 @@
     for (let i = header ? start + 1 : 0; i < pl.entries.length; i++) { const e = pl.entries[i]; if (e.type === 'header') break; entries.push(e); }
     return { header, entries, startIndex: header ? start : -1 };
   };
+  // Move playlist rows so they sit before index `to` (counted before the move). A section header is
+  // treated like a folder: everything under it moves with it, and it lands between sections, never inside one.
+  S.moveEntries = (pl, ids, to) => {
+    const E = pl.entries, pick = new window.Set(); let header = false;
+    for (const id of ids) {
+      const i = E.findIndex(x => x.id === id); if (i < 0) continue;
+      pick.add(E[i]);
+      if (E[i].type === 'header') { header = true; for (let j = i + 1; j < E.length && E[j].type !== 'header'; j++) pick.add(E[j]); }
+    }
+    if (!pick.size) return false;
+    to = Math.max(0, Math.min(to, E.length));
+    if (header) while (to < E.length && E[to].type !== 'header') to++;   // to the end of the section it was dropped in
+    const ms = E.filter(x => pick.has(x));
+    let before = 0; for (let k = 0; k < to; k++) if (pick.has(E[k])) before++;
+    const rest = E.filter(x => !pick.has(x));
+    rest.splice(to - before, 0, ...ms);
+    E.splice(0, E.length, ...rest);
+    return true;
+  };
   S.newEntry = (type, extra) => Object.assign({ id: M.uid('pe'), type }, extra || {});
   S.newPlaylist = (name, entries) => {
     const pl = { id: M.uid('pl'), name, campus: S.campus, entries: entries || [], created: Date.now(), modified: Date.now() };

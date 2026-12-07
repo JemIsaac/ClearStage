@@ -135,6 +135,37 @@
     if (mirrorStream) { mirrorStream.getTracks().forEach(t => t.stop()); mirrorStream = null; }
     if (v) { v.srcObject = null; v.hidden = true; v.parentElement.classList.remove('mirroring'); }
   };
+  // ---- Output off: the Live preview shows the hidden copy of the output that keeps running on this PC ----
+  // (same moving picture as with an output: wheel spins, game moves, videos, clocks…). Until its first
+  // picture arrives, the drawn preview underneath stays as it is.
+  let framesOn = false, frameBusy = false, frameNext = null;
+  Live.syncFrames = want => {
+    want = !!want && S.settings.mirrorPreview !== false;
+    if (want === framesOn) return;
+    framesOn = want; frameNext = null;
+    bp.call('preview:frames', want).catch(() => {});
+    if (!want) { const c = $('#liveFrames'); if (c) { c.hidden = true; c.parentElement.classList.remove('framing'); } }
+  };
+  async function drawFrame(buf) {
+    if (!framesOn) return;
+    if (frameBusy) { frameNext = buf; return; }   // still drawing the last one: keep only the newest
+    frameBusy = true;
+    try {
+      const c = $('#liveFrames');
+      if (c) {
+        const bmp = await createImageBitmap(new Blob([buf], { type: 'image/jpeg' }));
+        if (framesOn) {
+          if (c.width !== bmp.width || c.height !== bmp.height) { c.width = bmp.width; c.height = bmp.height; }
+          c.getContext('2d').drawImage(bmp, 0, 0);
+          if (c.hidden) { c.hidden = false; c.parentElement.classList.add('framing'); }
+        }
+        bmp.close && bmp.close();
+      }
+    } catch (e) {}
+    frameBusy = false;
+    if (frameNext) { const n = frameNext; frameNext = null; drawFrame(n); }
+  }
+  bp.on('preview:frame', drawFrame);
   // A move in a game: decide the result here, save it, tell the output to animate it.
   Live.gameOp = async (elId, op, args, confirmText) => {
     const doc = S.live && S.docs[S.live.docId]; if (!doc || doc.type === 'media') return;
@@ -336,6 +367,7 @@
     // Output off but media still playing on this PC: the preview plays too (silently), kept in step with what's playing
     const pvLive = !S.outputOpen && !!S.previewOut;
     if (pv) pv.parentElement.classList.toggle('preview-only', pvLive);
+    Live.syncFrames(pvLive);
     Live.paintOff();
     try { liveSig = JSON.stringify([pvLive ? 'pv' : '', L.test || '', L.slide ? [L.slide.slide, L.slide.footer] : 0, L.media ? [L.media.doc.id, L.media.doc.modified || 0] : 0, L.overlay ? L.overlay.slide : 0, L.slide || L.media || L.test ? '' : [S.campus, S.library.logo, (S.campusObj && S.campusObj() || {}).logo]]); } catch (e) { liveSig = String(Math.random()); }
     if (pv && pv.__sig === liveSig) {

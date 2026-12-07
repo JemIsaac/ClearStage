@@ -204,9 +204,8 @@
       if (moving && pl) {
         const from = pl.entries.findIndex(x => x.id === moving);
         if (from < 0 || (entry && entry.id === moving)) return;
-        const [m] = pl.entries.splice(from, 1);
-        let to = entry ? pl.entries.findIndex(x => x.id === entry.id) + (pos === 'after' ? 1 : 0) : pl.entries.length;
-        pl.entries.splice(to, 0, m);
+        const to = entry ? pl.entries.findIndex(x => x.id === entry.id) + (pos === 'after' ? 1 : 0) : pl.entries.length;
+        S.moveEntries(pl, [moving], to);
         S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
         return;
       }

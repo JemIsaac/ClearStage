@@ -516,7 +516,7 @@ label.check.inline input { margin-top: 0; }
 .preview-box { position: relative; }
 .preview-mirror { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; border-radius: var(--r-sm); border: 1px solid var(--line2); z-index: 3; }
 .preview-box.preview-only::after { content: 'Output off · playing here'; position: absolute; right: 8px; bottom: 8px; z-index: 4; font-size: 10px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 4px; pointer-events: none; }
-.preview-box.mirroring::after { content: 'Live view'; position: absolute; right: 8px; bottom: 8px; z-index: 4; font-size: 10px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 4px; pointer-events: none; }
+.preview-box.mirroring::after, .preview-box.framing::after { content: 'Live view'; position: absolute; right: 8px; bottom: 8px; z-index: 4; font-size: 10px; font-weight: 600; color: #fff; background: rgba(0,0,0,.55); padding: 2px 7px; border-radius: 4px; pointer-events: none; }
 /* Search: simple and calm */
 .search-box { width: min(640px, 92vw); border-radius: 12px; }
 .search-top { display: flex; align-items: center; gap: 10px; padding: 0 14px; border-bottom: 1px solid var(--line); color: var(--muted); }

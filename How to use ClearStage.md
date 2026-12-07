@@ -24,6 +24,7 @@ If the install stops with an error, the message says why, and a log is saved in 
 1. **Choose a workspace.** Each workspace (a hall, chapel or campus) has its own playlists, logo and output screen. The Library is shared between them. Add, rename or recolour workspaces from the home screen or Settings → Workspaces & logos.
 2. **Drag files into the playlist.** You can drop PowerPoint, PDF, Word, photos, videos, music and SongSelect lyric files. Everything is *copied* into ClearStage, so files never go missing.
    - Drop files onto a **section header** to add them to that section.
+   - Drag a **section header** to move the whole section: everything under it moves too.
    - Drop onto a **Library folder** to keep something for reuse (logos, the school song, title slides).
    - **Backgrounds:** the photos and looping videos that come with ClearStage are in **BACKGROUNDS › STOCK**, split into **PHOTOS** and **VIDEOS**. If any go missing, Settings → Backups & data → **Refresh stock backgrounds** puts them back.
    - **Folders can go inside folders:** drag a folder onto another, or right-click a folder → **New folder inside** or **Move into**. They nest the same way in the Library folder in File Explorer.
@@ -67,6 +68,7 @@ You can change any shortcut in Settings → Keyboard shortcuts.
 
 ## Videos and music
 
+- **No output on?** The live preview still works like a real screen: videos play, wheels spin, games and clocks move, and sound comes out of this computer. Everything on the right can be used as normal.
 - While a video or music is playing, a **transport** appears under the live preview: play/pause, back to start, ±10 seconds, a scrub bar with time left, volume, and **sound meters** that show whether sound is actually coming through ("🔊 Sound" / "No sound yet" / "🔇 Muted").
 - Slide thumbnails show 🔊 when a video has sound (🔇 when it has none or is muted) and how long it runs. 🎬 marks a slide with a video on it.
 

@@ -221,16 +221,27 @@ function closeOutput() { if (outputWin && !outputWin.isDestroyed()) outputWin.de
 // so the transport, the level meters and the Live preview keep working with no screen showing anything.
 // Not while another PC is using this PC's screens, or while this PC sends its output to another PC (the sound plays there).
 let previewWin = null;
+// Frames of that hidden copy, sent to the Live preview while it asks for them (at most 25 a second)
+let pvFrames = false, pvFrameImg = null, pvFrameTimer = null, pvFrameAt = 0;
+function sendPvFrame() {
+  pvFrameTimer = null; const img = pvFrameImg; pvFrameImg = null;
+  if (!img || !pvFrames || img.isEmpty()) return;
+  pvFrameAt = Date.now();
+  try { sendOp('preview:frame', img.toJPEG(82)); } catch (e) {}
+}
 const outputAlive = () => !!(outputWin && !outputWin.isDestroyed());
 const previewWanted = () => !outputAlive() && !(uo && uo.target) && !uoController && store && store.settings.previewWhenOff !== false && !!(operatorWin && !operatorWin.isDestroyed());
 function createPreviewOut() {
   if (previewWin && !previewWin.isDestroyed()) return previewWin;
   previewWin = new BrowserWindow({
     show: false, width: 1280, height: 720, useContentSize: true, skipTaskbar: true, focusable: false, frame: false, paintWhenInitiallyHidden: true, backgroundColor: '#000000', title: APP_NAME + ' Preview',
-    webPreferences: { preload: path.join(APP_DIR, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
+    webPreferences: { preload: path.join(APP_DIR, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required', offscreen: true }
   });
   const me = previewWin;
   me.removeMenu();
+  // Drawn off screen: its picture goes to the Live preview, so it moves just like a real output
+  try { me.webContents.setFrameRate(30); } catch (e) {}
+  me.webContents.on('paint', (e, dirty, img) => { if (previewWin !== me || !pvFrames) return; pvFrameImg = img; if (!pvFrameTimer) pvFrameTimer = setTimeout(sendPvFrame, Math.max(0, 40 - (Date.now() - pvFrameAt))); });
   me.loadFile(path.join(APP_DIR, 'ui', 'output.html'), { query: { preview: '1' } });
   me.webContents.on('did-finish-load', () => {
     if (me.isDestroyed()) return;
@@ -538,6 +549,7 @@ function ipc() {
     return name;
   });
   // The output window as a video source, so the live preview can show exactly what's on the screens.
+  h('preview:frames', on => { pvFrames = !!on; if (!pvFrames) pvFrameImg = null; else if (previewWin && !previewWin.isDestroyed()) previewWin.webContents.invalidate(); return !!(previewWin && !previewWin.isDestroyed()); });
   h('output:preview', () => { syncPreview(); return !!(previewWin && !previewWin.isDestroyed()); });
   h('output:sourceId', () => (outputWin && !outputWin.isDestroyed() && outputWin.isVisible()) ? outputWin.getMediaSourceId() : null);
   h('displays', () => displays());
