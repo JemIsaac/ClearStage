@@ -33,7 +33,7 @@
       live: pv, clears,
       next: h('div.rp-next', null, nextWrap, nextNotes),
       notes: notesWrap,
-      media: h('div.rp-media', null, transport, h('div.rp-idle', null, UI.icon('volume', 15), h('span', null, 'Nothing playing'), h('div.rp-idle-meter', null, h('i'), h('i')))),
+      media: h('div.rp-media', null, transport),
       tools: h('div.rp-tools', null, extras, h('div.rp-idle.rp-tools-idle', null, h('span', null, 'Wheels, timers and games on the live slide show their controls here')))
     };
     controls.remove();

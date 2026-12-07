@@ -144,8 +144,31 @@
     [/^(auto-?advance|timer)/i, 'timer'], [/^group|^layers?\b|^bring|^send (to )?back|^to (front|back)/i, 'layers'], [/^(select all|pick all)/i, 'check'], [/^unlink/i, 'link']
   ];
   const autoIcon = label => { for (const [re, ic] of AUTO_ICON) if (re.test(String(label || ''))) return ic; return null; };
+  // Long menus are put in the same order everywhere so things are easy to find:
+  // do it (go live, edit, add) · clipboard · organise · how it looks/plays · other · remove
+  const GROUPS = [
+    [/^(go live|play\b(?!back)|show\b(?! in)|open|edit|rename|add to playlist|spin|pick)/i],
+    [/^(cut|copy|paste|duplicate)/i],
+    [/^(new |import|add heading|add (a )?(heading|divider)|insert|add text)/i],
+    [/^(move|send|bring|save to library|save as|share|show in file explorer|lock|unlock|collapse|expand|link to|make it)/i],
+    [/^(transition|colour|color|playback|media options|note|loop|stop looping|auto-?advance|volume|fit|size|theme|style)/i],
+    [/./],
+  ];
+  const groupOf = it => it.danger ? 9 : (it.group != null ? it.group : GROUPS.findIndex(([re]) => re.test(String(it.label || ''))));
+  function tidy(items) {
+    const list = items.filter(Boolean);
+    if (list.length < 7 || list.some(it => it.swatch || it.swatchBg || it.keepOrder) || list.filter(it => it.checked !== undefined).length > 2) return list;
+    const heads = [], rest = [];
+    for (const it of list) { if (it.sep) continue; if (it.disabled && !it.onClick && !it.sub && !rest.length) heads.push(it); else rest.push(it); }
+    const by = new Map();
+    rest.forEach((it, i) => { const g = groupOf(it); if (!by.has(g)) by.set(g, []); by.get(g).push(it); });
+    const out = heads.slice();
+    for (const g of [...by.keys()].sort((a, b) => a - b)) { if (out.length && !out[out.length - 1].sep) out.push({ sep: true }); out.push(...by.get(g)); }
+    return out;
+  }
   function menu(x, y, items) {
     closeMenu();
+    items = tidy(items);
     menuEl = h('div.ctx');
     const build = (list, parent) => {
       for (const it of list) {
@@ -172,12 +195,39 @@
       }
     };
     build(items, menuEl);
+    // Type to find: start typing while a menu is open to narrow it down (searches inside sub-menus too)
+    const all = []; (function walk(list, path) { for (const it of list) { if (!it || it.sep) continue; if (it.sub) walk(it.sub, path.concat(it.label)); else if (it.onClick && !it.disabled) all.push({ it, path }); } })(items, []);
+    if (all.length >= 6) {
+      const find = h('div.ctx-find', null, UI.icon ? UI.icon('search', 13) : null, h('span', null, 'Type to find…'));
+      menuEl.insertBefore(find, menuEl.firstChild);
+      let q = '', results = null, hi = 0;
+      const show = () => {
+        if (results) results.remove();
+        find.lastChild.textContent = q || 'Type to find…'; find.classList.toggle('on', !!q);
+        [...menuEl.children].forEach(c => { if (c !== find) c.style.display = q ? 'none' : ''; });
+        if (!q) { results = null; return; }
+        const t = q.toLowerCase();
+        const hits = all.filter(a => (a.path.join(' ') + ' ' + a.it.label).toLowerCase().includes(t)).slice(0, 12);
+        results = h('div.ctx-results');
+        if (!hits.length) results.appendChild(h('div.ctx-item.heading', null, h('span.ctx-label', null, 'Nothing matches “' + q + '”')));
+        hits.forEach((a, i) => { const r = h('div.ctx-item' + (i === hi ? '.kb' : '') + (a.it.danger ? '.danger' : ''), null, h('span.ctx-ico', null, (a.it.icon || autoIcon(a.it.label)) && UI.icon ? UI.icon(a.it.icon || autoIcon(a.it.label), 14) : null), h('span.ctx-label', null, (a.path.length ? a.path.join(' › ') + ' › ' : '') + a.it.label)); r.addEventListener('click', e => { e.stopPropagation(); closeMenu(); a.it.onClick(e); }); results.appendChild(r); });
+        results._hits = hits; menuEl.appendChild(results);
+      };
+      menuEl._key = e => {
+        if (e.key === 'Escape') { if (q) { q = ''; hi = 0; show(); } else closeMenu(); e.preventDefault(); return; }
+        if (e.key === 'Backspace') { q = q.slice(0, -1); hi = 0; show(); e.preventDefault(); return; }
+        if (q && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { const n = results && results._hits ? results._hits.length : 0; if (n) { hi = (hi + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; show(); } e.preventDefault(); return; }
+        if (q && e.key === 'Enter' && results && results._hits && results._hits[hi]) { const a = results._hits[hi]; closeMenu(); a.it.onClick(); e.preventDefault(); return; }
+        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && !e.altKey) { q += e.key; hi = 0; show(); e.preventDefault(); e.stopPropagation(); }
+      };
+    }
     document.body.appendChild(menuEl);
     const r = menuEl.getBoundingClientRect();
     menuEl.style.left = Math.min(x, innerWidth - r.width - 8) + 'px';
     menuEl.style.top = Math.min(y, innerHeight - r.height - 8) + 'px';
   }
   document.addEventListener('mousedown', e => { if (menuEl && !menuEl.contains(e.target)) closeMenu(); });
+  window.addEventListener('keydown', e => { if (menuEl && menuEl._key && !(e.target && /INPUT|TEXTAREA/.test(e.target.tagName))) { menuEl._key(e); if (e.defaultPrevented) e.stopImmediatePropagation(); } }, true);
   window.addEventListener('blur', closeMenu);
 
   function debounce(fn, ms) { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; }

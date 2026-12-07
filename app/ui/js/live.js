@@ -565,6 +565,17 @@
     }
     requestAnimationFrame(frame);
   }
+  let idleEl = null;
+  function idleCard() {
+    if (idleEl) return idleEl;
+    const c = tpCard('idle', 'Video / music', { id: 'idle', name: 'Nothing playing', volume: 1 });
+    delete tpCache.idle;
+    c.el.classList.add('tp-idle');
+    c.el.querySelectorAll('button, input').forEach(x => { x.disabled = true; x.tabIndex = -1; });
+    c.el.title = 'Play a video or song and its controls light up here';
+    c.remain.textContent = ''; c.play.innerHTML = ''; c.play.appendChild(UI.icon('play', 20));
+    return (idleEl = c.el);
+  }
   function renderTransport() {
     const box = $('#transport'); if (!box) return;
     const L = S.layers, st = S.status || {};
@@ -583,6 +594,8 @@
     if (!want.some(w => w[0] === 'slideVideo') && tpCache.slideVideo && L.slide && now - (tpSeen.slideVideo || 0) < 1500) want.splice(L.media ? 1 : 0, 0, ['slideVideo', 'Video', null, null]);
     const cards = want.map(([layer, label, doc, info]) => { const c = doc ? tpCard(layer, label, doc) : tpCache[layer]; if (info) tpUpdate(c, info); return c.el; });
     for (const k of ['media', 'slideVideo', 'audio']) if (!want.some(w => w[0] === k)) delete tpCache[k];
+    // Nothing playing: the same controls stay where they are, greyed out, so the panel never changes shape
+    if (!cards.length) cards.push(idleCard());
     if (cards.length !== box.children.length || cards.some((c, i) => box.children[i] !== c)) { box.innerHTML = ''; cards.forEach(c => box.appendChild(c)); }
   }
   Live.renderTransport = renderTransport;
