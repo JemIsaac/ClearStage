@@ -1426,18 +1426,12 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .doc-block.drop-target .thumb { outline: 2px dashed var(--accent); outline-offset: -2px; }
 .row.drop-into-doc.merge::after { content: 'Merge (goes behind)'; }
 
-/* No output selected: a faint grey cross over the preview instead of a label */
+/* No output selected: shown as a label by the Live heading (see .out-off-tag) */
 .preview-box.preview-only::after { content: none; display: none; }
-.preview-box.out-off { position: relative; }
-.preview-box .out-off-x { display: none; }
-.preview-box.out-off .out-off-x { display: block; cursor: help; position: absolute; top: 8px; right: 8px; width: 16px; height: 16px; z-index: 6;
-  background: linear-gradient(45deg, transparent 43%, rgba(200,205,215,.4) 43%, rgba(200,205,215,.4) 57%, transparent 57%),
-              linear-gradient(-45deg, transparent 43%, rgba(200,205,215,.4) 43%, rgba(200,205,215,.4) 57%, transparent 57%); }
 
 /* Dropping onto the middle of a slide merges: what you drag goes behind it */
 .thumb.merge-x { outline: 2px dashed var(--accent); outline-offset: -2px; position: relative; }
 .thumb.merge-x::before { content: 'Merge: goes behind'; position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 6; background: var(--accent); color: var(--on-accent); font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 99px; white-space: nowrap; pointer-events: none; }
-.preview-box.out-off .out-off-x:hover { filter: brightness(1.8); }
 /* Moving before / after: just the single thin line beside the slide, same as reordering slides */
 .doc-block.zone-before .thumb { box-shadow: -5px 0 0 -1px var(--accent); }
 .doc-block.zone-after .thumb { box-shadow: 5px 0 0 -1px var(--accent); }
@@ -1588,3 +1582,7 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .secret > .input[type=password] { letter-spacing: .12em; }
 .secret-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; color: var(--muted); }
 .secret-eye.on { color: var(--fg); }
+
+/* "No output" beside the Live heading */
+.out-off-tag { margin-left: 4px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 500; color: var(--muted); background: rgba(255,255,255,.06); border: 1px solid var(--line2); cursor: help; white-space: nowrap; }
+.out-off-tag[hidden] { display: none; }

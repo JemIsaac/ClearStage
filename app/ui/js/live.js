@@ -317,10 +317,15 @@
   Live.paintOff = () => {
     const box = document.querySelector('#livePreview') && document.querySelector('#livePreview').parentElement; if (!box) return;
     const st = window.UO && UO.state, remote = !!(st && st.connected && st.name && !st.ended && st.remoteOpen !== false);
-    box.classList.toggle('out-off', !S.outputOpen && !remote);
-    let x = box.querySelector('.out-off-x');
-    if (!x) { x = document.createElement('span'); x.className = 'out-off-x'; box.appendChild(x); }
-    x.title = 'No output: nothing you put live is showing on a screen. Turn it on with the Output button at the top.';
+    const off = !S.outputOpen && !remote;
+    box.classList.toggle('out-off', off);
+    // A small "No output" label beside the Live heading above the preview
+    for (const head of document.querySelectorAll('.rp-sec[data-sec="live"] .rp-head, .preview-wrap .preview-label')) {
+      let tag = head.querySelector('.out-off-tag');
+      if (!tag) { tag = document.createElement('span'); tag.className = 'out-off-tag'; tag.textContent = 'No output'; head.appendChild(tag); }
+      tag.title = 'Nothing you put live is showing on a screen. Turn it on with the Output button at the top.';
+      tag.hidden = !off;
+    }
   };
   // ---- Right panel ----
   Live.renderPanel = () => {
