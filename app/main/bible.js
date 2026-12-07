@@ -147,15 +147,30 @@ class Bible {
     // Already have every verse this asks for from earlier lookups (e.g. James 2 then James 2:1-5)? No new call.
     const saved = tr !== 'KJV' && this.fromSaved(tr, ref);
     if (saved) return { reference: R.label(ref), translation: tr, verses: saved };
-    let verses;
-    if (tr === 'KJV') verses = await this.fromKjv(ref);
-    else if (tr === 'ESV') verses = await this.fromEsv(ref);
-    else if (this.freeIds()[tr] && !((this.getSettings().bible || {}).apiBibleIds || {})[tr]) verses = await this.fromFree(ref, tr);
-    else verses = await this.fromApiBible(ref, tr);
-    if (!verses.length) throw new Error('No verses found for ' + R.label(ref) + '.');
-    const out = { reference: R.label(ref), translation: tr, verses };
-    if (tr !== 'KJV') { this.remember(tr, ref, verses); this.saveCache(); }
-    return out;
+    const fetch = r => tr === 'KJV' ? this.fromKjv(r)
+      : tr === 'ESV' ? this.fromEsv(r)
+      : this.freeIds()[tr] && !((this.getSettings().bible || {}).apiBibleIds || {})[tr] ? this.fromFree(r, tr)
+      : this.fromApiBible(r, tr);
+    if (tr === 'KJV') {
+      const verses = await fetch(ref);
+      if (!verses.length) throw new Error('No verses found for ' + R.label(ref) + '.');
+      return { reference: R.label(ref), translation: tr, verses };
+    }
+    // Ask for whole chapters, even for a verse or two: the same one call, and the rest of the chapter
+    // is saved for next time. Only the verses asked for are shown.
+    // Only the chapters not already saved in full
+    const book = ((this.cache.__v || {})[tr] || {})[ref.code] || {};
+    const missing = this.spans(ref).map(sp => sp.ch).filter(ch => !(book[ch] && book[ch].have.some(r => r[0] <= 1 && r[1] >= 999)));
+    const whole = missing.length ? Object.assign({}, ref, { chapter: missing[0], endChapter: missing[missing.length - 1], verse: null, endVerse: null }) : null;
+    let got = null;
+    if (whole && (ref.verse || missing.length < this.spans(ref).length)) { try { const v = await fetch(whole); if (v.length) { this.remember(tr, whole, v); got = this.fromSaved(tr, ref); } } catch (e) { /* fall back to just the verses asked for */ } }
+    if (!got) {
+      const v = await fetch(ref);
+      if (!v.length) throw new Error('No verses found for ' + R.label(ref) + '.');
+      this.remember(tr, ref, v); got = this.fromSaved(tr, ref) || v;
+    }
+    this.saveCache();
+    return { reference: R.label(ref), translation: tr, verses: got };
   }
 
   // ---- Saved verses: every passage looked up is kept verse by verse, so later lookups that fall
