@@ -763,6 +763,13 @@
     const grid = $('#grid');
     // Library items are added by dropping them on the playlist (left) or onto a presentation here - never by
     // letting go on empty space in this area.
+    // Clicking empty space (not a slide, heading or button) clears what's picked
+    const area = grid.closest('.center') || grid.parentElement || grid;
+    area.addEventListener('click', e => {
+      if (e.target.closest('.thumb, .doc-head, .grid-sec, .lib-row-head, button, input, select, textarea, a, .ctx, .title-name, .crumbs, .crumb, [contenteditable]')) return;
+      if (e.ctrlKey || e.shiftKey || e.metaKey) return;
+      Select.clearAll();
+    });
     const okTypes = ['Files', 'text/uri-list', 'application/x-bp-slide', 'application/x-bp-entry', 'application/x-bp-plugin'];
     grid.addEventListener('dragover', e => {
       if (G.peeking() || ![...e.dataTransfer.types].some(t => okTypes.includes(t)) || [...e.dataTransfer.types].includes('application/x-bp-doc')) return;

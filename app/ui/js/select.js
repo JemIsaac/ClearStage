@@ -376,6 +376,16 @@
     clearCross(); Sel.entries.clear();
     return { slides: out, at };
   };
+  // Click on empty space in the main area: nothing picked any more (slides, items, Library picks)
+  Sel.clearAll = () => {
+    clearCross(); Sel.entries = new window.Set(); Sel.anchor = null;
+    if (window.Library && Library.picked) { Library.picked.clear(); Library.paintPicked && Library.paintPicked(); }
+    if (window.Grid) { Grid.openTiles = new window.Set(); Grid.selDoc = null; }
+    document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open'));
+    document.querySelectorAll('#grid .lib-row.sel').forEach(r => r.classList.remove('sel'));
+    if (S.selEntryId) { S.selEntryId = null; S.emit('playlist'); }
+    Sel.paintSlides(); Sel.paintEntries && Sel.paintEntries();
+  };
   function clearCross() { Sel.slides = null; Sel.extra.clear(); Sel.mediaPicked.clear(); }
   async function deleteCross(skipAsk) {
     const c = crossList(); if (!c.n) return false;
