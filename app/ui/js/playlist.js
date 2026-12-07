@@ -46,10 +46,12 @@
   const outside = e => { if (picker && !picker.contains(e.target) && !e.target.closest('.ctx, .modal, .modal-back, #playlistPick')) P.closePicker(); };
   P.switchMenu = (x, y) => {
     P.closePicker(); UI.closeMenu();
-    const input = h('input.pk-search', { placeholder: 'Search playlists…', spellcheck: false });
+    const input = h('input.pk-search', { placeholder: 'Search playlists… (right-click one for options)', spellcheck: false });
     const list = h('div.pk-list');
     picker = h('div.pk-pop', { style: { left: x + 'px', top: y + 'px' } }, h('div.pk-head', null, UI.icon('search', 13), input), list,
-      h('div.pk-foot', null, h('button.btn.small', { onclick: () => { P.closePicker(); P.create(S.defaultPlaylistName(), []); } }, UI.icon('plus', 12), ' New blank playlist'), h('span.grow'), h('span.pk-tip', null, 'Right-click for options')));
+      h('div.pk-foot', null, h('button.btn.small', { onclick: () => { P.closePicker(); P.create(S.defaultPlaylistName(), []); } }, UI.icon('plus', 12), ' New blank playlist'),
+        h('button.btn.small', { title: 'Start from one of your playlist templates', onclick: ev => { const r = ev.currentTarget.getBoundingClientRect(); const ts = S.library.templates || [];
+          UI.menu(r.left, r.bottom + 4, [...ts.map(t => ({ label: t.name + (t.withMedia ? '  (with media)' : ''), icon: 'slides', onClick: () => { P.closePicker(); P.fromTemplate(t); } })), ...(ts.length ? [{ sep: true }] : [{ label: 'No templates yet', disabled: true }]), { label: 'Save this playlist as a template…', icon: 'save', onClick: () => { P.closePicker(); P.saveTemplate(); } }, { label: 'Manage templates…', icon: 'settings', onClick: () => { P.closePicker(); P.manageTemplates(); } }]); } }, UI.icon('layers', 12), ' From template'), null));
     document.body.appendChild(picker);
     const r = picker.getBoundingClientRect(); if (r.right > innerWidth - 8) picker.style.left = Math.max(8, innerWidth - r.width - 8) + 'px';
     let rows = [], hi = 0;
