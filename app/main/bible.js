@@ -16,10 +16,25 @@ const KJV_URLS = [
   'https://raw.githubusercontent.com/thiagobodruk/bible/master/json/en_kjv.json'
 ];
 
-function get(url, headers = {}) {
+// Web requests go through Chromium's network stack when running in Electron, so they use the
+// Windows certificate store and proxy settings - school firewalls that inspect HTTPS re-sign
+// traffic with their own certificate, which Node's own https rejects ("unable to get local issuer certificate").
+let enet = null; try { enet = require('electron').net; } catch (e) {}
+async function get(url, headers = {}) {
+  if (!enet || !enet.fetch) return nodeGet(url, headers);
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 45000);
+  let res;
+  try { res = await enet.fetch(url, { headers: Object.assign({ 'User-Agent': 'ClearStage' }, headers), signal: ctl.signal }); }
+  catch (e) { throw new Error('Could not reach the Bible service. Check the internet connection. (' + (e.name === 'AbortError' ? 'it took too long to answer' : e.message) + ')'); }
+  finally { clearTimeout(t); }
+  const body = await res.text();
+  if (res.status !== 200) throw new Error('Bible service replied ' + res.status + (res.status === 401 || res.status === 403 ? ' (check the API key in Settings)' : ''));
+  return body;
+}
+function nodeGet(url, headers = {}) {
   return new Promise((resolve, reject) => {
     const req = https.get(url, { headers: Object.assign({ 'User-Agent': 'ClearStage' }, headers) }, res => {
-      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); return resolve(get(res.headers.location, headers)); }
+      if (res.statusCode >= 300 && res.statusCode < 400 && res.headers.location) { res.resume(); return resolve(nodeGet(res.headers.location, headers)); }
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => {
