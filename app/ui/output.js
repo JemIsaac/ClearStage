@@ -645,7 +645,7 @@
       const l = peak(m.aL, m.buf), r = peak(m.aR, m.buf);
       m.peakL = Math.max(m.peakL, l); m.peakR = Math.max(m.peakR, r);
       m.fastL = Math.max(m.fastL || 0, l); m.fastR = Math.max(m.fastR || 0, r);
-      if (l > 0.003 || r > 0.003) m.heard = true;
+      if (l > 0.01 || r > 0.01) m.heardAt = performance.now();   // about -40 dB: real sound, not hiss or an empty track
     }
   }
   // A steady timer rather than animation frames: frames stop when the output window is hidden or covered
@@ -660,7 +660,7 @@
     }
     let l = m.peakL, r = m.peakR; if (r === 0 && l > 0) r = l; // mono
     m.peakL = m.peakR = 0;
-    return { ok: true, l, r, heard: m.heard, muted: el.muted || el.volume === 0 };
+    return { ok: true, l, r, heard: !!m.heardAt && performance.now() - m.heardAt < 1500, muted: el.muted || el.volume === 0 };   // only while sound is actually coming through
   }
 
   // ---------- Status ticks back to the operator ----------

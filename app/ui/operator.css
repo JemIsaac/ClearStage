@@ -1571,3 +1571,5 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .ctx-find.on { color: var(--fg); }
 .ctx-results .ctx-item.kb { background: var(--accent); color: var(--on-accent); }
 .ctx-results .ctx-item.kb .ctx-ico { color: inherit; }
+.tp-mbar .tp-cover { display: none; }
+.tp-mbar .tp-fill { will-change: clip-path; }

@@ -458,7 +458,8 @@
   // Smooth meters and progress: the output reports ~30 times a second (levels) and ~8 times a second (time);
   // the card animates at the screen's frame rate in between.
   const SCRUB_MAX = 10000;
-  const dbPct = v => Math.max(0, Math.min(1, (20 * Math.log10(Math.max(v, 1e-4)) + 54) / 54)); // -54..0 dB -> 0..1
+  // -54..0 dB -> 0..1; anything quieter than about -48 dB (hiss, an empty audio track) shows as nothing
+  const dbPct = v => v < 0.004 ? 0 : Math.max(0, Math.min(1, (20 * Math.log10(v) + 54) / 54));
   function tpCard(layer, label, doc) {
     const key = layer + ':' + doc.id;
     if (tpCache[layer] && tpCache[layer].key === key) return tpCache[layer];
@@ -470,7 +471,8 @@
     c.scrub.addEventListener('input', () => { if (c.info && c.info.dur) c.elapsed.textContent = UI.fmtTime(c.scrub.value / SCRUB_MAX * c.info.dur); });
     c.scrub.addEventListener('change', () => { c.dragging = false; if (c.info && c.info.dur) { const t = c.scrub.value / SCRUB_MAX * c.info.dur; send('seek', { t }); c.info.t = t; c.info.at = performance.now(); } });
     c.elapsed = h('span.tp-elapsed', null, '0:00'); c.remain = h('span.tp-remain', null, '');
-    const bar = () => { const fill = h('i.tp-fill'), cover = h('b.tp-cover'), peak = h('s.tp-peak'); return { el: h('div.tp-mbar', null, fill, cover, peak), cover, peak }; };
+    // The coloured bar is clipped to the level (no cover on top, so nothing shows at the edges when it's silent)
+    const bar = () => { const fill = h('i.tp-fill'), peak = h('s.tp-peak'); fill.style.clipPath = 'inset(0 100% 0 0)'; return { el: h('div.tp-mbar', null, fill, peak), fill, peak }; };
     c.mL = bar(); c.mR = bar();
     c.sound = h('span.tp-sound', null, '');
     const vol = h('input.tp-vol', { type: 'range', min: 0, max: 100, value: Math.round((doc.volume !== undefined ? doc.volume : 1) * 100), title: 'Volume' });
@@ -558,7 +560,7 @@
         c.shown[i] = v;
         if (v >= c.hold[i] || now - c.holdAt[i] > 1200) { if (v >= c.hold[i]) { c.hold[i] = v; c.holdAt[i] = now; } else c.hold[i] = Math.max(v, c.hold[i] - dt * 0.6); }
         const sx = (1 - v).toFixed(3);
-        if (b.sx !== sx) { b.sx = sx; b.cover.style.transform = 'scaleX(' + sx + ')'; }
+        if (b.sx !== sx) { b.sx = sx; b.fill.style.clipPath = v < 0.005 ? 'inset(0 100% 0 0)' : 'inset(0 ' + (sx * 100).toFixed(1) + '% 0 0)'; }
         const hx = (c.hold[i] * 100).toFixed(1);
         if (b.hx !== hx) { b.hx = hx; b.peak.style.left = 'calc(' + hx + '% - 2px)'; b.peak.style.opacity = c.hold[i] > 0.02 ? '1' : '0'; }
       });
