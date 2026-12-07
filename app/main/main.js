@@ -454,7 +454,7 @@ function ipc() {
   const kickLib = () => { if (mirror) mirror.kick(); };
   h('save:doc', d => { store.saveDoc(d); kick(); if (d && d.scope === 'library') kickLib(); });
   h('delete:doc', (id, noBin) => { store.deleteDoc(id, noBin); kick(); kickLib(); });
-  h('save:playlist', p => { store.savePlaylist(p); kick(); });
+  h('save:playlist', (p, opts) => { if (store.savePlaylist(p, opts) === false) { log('refused to save a deleted playlist', p.name, p.id); return false; } kick(); return true; });
   h('delete:playlist', id => { store.deletePlaylist(id); kick(); });
   h('save:library', l => { store.saveLibrary(l); sendOut('library', l); kick(); kickLib(); });
   // The Library as real folders (Data\Library) - open it, check it, or catch up now

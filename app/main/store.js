@@ -148,7 +148,16 @@ class Store {
     if (d && !noBin) this.binPut('item', d, d.name);
     this.tombstone('docs/' + id + '.json'); try { fs.unlinkSync(this.p('docs', id + '.json')); } catch (e) {}
   }
-  savePlaylist(pl) { pl.modified = Date.now(); writeAtomic(this.p('playlists', pl.id + '.json'), JSON.stringify(pl)); }
+  // A deleted playlist stays deleted: a late save (from another window, a sync, a stale copy) can't bring it back.
+  // Restoring it from the Recycle bin clears the mark first.
+  savePlaylist(pl, opts) {
+    const rel = 'playlists/' + pl.id + '.json';
+    if (opts && opts.restore) this.untombstone(rel);
+    else if (this.isTombstoned(rel)) { if (this.onRefused) this.onRefused('playlist', pl); return false; }
+    pl.modified = Date.now(); writeAtomic(this.p('playlists', pl.id + '.json'), JSON.stringify(pl)); return true;
+  }
+  isTombstoned(rel) { try { return !!readJSON(this.p('deleted.json'), {})[rel]; } catch (e) { return false; } }
+  untombstone(rel) { const f = this.p('deleted.json'), t = readJSON(f, {}); if (t[rel]) { delete t[rel]; writeAtomic(f, JSON.stringify(t)); } }
   deletePlaylist(id, docs) {
     const pl = readJSON(this.p('playlists', id + '.json'), null);
     if (pl) this.binPut('playlist', Object.assign({}, pl, { __docs: docs || [] }), pl.name);

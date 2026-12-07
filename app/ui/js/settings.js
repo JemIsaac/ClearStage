@@ -733,7 +733,7 @@
         if (S.deletedPl) S.deletedPl.delete(d.id);
         const docs = d.__docs; delete d.__docs;
         if (!S.library.campuses.some(c => c.id === d.campus)) d.campus = S.campus || (S.library.campuses[0] || {}).id;
-        docsBack(docs); S.savePlaylist(d); break;
+        docsBack(docs); d.restoredAt = Date.now(); S.playlists[d.id] = d; bp.call('save:playlist', d, { restore: true }).catch(() => {}); S.emit('playlist'); break;
       }
       case 'template': { const docs = d.__docs; delete d.__docs; docsBack(docs); S.library.templates = S.library.templates || []; S.library.templates.push(d); S.saveLibrary(); break; }
       case 'workspace': { if (!S.library.campuses.some(c => c.id === d.id)) S.library.campuses.push(d); S.saveLibrary(); break; }

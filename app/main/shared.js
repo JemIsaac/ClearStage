@@ -494,16 +494,20 @@ class Shared {
       const lh = hashOf(lo), rh = hashOf(ro), last = st.items[key] || {};
       if (lh === rh) { if (lh) st.items[key] = { l: lh, r: rh }; else delete st.items[key]; continue; }
       const lChanged = lh !== (last.l || ''), rChanged = rh !== (last.r || '');
-      // Deleted on this PC?
-      if (!lo && last.l && localTomb(key) && kind !== 'workspace') {
+      // Deleted on this PC? (A deletion always wins: it's only undone by restoring from the Recycle bin,
+      // which clears the mark. Edits another PC made to a deleted playlist go to the bin there, not back here.)
+      // ...unless someone restored it from their Recycle bin after it was deleted here: then it comes back everywhere
+      if (!lo && localTomb(key) && ro && (ro.restoredAt || 0) > localTomb(key)) { this.store.untombstone(key.split('/')[0] + '/' + key.split('/')[1] + '.json'); this.applyLocal(kind, ro, patch); got++; st.items[key] = { l: rh, r: rh }; continue; }
+      if (!lo && localTomb(key) && kind !== 'workspace' && (last.l || kind === 'playlists' || (ro && (ro.modified || 0) <= localTomb(key)))) {
         if (!canEdit) { if (ro) { this.applyLocal(kind, ro, patch); got++; st.items[key] = { l: rh, r: rh }; } else delete st.items[key]; continue; }   // view only: put it back
         // Remove it from the shared folder too, unless another PC changed it after it was deleted here
-        if (ro && (!rChanged || (ro.modified || 0) <= localTomb(key))) { this.log('sync: deleted here, removing from the shared folder', wsId, key, ro.name); this.ownWriteAt = Date.now(); try { fs.unlinkSync(this.remoteFile(dir, key)); } catch (e) {} tombR[key] = Date.now(); tombChanged = true; sent++; }
+        if (ro && (kind === 'playlists' || !rChanged || (ro.modified || 0) <= localTomb(key))) { this.log('sync: deleted here, removing from the shared folder', wsId, key, ro.name); this.ownWriteAt = Date.now(); try { fs.unlinkSync(this.remoteFile(dir, key)); } catch (e) {} tombR[key] = Date.now(); tombChanged = true; sent++; }
         delete st.items[key]; continue;
       }
       // Deleted on another PC?
-      if (!ro && last.r && tombR[key] && kind !== 'workspace') {
-        if (lo && !lChanged) { this.log('sync: removed here (deleted on another PC)', wsId, key, lo.name); this.removeLocal(kind, lo, patch); got++; }
+      const restoredHere = lo && kind === 'playlists' && (lo.restoredAt || 0) > (tombR[key] || 0);   // restored after it was deleted elsewhere: send it back
+      if (!ro && tombR[key] && kind !== 'workspace' && !restoredHere && (last.r || kind === 'playlists')) {
+        if (lo && (!lChanged || kind === 'playlists')) { this.log('sync: removed here (deleted on another PC)', wsId, key, lo.name); this.removeLocal(kind, lo, patch); got++; }
         delete st.items[key]; continue;
       }
       let push;
@@ -576,7 +580,7 @@ class Shared {
   }
   removeLocal(kind, o, patch) {
     if (kind === 'docs') { this.store.binPut('item', o, o.name); try { fs.unlinkSync(this.store.p('docs', o.id + '.json')); } catch (e) {} patch.removeDocs.push(o.id); }
-    else if (kind === 'playlists') { this.store.binPut('playlist', Object.assign({}, o, { __docs: [] }), o.name); try { fs.unlinkSync(this.store.p('playlists', o.id + '.json')); } catch (e) {} patch.removePlaylists.push(o.id); }
+    else if (kind === 'playlists') { this.store.binPut('playlist', Object.assign({}, o, { __docs: [] }), o.name); this.store.tombstone('playlists/' + o.id + '.json'); try { fs.unlinkSync(this.store.p('playlists', o.id + '.json')); } catch (e) {} patch.removePlaylists.push(o.id); }
     else if (kind === 'folders') patch.removeFolders.push(o.id);
   }
   async copy(src, dst, onBytes) {
