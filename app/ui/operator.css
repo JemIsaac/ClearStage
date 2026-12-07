@@ -1506,3 +1506,18 @@ body.is-dragging iframe, body.is-dragging webview { pointer-events: none; }
 /* Editor: several things picked */
 .sel-box.multi { border-style: dashed; }
 .marquee { position: absolute; border: 1.5px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); z-index: 12; pointer-events: none; box-sizing: border-box; }
+/* Playlist picker: more room */
+.pk-pop { width: 400px; border-radius: 12px; }
+.pk-head { padding: 12px 14px; gap: 10px; }
+.pk-search { font-size: 14px; }
+.pk-list { padding: 6px; max-height: min(440px, 60vh); }
+.pk-row { padding: 10px 12px; gap: 12px; font-size: 13.5px; border-radius: 8px; }
+.pk-row + .pk-row { margin-top: 2px; }
+.pk-meta { font-size: 12px; }
+.pk-foot { padding: 12px 14px; gap: 10px; }
+.pk-foot .btn.small { padding: 6px 12px; }
+/* Menus: a little more room */
+.ctx { padding: 6px; border-radius: 10px; min-width: 220px; }
+.ctx-item { min-height: 32px; padding: 6px 14px 6px 10px; border-radius: 6px; }
+.ctx-sep { margin: 6px 8px; }
+.ctx-item.heading { min-height: 26px; padding-top: 6px; }
