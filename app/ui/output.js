@@ -647,9 +647,9 @@
       m.fastL = Math.max(m.fastL || 0, l); m.fastR = Math.max(m.fastR || 0, r);
       if (l > 0.003 || r > 0.003) m.heard = true;
     }
-    requestAnimationFrame(meterLoop);
   }
-  requestAnimationFrame(meterLoop);
+  // A steady timer rather than animation frames: frames stop when the output window is hidden or covered
+  setInterval(meterLoop, 15);
   function meterReading(el) {
     const m = el && meters.get(el); if (!m) return null;
     if (!m.ok) {

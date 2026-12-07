@@ -385,8 +385,15 @@
       const nsec = nx && nx.entryId ? S.sectionOf(nx.entryId).header : null;
       const nextNew = nsec && (!sec || nsec.id !== sec.id) && nsec.note ? nsec.name + ': ' + nsec.note : '';
       const nextText = [nextNew, ns && ns.notes ? ns.notes : ''].filter(Boolean).join('\n');
-      notes.appendChild(h('div.note-block.now' + (nowText ? '' : '.empty'), null, h('span.note-tag', null, 'Now'), h('span.note-text', null, nowText || 'No notes')));
-      if (nextText) notes.appendChild(h('div.note-block.next', null, h('span.note-tag', null, 'Next'), h('span.note-text', null, nextText)));
+      const nn = $('#nextNotes');
+      if (nn) {
+        // Separate places: this slide's notes in Notes, the next slide's beside its preview
+        notes.appendChild(h('div.note-text' + (nowText ? '' : '.empty'), null, nowText || 'No notes for this slide'));
+        nn.innerHTML = ''; nn.appendChild(h('div.note-text' + (nextText ? '' : '.empty'), null, nextText || (nd ? 'No notes' : '')));
+      } else {
+        notes.appendChild(h('div.note-block.now' + (nowText ? '' : '.empty'), null, h('span.note-tag', null, 'Now'), h('span.note-text', null, nowText || 'No notes')));
+        if (nextText) notes.appendChild(h('div.note-block.next', null, h('span.note-tag', null, 'Next'), h('span.note-text', null, nextText)));
+      }
     }
     renderExtras();
     renderTransport();
@@ -500,7 +507,7 @@
     const prev = c.info;
     c.info = info;
     if (!info) return;
-    info.at = performance.now();
+    info.at = performance.now(); c.infoAt = info.at;
     // Don't let small timing jitter make the time jump backwards
     if (prev && !info.paused && !prev.paused && prev.dur === info.dur) { const guess = prev.t + (info.at - prev.at) / 1000; if (info.t < guess && guess - info.t < 0.25) info.t = guess; }
     if (c.wasPaused !== !!info.paused) { c.wasPaused = !!info.paused; c.play.innerHTML = ''; c.play.appendChild(UI.icon(info.paused ? 'play' : 'pause', 20)); c.play.classList.toggle('paused', !!info.paused); }
@@ -540,11 +547,14 @@
         const r = '−' + UI.fmtTime(Math.max(0, info.dur - t)); if (c.remain.textContent !== r) c.remain.textContent = r;
       } else if (c.remain.textContent) c.remain.textContent = '';
       // Meters: jump up straight away, fall back smoothly; a peak mark holds for a moment
-      const stale = !c.fastAt || now - c.fastAt > 400;
+      // Nothing new from the output for a moment (stopped, paused, ended) means silence: the meters go blank
+      const stale = !c.fastAt || now - c.fastAt > 250, quiet = !c.infoAt || now - c.infoAt > 400;
+      if (stale && (quiet || !(info && info.meter && info.meter.ok))) c.lv = [0, 0];
       [c.mL, c.mR].forEach((b, i) => {
-        const target = (info && info.paused) || (stale && !(info && info.meter && info.meter.ok)) ? 0 : dbPct(c.lv[i] || 0);
+        const target = (info && info.paused) || (stale && quiet) ? 0 : dbPct(c.lv[i] || 0);
+        if (target === 0 && (info && info.paused)) { c.hold[i] = 0; }
         let v = c.shown[i];
-        v = target > v ? v + (target - v) * Math.min(1, dt * 40) : Math.max(target, v - dt * 0.9);
+        v = target > v ? target : Math.max(target, v - dt * 1.6);   // up at once, down quickly (about 85 dB a second)
         c.shown[i] = v;
         if (v >= c.hold[i] || now - c.holdAt[i] > 1200) { if (v >= c.hold[i]) { c.hold[i] = v; c.holdAt[i] = now; } else c.hold[i] = Math.max(v, c.hold[i] - dt * 0.6); }
         const sx = (1 - v).toFixed(3);
