@@ -1058,6 +1058,7 @@ app.whenReady().then(async () => {
     appDir: APP_DIR,
     getMediaDir: () => store.dataDir,
     getState: () => Object.assign({}, remoteSnapshot, { live: liveState.payload, output: lastOutputStatus }),
+    getStatus: () => lastOutputStatus || {},
     getPin: () => (store.settings.remote || {}).pin || '',
     getName: () => shared.pcName(),
     onCommand: cmd => { sendOp('remote:cmd', cmd); return { ok: true }; },

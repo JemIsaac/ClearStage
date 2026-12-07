@@ -44,8 +44,8 @@
       case 'logo': Live.act('logo'); break;
       case 'black': Live.act('black'); break;
       case 'test': Live.test(cmd.kind || null); break;
-      case 'media': Live.media(cmd.op); break;
-      case 'audio': Live.audio(cmd.op, cmd.seconds ? { seconds: cmd.seconds } : null); break;
+      case 'media': Live.media(cmd.op, tpArgs(cmd)); break;
+      case 'audio': Live.audio(cmd.op, tpArgs(cmd)); break;
       case 'spin': Live.spin(); break;
       case 'wheelReset': Live.resetWheel(); break;
       case 'restartTimer': Live.restartTimer(); break;
@@ -74,6 +74,8 @@
     }
     RB.push();
   }
+  // Numbers a phone may send with play/pause commands: jump to a time, skip, fade length
+  function tpArgs(c) { const o = {}; for (const k of ['t', 'by', 'seconds']) if (typeof c[k] === 'number' && isFinite(c[k])) o[k] = Math.max(-3600, Math.min(86400, c[k])); return o; }
   const $app = () => document.getElementById('app');
   S.on('playlist', RB.push); S.on('grid', RB.push); S.on('campus', RB.push);
 })();

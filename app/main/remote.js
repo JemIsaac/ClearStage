@@ -1,6 +1,7 @@
 // Phone / iPad remote: a tiny web server on the school network.
 //   GET  /                 the remote web app
 //   GET  /api/state        full snapshot (playlist, docs, live state)
+//   GET  /api/status       video / song times only (polled while something plays)
 //   GET  /api/events       Server-Sent Events stream of state changes
 //   POST /api/cmd          { action, ... } -> forwarded to the operator window
 //   GET  /media/<file>     media files (with byte-range support for video)
@@ -42,8 +43,8 @@ function lanList() {
 const lanAddresses = () => lanList().map(a => a.address);
 
 class RemoteServer {
-  constructor({ appDir, getMediaDir, getState, onCommand, getPin, getPhoneEnabled, getUO, onUO }) {
-    Object.assign(this, { appDir, getMediaDir, getState, onCommand, getPin, getPhoneEnabled: getPhoneEnabled || (() => true), getUO: getUO || (() => ({ allow: false })), onUO: onUO || (() => ({ ok: false })) });
+  constructor({ appDir, getMediaDir, getState, getStatus, onCommand, getPin, getPhoneEnabled, getUO, onUO }) {
+    Object.assign(this, { appDir, getMediaDir, getState, getStatus: getStatus || (() => ({})), onCommand, getPin, getPhoneEnabled: getPhoneEnabled || (() => true), getUO: getUO || (() => ({ allow: false })), onUO: onUO || (() => ({ ok: false })) });
     this.clients = new Set();
     this.uoClients = new Set();
     this.server = null;
@@ -144,6 +145,8 @@ class RemoteServer {
     if (p === '/api/peers') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ self: { name: this.getName ? this.getName() : 'ClearStage PC', url: 'http://' + ((lanList()[0] || {}).address || String(req.headers.host || '').replace(/:\d+$/, '')) + ':' + this.port + '/', pin: !!this.getPin() }, peers: this.getPeers ? this.getPeers() : [], names: this.getLocalNames ? this.getLocalNames() : [] })); }
     if (!this.authed(req)) { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end('{"error":"pin"}'); }
     if (p === '/api/state') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.getState())); }
+    // Just the video / song times (small): the remote asks for this every second while something plays
+    if (p === '/api/status') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.getStatus())); }
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
       res.write('retry: 1500\n\n');

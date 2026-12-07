@@ -125,11 +125,20 @@ Files · song from SongSelect · paste lyrics · Bible reading · blank slides �
 
 ## Phone / iPad remote
 
-Settings → Phone remote shows an address like `http://10.x.x.x:8765/`. Open it on a phone or iPad on the same network and add it to the home screen. From there you can:
-- see what's on screen, with big Next and Back buttons
-- tap any slide to show it, or long-press a slide to fix its text
-- use the clears, logo, black, audio and video controls
-- spin the wheel, show a Bible reading, put up a quick text slide, show test patterns
+Settings → Phone remote shows an address like `http://10.x.x.x:8765/`. Open it on a phone, iPad or another computer on the same network (on a phone or iPad, add it to the home screen). It arranges itself for each:
+- **Phone:** Live and Next at the top, big Back and Next at the bottom, and tabs for Slides, Playlist, Library, Live and More.
+- **iPad:** the playlist, Library, Live and More on the left; Live, Next and the slides on the right; Back and Next along the bottom.
+- **Computer:** playlist and Library on the left, slides in the middle, and Live, Next, notes and controls on the right. Keys: → or Space for next, ← for back, B for black, L for logo.
+
+Everything works the same in each:
+- tap any slide to show it; long-press (or right-click) a slide to fix its words
+- swipe the Live picture left or right to go forward or back; tap Next to go to the next slide
+- see the notes for the slide and section that's showing
+- Logo, Black and Clear (everything, or just the slide, video or music)
+- play, pause, skip and drag through videos and songs; spin the wheel; play games
+- search the Library and add or show songs and presentations
+- show a quick message, a Bible reading or a test pattern; change workspace or computer
+- a red dot on Live means something on screen has controls
 
 If phones can't connect, allow ClearStage through Windows Firewall on this PC (private networks).
 

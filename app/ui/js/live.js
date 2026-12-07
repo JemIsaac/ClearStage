@@ -318,7 +318,7 @@
   };
   Live.restartTimer = () => { if (S.live) Live.goLive(S.live.entryId, S.live.docId, S.live.index, { force: true }); };
 
-  Live.media = op => bp.call('output:cmd', { action: 'media', op });
+  Live.media = (op, extra) => bp.call('output:cmd', Object.assign({ action: 'media', op }, extra || {}));
   Live.audio = (op, extra) => bp.call('output:cmd', Object.assign({ action: 'audio', op }, extra || {}));
 
   // ---- A song that can't play ----
