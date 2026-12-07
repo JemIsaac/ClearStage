@@ -359,7 +359,7 @@
     if (kind === 'camera') { const c = await Insert.pickCamera(); if (!c) return; el = { id: M.uid('e'), kind: 'camera', x: 0, y: 0, w: 1920, h: 1080, deviceId: c.deviceId, sourceName: c.label, fit: 'fill' }; }
     if (kind === 'capture') { const c = await Insert.pickCapture(); if (!c) return; el = { id: M.uid('e'), kind: 'capture', x: 0, y: 0, w: 1920, h: 1080, sourceId: c.id, sourceName: c.name, fit: 'fit', snapshot: await Insert.snapshot(c.id) }; }
     if (kind === 'timer') el = M.newCountdown().slides[0].elements[0];
-    if (kind === 'wheel') { el = M.newWheel('', Plugins.DEFAULT_NAMES.slice()).slides[0].elements[0]; if (sl.elements.length) Object.assign(el, { x: 1920 - 860 - 80, y: 110, w: 860, h: 860 }); }  // on a slide with things already on it: a smaller wheel to the right
+    if (kind === 'wheel') { el = M.newWheel('', Plugins.DEFAULT_NAMES.slice()).slides[0].elements.find(e => e.kind === 'wheel'); if (sl.elements.length) Object.assign(el, { x: 1920 - 860 - 80, y: 110, w: 860, h: 860 }); }  // on a slide with things already on it: a smaller wheel to the right
     if (!el && Plugins.makeElement) el = Plugins.makeElement(kind);
     if (!el) return;
     snapshot();
@@ -461,7 +461,7 @@
   }
   // Layers: everything on the slide, top layer first. Click to select, drag or use the arrows to restack,
   // hide something without deleting it, or lock it so it can't be moved by accident.
-  const ICON = { text: 'text', image: 'image', video: 'film', shape: 'square', web: 'globe', camera: 'camera', capture: 'window', timer: 'timer', wheel: 'wheel', picker: 'users', ticker: 'ticker', game: 'trophy' };
+  const ICON = { text: 'text', image: 'image', video: 'film', shape: 'square', web: 'globe', camera: 'camera', capture: 'window', timer: 'timer', wheel: 'wheel', picker: 'users', ticker: 'ticker', game: 'trophy', backdrop: 'image' };
   const layerName = el => el.name || (el.kind === 'text' ? String(el.text || '').split('\n')[0].slice(0, 40) || 'Text' : (el.kind === 'image' || el.kind === 'video') && el.src ? String(el.src).replace(/^.*[\\/]/, '').replace(/^[0-9a-f]{8,}[-_]/i, '').replace(/\.[^.]+$/, '') || kindName(el) : kindName(el));
   function layersPanel(body) {
     const sl = slide(); if (!sl || !sl.elements.length) return;
@@ -491,7 +491,7 @@
     });
     body.appendChild(h('div.layers-box', null, h('div.layers-head', null, UI.icon('layers', 13), ' Layers', h('span.muted', null, 'top first')), list));
   }
-  const kindName = el => ({ text: 'Text', image: 'Image', video: 'Video', shape: 'Shape', web: 'Website', camera: 'Camera', capture: 'App / window', timer: 'Countdown', wheel: 'Wheel', picker: 'Name picker', ticker: 'Ticker', game: (window.BPGames && BPGames.TYPES[el.game] || {}).name || 'Game' })[el.kind] || 'Element';
+  const kindName = el => ({ text: 'Text', image: 'Image', video: 'Video', shape: 'Shape', web: 'Website', camera: 'Camera', capture: 'App / window', timer: 'Countdown', wheel: 'Wheel', picker: 'Name picker', ticker: 'Ticker', backdrop: 'Background', game: (window.BPGames && BPGames.TYPES[el.game] || {}).name || 'Game' })[el.kind] || 'Element';
 
   async function elementInspector(body, el) {
     if (el.kind === 'text' || el.kind === 'timer') {
@@ -570,6 +570,7 @@
     if (el.kind === 'wheel' || el.kind === 'picker') wheelFields(body, el);
     if (el.kind === 'ticker') tickerFields(body, el);
     if (el.kind === 'game') gameFields(body, el);
+    if (el.kind === 'backdrop') { backdropFields(body, el); return; }
     // Position (all)
     body.appendChild(h('div.ins-sep'));
     body.appendChild(h('div.grid4', null, num('X', el, 'x'), num('Y', el, 'y'), num('W', el, 'w', { min: 1 }), num('H', el, 'h', { min: 1 })));
@@ -604,8 +605,8 @@
       h('button.btn.small', { onclick: () => sizeTo(560, 'left') }, 'Small, left'))));
     const bg = slide().background || {};
     body.appendChild(field('Background', h('div.row-flex.wrap', null,
-      h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Background behind the wheel' }); if (!r) return; snapshot(); const b = slide().background = slide().background || { color: '#000000' }; b.media = r.file; b.kind = r.kind; b.scale = 'fill'; if (r.kind === 'video') b.loop = true; commit(); paintInspector(); } }, bg.media ? 'Change background…' : 'Add a background…'),
-      h('button.btn.small', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p) return; snapshot(); const b = slide().background = slide().background || { color: '#000000' }; b.media = await bp.call('media:copyIn', p); b.kind = M.kindOf(p); b.scale = 'fill'; if (b.kind === 'video') b.loop = true; commit(); paintInspector(); } }, 'From a file…'),
+      h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Background behind the wheel' }); if (!r) return; snapshot(); dropBackdrop(slide()); const b = slide().background = slide().background || { color: '#000000' }; b.media = r.file; b.kind = r.kind; b.scale = 'fill'; if (r.kind === 'video') b.loop = true; commit(); paintInspector(); } }, bg.media ? 'Change background…' : 'Add a background…'),
+      h('button.btn.small', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p) return; snapshot(); dropBackdrop(slide()); const b = slide().background = slide().background || { color: '#000000' }; b.media = await bp.call('media:copyIn', p); b.kind = M.kindOf(p); b.scale = 'fill'; if (b.kind === 'video') b.loop = true; commit(); paintInspector(); } }, 'From a file…'),
       bg.media || (bg.color && bg.color !== '#000000') ? h('button.btn.small', { onclick: () => { snapshot(); slide().background = { color: '#000000' }; commit(); paintInspector(); } }, 'None') : null)));
     // Copy it to other slides: linked copies share names and results, separate copies have their own
     const links = el.link ? S.linkedWheels(el.link).length : 0;
@@ -825,6 +826,23 @@
     body.appendChild(check('Reduced motion (no animations)', el, 'reducedMotion'));
   }
 
+  // The plugin's default background layer: colour and glow, or delete it to use the slide background.
+  function backdropFields(body, el) {
+    body.appendChild(h('p.hint', null, 'The plugin\'s starting look. Change it here, or delete it to use the slide background (a colour, photo or video) instead.'));
+    body.appendChild(color('Colour', el, 'fill', true));
+    body.appendChild(check('Moving glow', el, 'glow', () => paintInspector()));
+    if (el.glow) {
+      el.colors = el.colors && el.colors.length ? el.colors : ['#3d7bfd', '#e0457b', '#20b2aa'];
+      const row = h('div.row-flex.wrap');
+      el.colors.forEach((c, i) => { const inp = h('input.color', { type: 'color', value: c }); inp.addEventListener('change', () => { snapshot(); el.colors[i] = inp.value; commit(); }); row.appendChild(inp); });
+      body.appendChild(field('Glow colours', row));
+      body.appendChild(check('Reduced motion (glow stays still)', el, 'reducedMotion'));
+    }
+    body.appendChild(h('div.row-flex.wrap', null, h('button.btn.small.danger', { onclick: () => delEl(el) }, 'Delete background')));
+  }
+  // Picking a photo or video for the slide takes away a plugin Background layer, which would cover it.
+  const dropBackdrop = sl => { const n = sl.elements.length; sl.elements = sl.elements.filter(e => e.kind !== 'backdrop'); if (sl.elements.length !== n) { if (st.sel && !sl.elements.some(e => e.id === st.sel)) st.sel = null; toast('Removed the plugin background so the new one shows'); } };
+
   function tickerFields(body, el) {
     const ta = h('textarea.input', { rows: 6 }); ta.value = el.text || '';
     ta.addEventListener('change', () => { snapshot(); el.text = ta.value; commit(); });
@@ -840,10 +858,14 @@
 
   function slideInspector(body) {
     const sl = slide(); const bg = sl.background = sl.background || { color: '#000000' };
+    const cover = sl.elements.find(e => e.kind === 'backdrop' && !e.hidden);
+    if (cover) body.appendChild(h('div.row-flex.wrap', null, h('span.muted.small.grow', null, 'A plugin Background layer covers the slide background.'),
+      h('button.btn.small', { onclick: () => { st.sel = cover.id; st.tab = 'element'; paintCanvas(); paintInspector(); } }, 'Edit it'),
+      h('button.btn.small', { onclick: () => { snapshot(); sl.elements = sl.elements.filter(e => e !== cover); commit(); paintInspector(); } }, 'Remove it')));
     body.appendChild(color('Background colour', bg, 'color'));
     body.appendChild(h('div.row-flex.wrap', null,
-      h('button.btn.small', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p) return; snapshot(); bg.media = await bp.call('media:copyIn', p); bg.kind = M.kindOf(p); bg.scale = 'fill'; commit(); paintInspector(); } }, bg.media ? 'Change background…' : 'Background image / video…'),
-      h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Slide background' }); if (!r) return; snapshot(); bg.media = r.file; bg.kind = r.kind; bg.scale = 'fill'; if (r.kind === 'video') bg.loop = true; commit(); paintInspector(); } }, 'From collection…'),
+      h('button.btn.small', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p) return; snapshot(); dropBackdrop(sl); bg.media = await bp.call('media:copyIn', p); bg.kind = M.kindOf(p); bg.scale = 'fill'; commit(); paintInspector(); } }, bg.media ? 'Change background…' : 'Background image / video…'),
+      h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Slide background' }); if (!r) return; snapshot(); dropBackdrop(sl); bg.media = r.file; bg.kind = r.kind; bg.scale = 'fill'; if (r.kind === 'video') bg.loop = true; commit(); paintInspector(); } }, 'From collection…'),
       bg.media ? h('button.btn.small', { onclick: () => { snapshot(); delete bg.media; delete bg.kind; commit(); paintInspector(); } }, 'Remove') : null,
       h('button.btn.small', { onclick: () => { snapshot(); st.doc.slides.forEach(s => s.background = JSON.parse(JSON.stringify(bg))); commit(); toast('Background applied to all slides'); } }, 'Apply to all slides')));
     if (bg.media) {

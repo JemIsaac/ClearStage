@@ -219,7 +219,7 @@
             h('button.icon-btn.small', { title: 'Move down', disabled: i === cfg.order.length - 1, onclick: () => { R.move(id, 1); repaint(); } }, UI.icon('arrowDown', 13)),
             s.fixed ? h('span.muted.small', null, 'Always shown') : h('input.switch', { type: 'checkbox', role: 'switch', checked: !cfg.hidden.includes(id), title: 'Show or hide', onchange: e => { R.set(c => { c.hidden = e.target.checked ? c.hidden.filter(x => x !== id) : c.hidden.concat(id); }); } })));
         });
-        p.appendChild(card('rightpanel', 'Control panel', 'The panel on the right while presenting. Sections stay in place; drag the line under Notes or Live tools to resize them.',
+        p.appendChild(card('rightpanel', 'Control panel', 'The panel on the right while presenting. Sections stay in place; drag the line under Notes to resize it. Live tools grows to fit its controls.',
           rows,
           field('Next preview size', UI.seg([['small', 'Small'], ['half', 'Half'], ['large', 'Large']], cfg.nextSize, v => R.set(c => { c.nextSize = v; }))),
           field('Notes text size', UI.seg([['small', 'Small'], ['normal', 'Normal'], ['large', 'Large'], ['huge', 'Extra large']], cfg.noteSize, v => R.set(c => { c.noteSize = v; }))),

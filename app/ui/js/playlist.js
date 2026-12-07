@@ -261,6 +261,9 @@
     const pl = S.playlist(); if (!pl) return;
     const name = await ask('Template name', pl.name.replace(/\s+–\s+.*$/, ''), { ok: 'Next' });
     if (!name || !name.trim()) return;
+    const key = name.trim().toLowerCase();
+    const existing = S.library.templates.find(t => t.name.trim().toLowerCase() === key);
+    if (existing && !(await confirmBox('Replace “' + existing.name + '”?', 'A template with this name already exists. The old one goes to the Recycle bin.', 'Replace'))) return;
     const withMedia = await new Promise(resolve => {
       UI.modal('Save “' + name.trim() + '” as a template', body => {
         body.appendChild(h('p', null, 'Do you want the template to include the slides, photos, videos and songs in this playlist?'));
@@ -279,9 +282,19 @@
       const copy = S.cloneDoc(d, { scope: 'template' }); S.saveDoc(copy);
       entries.push({ type: 'doc', docId: copy.id });
     }
-    S.library.templates.push({ id: BPModel.uid('tpl'), name: name.trim(), withMedia, entries, created: Date.now() });
+    const tpl = { id: BPModel.uid('tpl'), name: name.trim(), withMedia, entries, created: Date.now() };
+    const at = existing ? S.library.templates.indexOf(existing) : -1;
+    if (at >= 0) { await binTemplate(existing); S.library.templates.splice(at, 0, tpl); } // keeps its place in the list
+    else S.library.templates.push(tpl);
     S.saveLibrary();
-    toast('Template saved' + (withMedia ? ' with media' : ''));
+    toast((at >= 0 ? 'Template replaced' : 'Template saved') + (withMedia ? ' with media' : ''));
+  };
+  // Moves a template (and its own copies of media) to the Recycle bin and takes it out of the list.
+  const binTemplate = async t => {
+    const docs = t.entries.filter(e => e.type === 'doc' && S.docs[e.docId] && S.docs[e.docId].scope === 'template').map(e => S.docs[e.docId]);
+    await S.binPut('template', Object.assign({}, t, { __docs: docs }), t.name);
+    docs.forEach(d => S.deleteDoc(d.id, true));
+    S.library.templates = S.library.templates.filter(x => x !== t);
   };
   P.manageTemplates = () => {
     UI.modal('Templates', (body) => {
@@ -295,10 +308,7 @@
             h('button.btn.small', { onclick: async () => { const v = await ask('Rename template', t.name); if (v && v.trim()) { t.name = v.trim(); S.saveLibrary(); paint(); } } }, 'Rename'),
             h('button.btn.small.danger', { onclick: async () => {
               if (!(await confirmBox('Delete template “' + t.name + '”?', 'It goes to the Recycle bin for 30 days.', 'Move to Recycle bin', true))) return;
-              const docs = t.entries.filter(e => e.type === 'doc' && S.docs[e.docId] && S.docs[e.docId].scope === 'template').map(e => S.docs[e.docId]);
-              await S.binPut('template', Object.assign({}, t, { __docs: docs }), t.name);
-              docs.forEach(d => S.deleteDoc(d.id, true));
-              S.library.templates = S.library.templates.filter(x => x !== t); S.saveLibrary(); paint();
+              await binTemplate(t); S.saveLibrary(); paint();
             } }, 'Delete')));
         }
       };

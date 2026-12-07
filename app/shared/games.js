@@ -97,6 +97,13 @@
     mk('div', 'position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(0,0,0,.42) 100%)', b);
   }
 
+  // The Background layer (element kind 'backdrop'): a colour plus, optionally, the same moving glow.
+  G.drawBackdrop = (box, el, opts) => {
+    box.style.overflow = 'hidden';
+    box.style.background = el.fill || 'transparent'; // no colour = just the glow, over the slide background
+    if (el.glow) backdrop(box, Object.assign({}, el, { backdrop: true }), opts || {}, el.colors && el.colors.length ? el.colors : null);
+  };
+
   // ---------- slot-machine reel (random number, random letter) ----------
   function reel(parent, symbols, fs, w, reps) {
     reps = reps || 4;
