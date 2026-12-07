@@ -79,6 +79,9 @@ const defaultPort = () => (INSTANCE && INSTANCE.remotePort) || 8765;
 // Let ClearStage's own pages treat its media files as their own, so video thumbnails and the
 // sound meters can read them. Websites shown inside ClearStage are not affected.
 app.commandLine.appendSwitch('allow-file-access-from-files');
+// Windows hands videos straight to the graphics card ("overlays"). Screen capture can't see those, so the
+// Live preview (a capture of the output window) flashed black every few seconds on video slides.
+if (process.platform === 'win32') app.commandLine.appendSwitch('disable-direct-composition-video-overlays');
 let store, importer, bible, remote, ub, shared, mirror, libBackup, uo, sessionTimer = null;
 let uoController = null, uoLive = null, uoBlocked = null, lastOut = null, uoOutputOff = false;   // lastOut: whatever the screens show now (from this PC or the other one)   // universal output: another PC using THIS PC's screens
 let updateInfo = null, forceClose = false;
