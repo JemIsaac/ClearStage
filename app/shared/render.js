@@ -16,6 +16,29 @@
 
   function css(el, o) { for (const k in o) el.style[k] = o[k]; return el; }
   function mk(tag, cls, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
+  // Thumbnails of videos: grab one still frame per video and show it as a picture.
+  // A <video> in a thumbnail blanks for a moment every time the grid redraws or moves it; a picture doesn't.
+  const stills = new Map();
+  function stillVideo(parent, url, t, style) {
+    const key = url + '#' + t;
+    const asImg = src => { const i = mk('img', null, null); i.src = src; i.draggable = false; css(i, style); return i; };
+    if (stills.has(key)) { const i = asImg(stills.get(key)); parent.appendChild(i); return i; }
+    const v = mk('video', null, parent); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url + '#t=' + t; css(v, style);
+    const grab = () => {
+      if (!v.videoWidth) return;
+      try {
+        const w = Math.min(640, v.videoWidth), c = document.createElement('canvas');
+        c.width = w; c.height = Math.round(w * v.videoHeight / v.videoWidth);
+        c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+        const src = c.toDataURL('image/jpeg', .82);
+        stills.set(key, src); if (stills.size > 300) stills.delete(stills.keys().next().value);
+        const i = asImg(src); if (v.__look) css(i, v.__look); i.onload = () => { if (v.parentNode) v.replaceWith(i); v.removeAttribute('src'); v.load(); };
+      } catch (e) { /* can't read this video's pixels: keep the video */ }
+    };
+    v.addEventListener('seeked', grab, { once: true });
+    v.addEventListener('loadeddata', () => { if (Math.abs(v.currentTime - t) < .25 || v.duration < t) grab(); }, { once: true });
+    return v;
+  }
   const fitMap = { fit: 'contain', fill: 'cover', stretch: 'fill' };
 
   function fmtTime(sec) {
@@ -260,6 +283,7 @@
         break;
       }
       case 'video': {
+        if (!opts.live) { stillVideo(box, mediaUrl(el.src), el.inPoint || 1, { width: '100%', height: '100%', objectFit: fitMap[el.fit] || 'contain', display: 'block' }); break; }
         const v = mk('video', null, box);
         v.src = mediaUrl(el.src) + (opts.live ? '' : '#t=' + (el.inPoint || 1));
         v.muted = !opts.live || !!el.muted || !!opts.muted; v.loop = !!el.loop; v.playsInline = true; v.preload = opts.live ? 'auto' : 'metadata';
@@ -394,12 +418,15 @@
       const holder = mk('div', 'bp-bg', stage);
       css(holder, { position: 'absolute', inset: '0' });
       let m;
-      if (kind === 'video') {
+      if (kind === 'video' && !opts.live) {
+        m = stillVideo(holder, mediaUrl(bg.media), 1, {});
+      } else if (kind === 'video') {
         m = mk('video', null, holder); m.src = mediaUrl(bg.media) + (opts.live ? '' : '#t=1'); m.muted = true; m.loop = !!bg.loop; m.playsInline = true; m.preload = opts.live ? 'auto' : 'metadata';
         if (opts.live) { m.autoplay = true; m.play && m.play().catch(() => {}); }
       } else { m = mk('img', null, holder); m.src = mediaUrl(bg.media); m.draggable = false; }
-      css(m, { width: '100%', height: '100%', objectFit: fitMap[bg.scale] || 'cover', display: 'block' });
-      if (bg.blur) m.style.filter = `blur(${bg.blur}px)`;
+      const look = { width: '100%', height: '100%', objectFit: fitMap[bg.scale] || 'cover', display: 'block' };
+      if (bg.blur) look.filter = `blur(${bg.blur}px)`;
+      css(m, look); if (m.tagName === 'VIDEO' && !opts.live) m.__look = look;
       if (bg.dim) { const d = mk('div', null, holder); css(d, { position: 'absolute', inset: '0', background: `rgba(0,0,0,${bg.dim})` }); }
     }
   }
@@ -421,6 +448,12 @@
       return;
     }
     let m;
+    const docLook = { position: 'absolute', inset: '0', width: '100%', height: '100%', objectFit: fitMap[doc.scale] || 'contain', display: 'block' };
+    if (doc.kind === 'video' && !opts.live) {
+      if (doc.thumb && opts.thumbUrl) { m = mk('img', null, stage); m.src = opts.thumbUrl(doc.thumb); m.draggable = false; css(m, docLook); }
+      else stillVideo(stage, mediaUrl(doc.file), doc.inPoint || 1, docLook);
+      return;
+    }
     if (doc.kind === 'video') {
       m = mk('video', null, stage); m.src = mediaUrl(doc.file) + (opts.live ? '' : '#t=' + (doc.inPoint || 1)); m.playsInline = true;
       m.preload = opts.live ? 'auto' : 'metadata'; m.muted = !opts.live || !!opts.muted; m.loop = !!doc.loop;
