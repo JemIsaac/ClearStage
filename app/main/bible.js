@@ -59,6 +59,7 @@ class Bible {
     this.kjv = null;
     this.cacheFile = path.join(this.dir, 'cache.json');
     try { this.cache = JSON.parse(fs.readFileSync(this.cacheFile, 'utf8')); } catch (e) { this.cache = {}; }
+    try { this.migrateCache(); } catch (e) {}
   }
   saveCache() { try { fs.writeFileSync(this.cacheFile, JSON.stringify(this.cache)); } catch (e) {} }
 
@@ -143,6 +144,9 @@ class Bible {
     const tr = translation || (this.getSettings().bible || {}).translation || 'KJV';
     const key = tr + '|' + R.label(ref);
     if (this.cache[key]) return this.cache[key];
+    // Already have every verse this asks for from earlier lookups (e.g. James 2 then James 2:1-5)? No new call.
+    const saved = tr !== 'KJV' && this.fromSaved(tr, ref);
+    if (saved) return { reference: R.label(ref), translation: tr, verses: saved };
     let verses;
     if (tr === 'KJV') verses = await this.fromKjv(ref);
     else if (tr === 'ESV') verses = await this.fromEsv(ref);
@@ -150,8 +154,51 @@ class Bible {
     else verses = await this.fromApiBible(ref, tr);
     if (!verses.length) throw new Error('No verses found for ' + R.label(ref) + '.');
     const out = { reference: R.label(ref), translation: tr, verses };
-    if (tr !== 'KJV') { this.cache[key] = out; this.saveCache(); }
+    if (tr !== 'KJV') { this.remember(tr, ref, verses); this.saveCache(); }
     return out;
+  }
+
+  // ---- Saved verses: every passage looked up is kept verse by verse, so later lookups that fall
+  // inside it (or across several earlier ones) are answered without asking the Bible service again.
+  // this.cache.__v[translation][BOOK][chapter] = { v: { verse: text }, have: [[from, to], ...] }  (to 999 = end of chapter)
+  spans(ref) {
+    const out = [], last = ref.endChapter || ref.chapter;
+    for (let ch = ref.chapter; ch <= last; ch++) out.push({ ch, from: ch === ref.chapter ? (ref.verse || 1) : 1, to: ch === last && ref.endVerse ? ref.endVerse : 999 });
+    return out;
+  }
+  remember(tr, ref, verses) {
+    const all = this.cache.__v || (this.cache.__v = {});
+    const book = ((all[tr] || (all[tr] = {}))[ref.code]) || (all[tr][ref.code] = {});
+    for (const sp of this.spans(ref)) {
+      const c = book[sp.ch] || (book[sp.ch] = { v: {}, have: [] });
+      for (const x of verses) if (x.ch === sp.ch && x.v >= sp.from && x.v <= sp.to) c.v[x.v] = x.text;
+      c.have.push([sp.from, sp.to]);
+      c.have.sort((a, b) => a[0] - b[0]);
+      const merged = [];
+      for (const r of c.have) { const m = merged[merged.length - 1]; if (m && r[0] <= m[1] + 1) m[1] = Math.max(m[1], r[1]); else merged.push(r.slice()); }
+      c.have = merged;
+    }
+  }
+  fromSaved(tr, ref) {
+    const book = ((this.cache.__v || {})[tr] || {})[ref.code]; if (!book) return null;
+    const out = [];
+    for (const sp of this.spans(ref)) {
+      const c = book[sp.ch];
+      if (!c || !c.have.some(r => r[0] <= sp.from && r[1] >= sp.to)) return null;
+      for (const v of Object.keys(c.v).map(Number).sort((a, b) => a - b)) if (v >= sp.from && v <= sp.to) out.push({ ch: sp.ch, v, text: c.v[v] });
+    }
+    return out.length ? out : null;
+  }
+  // Passages saved the old way (one entry per reference) become saved verses too
+  migrateCache() {
+    let n = 0;
+    for (const k of Object.keys(this.cache)) {
+      if (k === '__v') continue;
+      const e = this.cache[k], tr = k.split('|')[0], ref = e && R.parse(e.reference || k.slice(tr.length + 1));
+      if (ref && e.verses) this.remember(tr, ref, e.verses);
+      delete this.cache[k]; n++;
+    }
+    if (n) this.saveCache();
   }
 
   async fromKjv(ref) {
