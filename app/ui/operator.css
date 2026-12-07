@@ -1560,3 +1560,5 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .rp-idle-meter { flex-basis: 100%; display: grid; gap: 3px; }
 .rp-idle-meter i { display: block; height: 4px; border-radius: 2px; background: var(--line); }
 .rp-media #transport:empty, .rp-tools #liveExtras:empty { display: none; }
+/* Drag-a-box selection in the main area */
+.grid-band { position: fixed; z-index: 150; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); border-radius: 3px; pointer-events: none; }

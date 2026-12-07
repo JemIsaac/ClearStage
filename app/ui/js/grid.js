@@ -765,8 +765,62 @@
     // letting go on empty space in this area.
     // Clicking empty space (not a slide, heading or button) clears what's picked
     const area = grid.closest('.center') || grid.parentElement || grid;
+    const BLANK_SKIP = '.thumb, .doc-head, .grid-sec, .lib-row-head, button, input, select, textarea, a, .ctx, .title-name, .crumbs, .crumb, [contenteditable], .center-head';
+    // Drag a box on empty space to pick everything it touches, like the Windows desktop (Ctrl / Shift adds to what's picked)
+    let bandJustDone = false;
+    area.addEventListener('mousedown', e => {
+      if (e.button !== 0 || e.target.closest(BLANK_SKIP)) return;
+      const scroller = grid.closest('.grid-scroll') || (getComputedStyle(grid).overflowY !== 'visible' ? grid : grid.parentElement);
+      const x0 = e.clientX, y0 = e.clientY, st0 = scroller.scrollTop, add = e.ctrlKey || e.shiftKey || e.metaKey;
+      let band = null, lastY = y0, lastX = x0, raf = null;
+      const before = { slides: Select.slides ? { docId: Select.slides.docId, idx: new window.Set(Select.slides.idx), anchor: Select.slides.anchor } : null, extra: new Map([...Select.extra].map(([k, v]) => [k, new window.Set(v)])), media: new window.Set(Select.mediaPicked), lib: new window.Set(window.Library ? Library.picked : []) };
+      const paint = () => {
+        const dy = scroller.scrollTop - st0;
+        const L = Math.min(x0, lastX), R = Math.max(x0, lastX), T = Math.min(y0 - dy, lastY), B = Math.max(y0 - dy, lastY);
+        Object.assign(band.style, { left: L + 'px', top: T + 'px', width: (R - L) + 'px', height: (B - T) + 'px' });
+        const hits = [...grid.querySelectorAll('.thumb[data-doc]')].filter(t => { const r = t.getBoundingClientRect(); return r.left < R && r.right > L && r.top < B && r.bottom > T; });
+        const lib = hits.filter(t => t.classList.contains('lib-tile'));
+        if (lib.length && window.Library) {
+          Library.picked = new window.Set([...(add ? before.lib : []), ...lib.map(t => t.dataset.doc)]); Library.paintPicked();
+        } else {
+          const groups = new Map(), media = new window.Set(add ? before.media : []);
+          if (add) { if (before.slides) groups.set(before.slides.docId, new window.Set(before.slides.idx)); for (const [k, v] of before.extra) groups.set(k, new window.Set([...(groups.get(k) || []), ...v])); }
+          for (const t of hits) {
+            if (!t.dataset.entry) continue;
+            const d = S.docs[t.dataset.doc]; if (!d) continue;
+            if (d.type === 'media') { media.add(t.dataset.entry); continue; }
+            if (!groups.has(d.id)) groups.set(d.id, new window.Set()); groups.get(d.id).add(+t.dataset.index);
+          }
+          const first = [...groups.keys()][0];
+          Select.extra = new Map([...groups].filter(([k]) => k !== first));
+          Select.mediaPicked = media;
+          Select.slides = first ? { docId: first, idx: groups.get(first), anchor: [...groups.get(first)][0] } : (media.size ? { docId: '', idx: new window.Set(), anchor: null } : null);
+          Select.panel = 'grid';
+          Select.paintSlides();
+        }
+      };
+      const tick = () => {
+        // Scroll when the box reaches the top or bottom edge
+        const r = scroller.getBoundingClientRect();
+        const sp = lastY < r.top + 40 ? -(r.top + 40 - lastY) / 3 : lastY > r.bottom - 40 ? (lastY - (r.bottom - 40)) / 3 : 0;
+        if (sp) { scroller.scrollTop += sp; paint(); }
+        raf = requestAnimationFrame(tick);
+      };
+      const mv = ev => {
+        lastX = ev.clientX; lastY = ev.clientY;
+        if (!band) { if (Math.abs(lastX - x0) + Math.abs(lastY - y0) < 6) return; band = h('div.grid-band'); document.body.appendChild(band); raf = requestAnimationFrame(tick); getSelection && getSelection().removeAllRanges(); }
+        ev.preventDefault(); paint();
+      };
+      const up = () => {
+        window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up);
+        if (raf) cancelAnimationFrame(raf);
+        if (band) { band.remove(); bandJustDone = true; setTimeout(() => { bandJustDone = false; }, 0); }
+      };
+      window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+    });
     area.addEventListener('click', e => {
-      if (e.target.closest('.thumb, .doc-head, .grid-sec, .lib-row-head, button, input, select, textarea, a, .ctx, .title-name, .crumbs, .crumb, [contenteditable]')) return;
+      if (bandJustDone) return;
+      if (e.target.closest(BLANK_SKIP)) return;
       if (e.ctrlKey || e.shiftKey || e.metaKey) return;
       Select.clearAll();
     });
