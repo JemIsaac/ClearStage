@@ -1581,3 +1581,10 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .rp-set-row:first-child { border-top: 0; }
 .rp-set-row .switch, .rp-set-row .muted { justify-self: end; }
 .rp-set-row .muted.small { white-space: nowrap; font-size: 12px; }
+
+/* API keys: dots, with an eye button to show them */
+.secret { position: relative; flex: 1; min-width: 0; display: flex; }
+.secret > .input { flex: 1; min-width: 0; padding-right: 40px; }
+.secret > .input[type=password] { letter-spacing: .12em; }
+.secret-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; color: var(--muted); }
+.secret-eye.on { color: var(--fg); }

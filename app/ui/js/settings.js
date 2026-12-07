@@ -359,7 +359,7 @@
       const b = Object.assign({}, S.settings.bible);
       const setB = patch => save({ bible: Object.assign({}, S.settings.bible, patch) });
       let list = [];
-      try { list = await bp.call('bible:translations'); } catch (e) {}
+      try { list = (await bp.call('bible:translations')) || []; } catch (e) {}
       const kjv = list.find(t => t.id === 'KJV');
       p.appendChild(card('translation', 'Bible translation', 'Add a translation after a reference to switch, e.g. “Jn 3:16 ESV”.',
         field('Default translation', select(list.map(t => [t.id, t.id + ' — ' + t.name + (t.ready ? '' : ' (needs ' + t.needs + ')')]), b.translation || 'KJV', v => setB({ translation: v }))),
@@ -369,6 +369,12 @@
       // ---- NIV and other translations through API.Bible (free for non-commercial use, like a school) ----
       const ids = Object.assign({}, b.apiBibleIds);
       const nivReady = !!(b.apiBibleKey && ids.NIV);
+      // Keys show as dots; the eye button shows them while you check one
+      const secret = inp => {
+        inp.type = 'password'; inp.autocomplete = 'off'; inp.spellcheck = false;
+        const eye = h('button.icon-btn.secret-eye', { type: 'button', title: 'Show key', onclick: () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; eye.title = show ? 'Hide key' : 'Show key'; eye.classList.toggle('on', show); } }, UI.icon('eye', 16));
+        return h('div.secret', null, inp, eye);
+      };
       const ab = h('input.input', { value: b.apiBibleKey || '', placeholder: 'Paste your API.Bible key here' });
       const found = h('div.bib-found');
       const listBibles = async () => {
@@ -404,7 +410,7 @@
           h('li', null, 'Create an app, choose the ', h('b', null, 'NIV'), ' as one of your Bibles, and copy your API key.'),
           h('li', null, 'Paste the key below and press ', h('b', null, 'Connect'), '.'));
           return nivReady ? h('details', null, h('summary', null, 'How to set it up'), steps) : steps; })(),
-        h('div.row-flex', null, ab, h('button.btn.primary', { onclick: listBibles }, nivReady ? 'Check again' : 'Connect')),
+        h('div.row-flex', null, secret(ab), h('button.btn.primary', { onclick: listBibles }, nivReady ? 'Check again' : 'Connect')),
         found,
         h('p.hint', null, 'Passages are saved after first use, so they work offline.'));
       p.appendChild(nivCard);
@@ -438,7 +444,7 @@
       const esv = h('input.input', { value: b.esvKey || '', placeholder: 'Paste your ESV API key' }); esv.addEventListener('change', () => setB({ esvKey: esv.value.trim() }));
       const idField = tr => { const i = h('input.input', { value: ids[tr] || '', placeholder: 'Found automatically' }); i.addEventListener('change', () => { const cur = Object.assign({}, S.settings.bible.apiBibleIds); cur[tr] = i.value.trim(); if (!cur[tr]) delete cur[tr]; setB({ apiBibleIds: cur }); }); return field(tr + ' Bible ID', i); };
       p.appendChild(card('keys', 'Other Bible keys', null,
-        field('ESV API key', esv, 'Free from api.esv.org.'),
+        field('ESV API key', secret(esv), 'Free from api.esv.org.'),
         h('details.remote-more', null, h('summary', null, 'Bible IDs (advanced)'), h('div.grid2', null, idField('NIV'), idField('NKJV')))));
       p.appendChild(card('verses', 'Verses per slide', null, field('Verses on each Bible slide', num(b.versesPerSlide || 1, v => setB({ versesPerSlide: v || 1 }), { min: 1, max: 4 }))));
     },
