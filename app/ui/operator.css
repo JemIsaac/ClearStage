@@ -1593,3 +1593,11 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 /* "No output" beside the Live heading */
 .out-off-tag { margin-left: 4px; padding: 1px 7px; border-radius: 99px; font-size: 11px; font-weight: 500; color: var(--muted); background: rgba(255,255,255,.06); border: 1px solid var(--line2); cursor: help; white-space: nowrap; }
 .out-off-tag[hidden] { display: none; }
+
+/* A submenu sits inside the row that opened it: don't let that row's hover colours spill into it */
+.ctx.sub { color: var(--fg); }
+.ctx-item:hover > .ctx.sub .ctx-item:not(:hover) .ctx-hint { color: var(--dim); }
+.ctx-item:hover > .ctx.sub .ctx-item:not(:hover) .ctx-check { color: inherit; }
+.ctx-item:hover > .ctx.sub .ctx-item.danger:not(:hover) { color: #ff8c8c; }
+.ctx-item:hover > .ctx.sub .ctx-item.heading:not(:hover) { color: var(--dim); }
+.ctx-item:hover > .ctx.sub .ctx-item:not(:hover):not(.danger) .ctx-ico { color: var(--muted); }
