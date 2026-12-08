@@ -176,7 +176,7 @@ kbd, .kbd { font-family: var(--mono); font-size: 12px; background: var(--panel2)
 .notes { background: var(--panel2); border: 1px solid var(--line); border-radius: var(--r-sm); padding: 8px 10px; min-height: 60px; white-space: pre-wrap; font-size: 13px; user-select: text; }
 
 /* ---------- Modals, menus, toast ---------- */
-.modal-back { position: fixed; inset: 0; background: rgba(5,8,14,.6); display: grid; place-items: center; z-index: 100; backdrop-filter: blur(2px); }
+.modal-back { position: fixed; inset: 0; background: rgba(5,8,14,.68); display: grid; place-items: center; z-index: 100; }
 .modal { background: var(--panel); border: 1px solid var(--line2); border-radius: 12px; width: min(520px, 94vw); max-height: 88vh; display: flex; flex-direction: column; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
 .modal.wide { width: min(960px, 96vw); height: min(720px, 90vh); }
 .modal-head { display: flex; align-items: center; padding: 12px 14px 10px 18px; border-bottom: 1px solid var(--line); }
@@ -625,7 +625,7 @@ label.check.inline input { margin-top: 0; }
 .instance-badge { position: fixed; top: 6px; left: 50%; transform: translateX(-50%); z-index: 400; pointer-events: none; background: #e0a030; color: #1b1405; font: 700 10.5px/1 system-ui, sans-serif; letter-spacing: .08em; padding: 4px 9px; border-radius: 999px; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
 
 /* ---------- First-run setup ---------- */
-.setup-back { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 24px; background: rgba(6,8,12,.72); backdrop-filter: blur(6px); opacity: 0; transition: opacity .2s; }
+.setup-back { position: fixed; inset: 0; z-index: 300; display: grid; place-items: center; padding: 24px; background: rgba(6,8,12,.8); opacity: 0; transition: opacity .2s; }
 .setup-back.show { opacity: 1; }
 .setup-card { position: relative; display: grid; grid-template-columns: 200px minmax(0,1fr); width: min(900px, 100%); height: min(600px, calc(100vh - 48px)); background: var(--panel); border: 1px solid var(--line2); border-radius: 14px; box-shadow: 0 30px 80px rgba(0,0,0,.55); overflow: hidden; transform: translateY(8px) scale(.99); transition: transform .2s; }
 .setup-back.show .setup-card { transform: none; }
