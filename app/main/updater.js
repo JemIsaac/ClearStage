@@ -32,9 +32,6 @@ class Updater {
   }
   async _check() {
     if (!this.repo || !/^[\w.-]+\/[\w.-]+$/.test(this.repo)) return this.info = { available: false, current: this.current, reason: 'no-repo' };
-    if (this.info.ready && this.info.version && newer(this.info.version, this.current)) {
-      if (fs.existsSync(path.join(this.info.source, 'app', 'setup', 'install.ps1'))) return this.info;   // already downloaded
-    }
     const res = await this.fetch(this.base() + '/latest/download/latest.json', { cache: 'no-store' });
     if (res.status === 404) return this.info = { available: false, current: this.current, checkedAt: Date.now() };   // no releases yet
     if (!res.ok) throw new Error('GitHub answered ' + res.status);
@@ -43,6 +40,9 @@ class Updater {
     if (!VERSION.test(version)) throw new Error('The latest release has no version number');
     const info = { available: newer(version, this.current), ready: false, version, current: this.current, notes: String(meta.notes || '').slice(0, 2000), checkedAt: Date.now(), page: this.base() + '/tag/v' + version };
     if (!info.available) return this.info = info;
+    // Already downloaded this exact version: nothing more to fetch. (An older download waiting to install is
+    // replaced by the newest one, so a PC several versions behind goes straight to the latest.)
+    if (this.info.ready && this.info.version === version && this.info.source && fs.existsSync(path.join(this.info.source, 'app', 'setup', 'install.ps1'))) return this.info;
     this.info = Object.assign(info, { downloading: true });
     const zipName = path.basename(String(meta.zip || ('ClearStage-' + version + '.zip')));
     info.source = await this.download(version, zipName, meta.sha256);
