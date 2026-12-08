@@ -1372,7 +1372,7 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .row.header, #library .row.lib-heading { min-height: 30px; margin-top: 10px; gap: 8px; }
 .row.header::before, #library .row.lib-heading::before { width: 8px; height: 8px; align-self: center; border-radius: 50%; margin-left: 0; flex: none; background: var(--hc); }
 .row.header .hname, #library .row.lib-heading .name { flex: 0 1 auto; letter-spacing: .02em; }
-.row.header::after, #library .row.lib-heading::after { content: ''; flex: 1 1 16px; min-width: 16px; height: 1px; order: 1; background: color-mix(in srgb, var(--hc) 45%, var(--line2)); }
+.row.header::after, #library .row.lib-heading::after { content: ''; flex: 1 1 16px; min-width: 16px; height: 2px; border-radius: 1px; order: 1; background: color-mix(in srgb, var(--hc) 45%, var(--line2)); }
 .row.header .badge, .row.header .count { order: 2; }
 .row.header .hname { font-size: 12.5px; font-weight: 600; color: var(--fg); }
 #library .row.lib-heading .name { font-size: 11.5px; font-weight: 600; color: var(--muted); text-transform: none; }
@@ -1380,7 +1380,7 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .row.sep .sepline, #library .row.lib-divider .sepline { height: 1px; background: var(--line2); }
 /* Main area: the same language, bigger */
 .grid-sec { border-bottom: 0; padding-bottom: 0; gap: 10px; margin: 26px 0 12px; }
-.grid-sec::after { content: ''; flex: 1; height: 1px; background: color-mix(in srgb, var(--hc) 50%, var(--line2)); }
+.grid-sec::after { content: ''; flex: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--hc) 50%, var(--line2)); }
 .grid-sec .sec-chip { display: inline-flex; align-items: center; gap: 9px; padding: 2px 0; background: none; border: 0; border-radius: 0; font-size: 15px; font-weight: 600; color: var(--fg); }
 .grid-sec .sec-chip::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--hc); flex: none; }
 .grid-sec.sel .sec-chip { background: none; color: var(--hc); }
