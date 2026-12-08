@@ -527,7 +527,7 @@
       step(2, ['Paste their email (it’s already copied), leave it on ', h('strong', null, 'Can edit'), ', then click ', h('strong', null, 'Send'), '.']),
       step(3, ['Press ', h('strong', null, 'Send'), ' on the invite email in Outlook too.']),
       h('p.hint', null, 'Choose Can edit in OneDrive even for view-only people. ClearStage itself stops view-only PCs from changing anything.')), {
-      width: 520, buttons: [{ label: 'Show the folder again', onClick: () => show() }, { label: 'Done', primary: true, onClick: c2 => { c2(); } }], onClose: () => res() }));
+      width: 520, buttons: [{ label: 'Show folder', onClick: () => show() }, { label: 'Done', primary: true, onClick: c2 => { c2(); } }], onClose: () => res() }));
   };
 
   // Manage access: every PC that has the workspace, what it may do, and invites still waiting.

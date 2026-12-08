@@ -30,7 +30,7 @@
   };
   C.libraryItems = folderId => [
     folderId ? null : { label: 'New folder', icon: 'folder', onClick: C.newFolder },
-    folderId ? null : { label: 'New heading or divider', icon: 'type', hint: 'blank = line', onClick: () => Library.addMark() },
+    folderId ? null : { label: 'Heading or divider', icon: 'type', hint: 'blank = line', onClick: () => Library.addMark() },
     { label: 'Import files' + (folderId ? ' into this folder' : '') + '…', icon: 'download', onClick: () => C.importToLibrary(folderId) },
     { label: 'New presentation', onClick: () => C.newLibraryItem(folderId, false) },
     { label: 'New song', onClick: () => C.newLibraryItem(folderId, true) },
@@ -43,10 +43,10 @@
   C.libraryArea = (x, y) => menu(x, y, [
     ...C.libraryItems(null),
     { sep: true },
-    { label: 'Open Library folder in File Explorer', icon: 'folder', onClick: C.openLibraryFolder },
-    { label: 'Check the Library folder now', icon: 'sync', onClick: () => { bp.call('libfolder:rescan'); toast('Checking the Library folder…'); } },
+    { label: 'Open folder', icon: 'folder', onClick: C.openLibraryFolder },
+    { label: 'Refresh', icon: 'sync', onClick: () => { bp.call('libfolder:rescan'); toast('Checking the Library folder…'); } },
     { label: 'Expand all folders', onClick: () => { S.library.folders.forEach(f => Library.open[f.id] = true); Library.render(); } },
-    { label: 'Collapse all folders', onClick: () => { Library.open = {}; Library.render(); } }
+    { label: 'Collapse all', onClick: () => { Library.open = {}; Library.render(); } }
   ]);
 
   // ---------- Playlist (the list of presentations) ----------
@@ -74,7 +74,7 @@
       { sep: true },
       { label: 'Import files…', icon: 'download', onClick: C.importToPlaylist },
       { label: 'New', icon: 'plus', sub: Insert.items() },
-      { label: 'Add heading or divider…', onClick: () => C.addToEnd('header') },
+      { label: 'Heading or divider…', onClick: () => C.addToEnd('header') },
       { sep: true },
       { label: 'Select all', hint: 'Ctrl A', disabled: !has, onClick: () => Select.selectAllEntries() },
       { label: 'Playlist options…', onClick: () => Playlist.menu(x, y) }
@@ -94,8 +94,8 @@
   C.docItems = doc => {
     if (!doc || !Importer.canTakeSlides(doc)) return [];
     return [
-      { label: 'Add a blank slide to “' + doc.name + '”', onClick: () => Editor.open(doc.id, { addSlide: true }) },
-      { label: 'Add photos or videos as slides…', onClick: () => C.addFilesAsSlides(doc) },
+      { label: 'Blank slide in “' + doc.name + '”', onClick: () => Editor.open(doc.id, { addSlide: true }) },
+      { label: 'Add photos or videos…', onClick: () => C.addFilesAsSlides(doc) },
       { label: 'Paste slides' + (Select.clip && Select.clip.kind === 'slides' ? clipText() : ''), disabled: !(Select.clip && Select.clip.kind === 'slides'), onClick: () => { Select.slides = null; S.selEntryId = (S.playlist().entries.find(e => e.docId === doc.id) || {}).id || S.selEntryId; Select.pasteSlides(); } },
       { label: 'Edit “' + doc.name + '”', onClick: () => Editor.open(doc.id) },
       { sep: true }
@@ -103,10 +103,10 @@
   };
   C.gridArea = (x, y, doc) => menu(x, y, [
     ...C.docItems(doc),
-    { label: 'Import files into the playlist…', icon: 'download', onClick: C.importToPlaylist },
+    { label: 'Import files…', icon: 'download', onClick: C.importToPlaylist },
     { label: 'New', icon: 'plus', sub: Insert.items() },
     { label: 'Paste' + (Select.clip && Select.clip.kind === 'entries' ? clipText() : ''), disabled: !Select.clip || (Select.clip.kind === 'slides' && !doc), onClick: () => Select.clip.kind === 'slides' ? Select.pasteSlides() : Select.pasteEntries(false) },
-    { label: 'Add heading or divider…', onClick: () => C.addToEnd('header') }
+    { label: 'Heading or divider…', onClick: () => C.addToEnd('header') }
   ]);
 
   document.addEventListener('DOMContentLoaded', () => {

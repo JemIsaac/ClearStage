@@ -242,7 +242,7 @@
       { label: 'Cut', hint: 'Ctrl X', onClick: () => copyEntries(true) },
       { label: 'Paste' + (Sel.clip && Sel.clip.linked ? ' (linked)' : ''), hint: 'Ctrl V', disabled: !Sel.clip, onClick: () => pasteEntries(false) },
       { label: 'Duplicate', hint: 'Ctrl D', onClick: duplicateEntries },
-      { label: 'Combine into one presentation', disabled: n < 2, onClick: combineEntries },
+      { label: 'Combine', disabled: n < 2, onClick: combineEntries },
       { sep: true },
       { label: n > 1 ? 'Remove ' + n + ' items' : 'Remove from playlist', danger: true, hint: 'Del', onClick: deleteEntries },
     ];
@@ -425,7 +425,7 @@
       { label: c.n + ' slides selected in ' + (c.list.length + c.media.length) + ' items', disabled: true },
       { label: 'Copy', hint: 'Ctrl C', onClick: () => copyCross(false) },
       { label: 'Cut', hint: 'Ctrl X', onClick: () => copyCross(true) },
-      { label: 'Copy into a new presentation', onClick: crossToNew },
+      { label: 'Copy to new', onClick: crossToNew },
       { label: 'Transition', sub: Grid.trSub(null, setTr) },
       c.list.length ? { label: 'Auto-advance…', onClick: async () => { const v = await UI.ask('Seconds before moving on (0 = off)', '0'); if (v === null) return; for (const g of c.list) { for (const i of g.idx) g.doc.slides[i].autoAdvance = Math.max(0, +v || 0); S.saveDoc(g.doc); } S.emit('grid'); } } : null,
       { label: 'Clear selection', hint: 'Esc', onClick: () => { clearCross(); Sel.paintSlides(); } },
@@ -517,7 +517,7 @@
       { label: 'Cut', hint: 'Ctrl X', onClick: () => copySlides(true) },
       { label: 'Paste', hint: 'Ctrl V', disabled: !Sel.clip || Sel.clip.kind !== 'slides', onClick: pasteSlides },
       { label: 'Duplicate', hint: 'Ctrl D', onClick: () => { const save = Sel.clip; copySlides(false); pasteSlides(); Sel.clip = save; } },
-      { label: 'Copy into a new presentation', onClick: slidesToNewPresentation },
+      { label: 'Copy to new', onClick: slidesToNewPresentation },
       { sep: true },
       { label: 'Delete ' + n + ' slides', danger: true, hint: 'Del', onClick: deleteSlides },
     ]);

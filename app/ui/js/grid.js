@@ -313,7 +313,7 @@
       doc.type !== 'media' ? h('span.muted', null, slides.length + ' slide' + (slides.length === 1 ? '' : 's')) : null,
       doc.isSong && doc.groups && doc.groups.length ? h('div.jump', null, ...uniqueGroups(doc).map(g => h('button.jump-chip', { style: { '--gc': g.color }, title: 'Go to ' + g.name, onclick: () => { const i = slides.findIndex(s => s.groupId === g.id); if (i >= 0) Live.goLive(entry && entry.id, doc.id, i); } }, g.name))) : null,
       h('span.flex'),
-      doc.kind !== 'audio' ? h('button.tr-chip', { title: 'Transition for this item', onclick: ev => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); UI.menu(r.left, r.bottom + 4, [{ label: 'Transition for this item', disabled: true }, ...G.trSub(doc.transition, t => G.setItemTransition(doc, t)), ...(entry ? [{ sep: true }, { label: 'Apply to the whole section', sub: G.trSub(null, t => G.setSectionTransition(entry.id, t)) }] : [])]); } }, UI.icon('layers', 12), ' ' + G.trLabel(doc.transition)) : null,
+      doc.kind !== 'audio' ? h('button.tr-chip', { title: 'Transition for this item', onclick: ev => { ev.stopPropagation(); const r = ev.currentTarget.getBoundingClientRect(); UI.menu(r.left, r.bottom + 4, [{ label: 'Transition', disabled: true }, ...G.trSub(doc.transition, t => G.setItemTransition(doc, t)), ...(entry ? [{ sep: true }, { label: 'Whole section', sub: G.trSub(null, t => G.setSectionTransition(entry.id, t)) }] : [])]); } }, UI.icon('layers', 12), ' ' + G.trLabel(doc.transition)) : null,
       h('button.icon-btn.small', { title: Music.isPlaylist(doc) ? 'Open the playlist' : 'Edit', onclick: () => Music.isPlaylist(doc) ? Music.open(doc.id) : Editor.open(doc.id) }, UI.icon(Music.isPlaylist(doc) ? 'music' : 'pencil', 13)));
     head.addEventListener('click', e => { if (entry && e.target === head) Playlist.select(entry.id); });
     head.addEventListener('contextmenu', e => {
@@ -588,7 +588,7 @@
     nameEl.addEventListener('dblclick', ev => { ev.stopPropagation(); G.renameTitle(nameEl, null); });
     title.append(nameEl);
     let sec = null, inSec = 0;
-    const closeSec = () => { if (sec && !inSec) grid.appendChild(h('div.grid-sec-empty', { dataset: { header: sec.id } }, 'Nothing in this section yet — drop items here or onto it in the playlist')); };
+    const closeSec = () => { if (sec && !inSec) grid.appendChild(h('div.grid-sec-empty', { dataset: { header: sec.id } }, 'Empty — drop items here')); };
     for (const e of pl.entries) {
       if (e.type === 'header') {
         closeSec(); sec = e; inSec = 0;
@@ -635,7 +635,7 @@
           if (slide.elements.length && c.w >= 1920) Object.assign(c, { x: 1920 - 860 - 80, y: 110, w: 860, h: 860 });
           slide.elements.push(c); S.saveDoc(doc); S.emit('grid'); UI.toast((c.link ? 'Linked wheel' : 'Wheel') + ' added to slide ' + (i + 1));
         } }); }
-      if (window.Plugins && Plugins.isEnabled('wheel') && !slide.elements.some(x => x.kind === 'wheel')) items.push({ label: 'Add a wheel spinner to this slide', icon: 'wheel', onClick: () => Editor.open(doc.id, { slideIndex: i, add: 'wheel' }) });
+      if (window.Plugins && Plugins.isEnabled('wheel') && !slide.elements.some(x => x.kind === 'wheel')) items.push({ label: 'Add wheel', icon: 'wheel', onClick: () => Editor.open(doc.id, { slideIndex: i, add: 'wheel' }) });
       items.push({ label: 'Duplicate slide', onClick: () => { const c = JSON.parse(JSON.stringify(slide)); c.id = BPModel.uid('s'); c.elements.forEach(e => e.id = BPModel.uid('e')); doc.slides.splice(real + 1, 0, c); S.saveDoc(doc); G.render(); } });
       items.push({ label: 'Group', sub: [...(doc.groups || []).map(g => ({ label: g.name, onClick: () => { slide.groupId = g.id; S.saveDoc(doc); G.render(); } })), { sep: true }, { label: 'New group…', onClick: async () => { const n = await UI.ask('Group name', 'Verse 1'); if (!n) return; const g = { id: BPModel.uid('g'), name: n, color: BPModel.groupColor(n) }; doc.groups = doc.groups || []; doc.groups.push(g); slide.groupId = g.id; S.saveDoc(doc); G.render(); } }, { label: 'No group', onClick: () => { slide.groupId = null; S.saveDoc(doc); G.render(); } }] });
       items.push({ label: slide.heading ? 'Rename heading…' : 'Add heading above…', onClick: () => G.setMarker(doc, slide, 'heading') });
@@ -643,19 +643,19 @@
       else if (i > 0) items.push({ label: slide.breakBefore ? 'Remove line break' : 'Line break before this slide', onClick: () => G.setMarker(doc, slide, 'break') });
       items.push({ label: 'Notes…', onClick: async () => { const v = await UI.ask('Notes for this slide', slide.notes || '', { multiline: true }); if (v !== null) { slide.notes = v; S.saveDoc(doc); G.render(); S.emit('notes'); } } });
       items.push({ label: 'Auto-advance…', onClick: async () => { const v = await UI.ask('Seconds before moving on (0 = off)', String(slide.autoAdvance || 0)); if (v !== null) { slide.autoAdvance = Math.max(0, +v || 0); S.saveDoc(doc); G.render(); } } });
-      items.push({ label: 'Transition for this slide', sub: G.trSub(slide.transition, t => { slide.transition = t; S.saveDoc(doc); S.emit('grid'); }) });
-      items.push({ label: 'Transition for the whole item', sub: G.trSub(doc.transition, t => G.setItemTransition(doc, t)) });
+      items.push({ label: 'Slide transition', sub: G.trSub(slide.transition, t => { slide.transition = t; S.saveDoc(doc); S.emit('grid'); }) });
+      items.push({ label: 'Item transition', sub: G.trSub(doc.transition, t => G.setItemTransition(doc, t)) });
       items.push({ sep: true });
       items.push({ label: doc.slides.length <= 1 ? 'Delete slide (removes the item)' : 'Delete slide', danger: true, hint: 'Del', onClick: () => G.deleteSlide(doc, entryId, slide) });
     } else {
-      items.push(Music.isPlaylist(doc) ? { label: 'Open the playlist…', onClick: () => Music.open(doc.id) } : { label: 'Media options…', onClick: () => Editor.mediaOptions(doc) });
+      items.push(Music.isPlaylist(doc) ? { label: 'Open playlist…', onClick: () => Music.open(doc.id) } : { label: 'Media options…', onClick: () => Editor.mediaOptions(doc) });
       if (doc.kind !== 'audio') items.push({ label: 'Transition', sub: G.trSub(doc.transition, t => G.setItemTransition(doc, t)) });
       if (Music.isPlaylist(doc)) items.push({ label: 'When a song ends', sub: Object.entries(Music.REPEATS).map(([k, l]) => ({ label: l, checked: (doc.repeat || 'all') === k, onClick: () => Music.setRepeat(doc, k) })) });
       else items.push({ label: doc.loop || doc.end === 'loop' ? 'Stop looping' : 'Loop', onClick: () => { const on = !(doc.loop || doc.end === 'loop'); doc.loop = on; doc.end = on ? 'loop' : 'stop'; S.saveDoc(doc); G.render(); } });
       items.push({ sep: true });
       if (entryId) items.push(...Select.itemClipItems(entryId));
       else items.push({ label: 'Copy', hint: 'Ctrl C', onClick: () => Select.copyDocs([doc]) });
-      if (doc.kind === 'image' && S.library.campuses.length) items.push({ label: 'Use as workspace logo', sub: S.library.campuses.map(c => ({ label: c.name, checked: c.logo === doc.file, onClick: () => G.useAsLogo(c, doc.file) })) });
+      if (doc.kind === 'image' && S.library.campuses.length) items.push({ label: 'Set as logo', sub: S.library.campuses.map(c => ({ label: c.name, checked: c.logo === doc.file, onClick: () => G.useAsLogo(c, doc.file) })) });
       items.push({ sep: true });
       const en = entryId && S.entry(entryId);
       items.push({ label: en ? 'Delete' : 'Delete from the Library', danger: true, hint: 'Del', onClick: () => en ? Playlist.removeWithConfirm(en) : Library.deleteDoc && Library.deleteDoc(doc) });

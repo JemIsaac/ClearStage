@@ -65,7 +65,7 @@
   Music.create = (o = {}) => {
     const make = async (paths, name) => { const d = await Music.fromFiles(paths, name); if (!d) return; S.insertDocs([d], o.where); toast('Made “' + d.name + '” with ' + d.tracks.length + ' song' + (d.tracks.length === 1 ? '' : 's')); };
     menu(o.x || 400, o.y || 200, [
-      { label: 'Choose a folder of songs…', icon: 'folder', onClick: async () => { const f = await pickFolder(); if (f) make(f.files, f.name); } },
+      { label: 'Song folder…', icon: 'folder', onClick: async () => { const f = await pickFolder(); if (f) make(f.files, f.name); } },
       { label: 'Choose songs…', icon: 'music', onClick: async () => { const p = await pickFiles(); if (p && p.length) make(p, p.length === 1 ? songName(p[0]) : 'Playlist'); } },
       { label: 'Empty playlist', onClick: () => { const d = Music.newDoc('Playlist', []); S.insertDocs([d], o.where); Music.open(d.id); } }]);
   };
@@ -100,7 +100,7 @@
       body.append(h('p', null, n + ' song' + (n === 1 ? '' : 's') + ' found. Make one playlist tile you can skip through, or add each song as its own item? Copies are made — the originals aren’t moved or changed.'));
     }, { width: 480, onClose: () => resolve(picked), buttons: [
       { label: 'Cancel', onClick: c => c() },
-      { label: 'Each song separately', onClick: c => { picked = 'separate'; c(); } },
+      { label: 'Separately', onClick: c => { picked = 'separate'; c(); } },
       { label: 'One music playlist', primary: true, onClick: c => { picked = 'playlist'; c(); } }] });
   });
 
@@ -370,7 +370,7 @@
           h('span.flex'),
           btn('plus', 'Add', 'Add songs or a whole folder (or drop them on the list)', e => menu(e.clientX, e.clientY, [
             { label: 'Songs…', icon: 'music', onClick: async () => { const p = await pickFiles(); if (p && p.length) Music.addFiles(doc, p); } },
-            { label: 'A folder of songs…', icon: 'folder', onClick: async () => { const f = await pickFolder(); if (f) Music.addFiles(doc, f.files); } }])));
+            { label: 'Song folder…', icon: 'folder', onClick: async () => { const f = await pickFolder(); if (f) Music.addFiles(doc, f.files); } }])));
         bar.append(row1, row2);
       }
       function mixSelect() {
@@ -391,7 +391,7 @@
           { label: 'Shortest first', onClick: by((a, b) => (a.dur || 0) - (b.dur || 0)) }, { label: 'Longest first', onClick: by((a, b) => (b.dur || 0) - (a.dur || 0)) },
           { label: 'Reverse the order', onClick: () => { doc.tracks.reverse(); changed(doc); } },
           { sep: true },
-          { label: 'Mix up the order (once)', hint: 'keeps it', onClick: () => { doc.tracks = shuffled(doc.tracks); changed(doc); } }];
+          { label: 'Shuffle once', hint: 'keeps it', onClick: () => { doc.tracks = shuffled(doc.tracks); changed(doc); } }];
       };
       function paintList() {
         const keep = list.scrollTop;
@@ -434,7 +434,7 @@
               { label: 'Move to bottom', onClick: () => { doc.tracks.splice(doc.tracks.indexOf(t), 1); doc.tracks.push(t); changed(doc); } },
               { label: 'Rename', onClick: () => nm.dispatchEvent(new MouseEvent('dblclick')) },
               { sep: true },
-              { label: 'Remove from the playlist', danger: true, onClick: () => { doc.tracks = doc.tracks.filter(x => x.id !== t.id); changed(doc); } }].filter(Boolean));
+              { label: 'Remove', danger: true, onClick: () => { doc.tracks = doc.tracks.filter(x => x.id !== t.id); changed(doc); } }].filter(Boolean));
           });
           row.addEventListener('click', () => { selId = t.id; list.querySelectorAll('.mp-track.sel').forEach(r => r.classList.remove('sel')); row.classList.add('sel'); });
           row.addEventListener('dblclick', () => Music.playTrack(doc, t.id));

@@ -207,7 +207,7 @@
       card.addEventListener('click', () => { finishTextEdit(); st.idx = i; st.sel = null; paintAll(); });
       card.addEventListener('contextmenu', ev => { ev.preventDefault(); UI.menu(ev.clientX, ev.clientY, [
         { label: 'Duplicate', onClick: () => dupSlide(i) },
-        { label: 'Insert blank slide after', onClick: () => { snapshot(); doc.slides.splice(i + 1, 0, M.newSlide(S.theme(doc.themeId) || S.defaultTheme(), '')); st.idx = i + 1; commit(); paintInspector(); } },
+        { label: 'Blank slide after', onClick: () => { snapshot(); doc.slides.splice(i + 1, 0, M.newSlide(S.theme(doc.themeId) || S.defaultTheme(), '')); st.idx = i + 1; commit(); paintInspector(); } },
         { sep: true }, { label: 'Delete', danger: true, disabled: doc.slides.length <= 1, onClick: () => delSlide(i) }]); });
       card.addEventListener('dragstart', ev => ev.dataTransfer.setData('text/x-bp-edslide', String(i)));
       card.addEventListener('dragover', ev => { ev.preventDefault(); card.classList.add('drop-before'); });
@@ -375,7 +375,7 @@
       { label: 'Copy', hint: 'Ctrl C', onClick: () => E.copyEl(el, false) },
       isWheel ? { label: 'Copy linked', icon: 'link', onClick: () => E.copyEl(el, true) } : null,
       E.clip ? { label: 'Paste', hint: 'Ctrl V', onClick: () => pasteEl() } : null,
-      isWheel && el.link ? { label: 'Unlink from the other copies', onClick: () => { snapshot(); delete el.link; commit(); paintInspector(); toast('Unlinked. This one now has its own names and results.'); } } : null,
+      isWheel && el.link ? { label: 'Unlink copies', onClick: () => { snapshot(); delete el.link; commit(); paintInspector(); toast('Unlinked. This one now has its own names and results.'); } } : null,
       { sep: true },
       { label: 'Duplicate', hint: 'Ctrl D', onClick: () => dupEl(el) },
       { label: 'Bring to front', onClick: () => order(el, 'front') }, { label: 'Send to back', onClick: () => order(el, 'back') },

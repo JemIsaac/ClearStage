@@ -25,7 +25,7 @@
   Plugins.templateMenu = (kind, pick) => {
     const list = tpls();
     return [
-      ...(list.length ? list.map(t => ({ label: t.name, hint: (t.entries || []).length + ' names', onClick: () => pick(t) })) : [{ label: 'No templates yet — set one up, then Save as template', disabled: true }]),
+      ...(list.length ? list.map(t => ({ label: t.name, hint: (t.entries || []).length + ' names', onClick: () => pick(t) })) : [{ label: 'No templates yet', disabled: true }]),
       { sep: true },
       { label: 'Manage templates…', onClick: manageTemplates },
     ];
@@ -48,7 +48,7 @@
   const chooseThen = (o, make) => {
     const done = t => { const d = make(t); S.insertDocs([d], o.where); if (!t) Editor.open(d.id); };
     if (!tpls().length) return done(null);
-    menu(o.x || 400, o.y || 200, [{ label: 'Blank (set it up in the editor)', onClick: () => done(null) }, { sep: true }, ...tpls().map(t => ({ label: t.name, hint: (t.entries || []).length + ' names', onClick: () => done(t) }))]);
+    menu(o.x || 400, o.y || 200, [{ label: 'Blank', onClick: () => done(null) }, { sep: true }, ...tpls().map(t => ({ label: t.name, hint: (t.entries || []).length + ' names', onClick: () => done(t) }))]);
   };
   // One full-screen plugin slide. Its usual look goes in a Background layer underneath (with the
   // moving glow for games), so it can be deleted to show a photo, video or colour instead.
@@ -114,8 +114,8 @@
     { id: 'clock', cat: 'Classroom', name: 'Stopwatch & clock', icon: 'stopwatch', by: 'ClearStage', version: '1.0',
       desc: 'Put the current time or a count-up stopwatch on screen. Useful for speeches, exams and timed activities.',
       add: o => menu(o.x || 400, o.y || 200, [
-        { label: 'Clock (current time)', onClick: () => S.insertDocs([oneSlide('Clock', 'clock', els.clock(), '#000000')], o.where) },
-        { label: 'Stopwatch (counts up)', onClick: () => S.insertDocs([oneSlide('Stopwatch', 'stopwatch', els.stopwatch(), '#000000')], o.where) }
+        { label: 'Clock', onClick: () => S.insertDocs([oneSlide('Clock', 'clock', els.clock(), '#000000')], o.where) },
+        { label: 'Stopwatch', onClick: () => S.insertDocs([oneSlide('Stopwatch', 'stopwatch', els.stopwatch(), '#000000')], o.where) }
       ]),
       editor: { label: 'Clock', kind: 'clock' } },
     { id: 'ticker', cat: 'Presentation', name: 'Scrolling ticker', icon: 'ticker', by: 'ClearStage', version: '1.0',
@@ -159,7 +159,7 @@
   Plugins.menuItems = () => {
     const on = Plugins.enabled();
     return [
-      ...(on.length ? (on.length > 8 ? CATS.map(c => ({ label: c, sub: on.filter(p => p.cat === c).map(p => ({ label: p.name, icon: p.icon, onClick: e => p.add({ x: e && e.clientX, y: e && e.clientY }) })) })).filter(g => g.sub.length) : on.map(p => ({ label: p.name, icon: p.icon, onClick: e => p.add({ x: e && e.clientX, y: e && e.clientY }) }))) : [{ label: 'No plugins turned on', disabled: true }]),
+      ...(on.length ? (on.length > 8 ? CATS.map(c => ({ label: c, sub: on.filter(p => p.cat === c).map(p => ({ label: p.name, icon: p.icon, onClick: e => p.add({ x: e && e.clientX, y: e && e.clientY }) })) })).filter(g => g.sub.length) : on.map(p => ({ label: p.name, icon: p.icon, onClick: e => p.add({ x: e && e.clientX, y: e && e.clientY }) }))) : [{ label: 'No plugins', disabled: true }]),
       { sep: true },
       { label: 'Browse plugins…', onClick: () => Plugins.open('browse') },
       { label: 'Manage plugins…', onClick: () => Plugins.open('installed') },

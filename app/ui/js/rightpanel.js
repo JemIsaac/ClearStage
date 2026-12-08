@@ -84,7 +84,7 @@
         { label: 'Next preview size', sub: [['small', 'Small: more room for its notes'], ['half', 'Half and half'], ['large', 'Large']].map(([k, l]) => ({ label: l, checked: cfg.nextSize === k, onClick: () => { cfg.nextSize = k; apply(); save(); } })) },
         { label: 'Notes text size', sub: [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large'], ['huge', 'Extra large']].map(([k, l]) => ({ label: l, checked: cfg.noteSize === k, onClick: () => { cfg.noteSize = k; apply(); save(); } })) },
         { sep: true },
-        { label: 'Change the order and more…', icon: 'settings', onClick: () => Settings.open('display', 'rightpanel') },
+        { label: 'More…', icon: 'settings', onClick: () => Settings.open('display', 'rightpanel') },
         { label: 'Reset this panel', icon: 'undo', onClick: () => { cfg = JSON.parse(JSON.stringify(DEF)); apply(); save(); } }
       ];
       UI.menu(x, y, items);

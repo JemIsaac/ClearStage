@@ -96,7 +96,7 @@
           h('span.lib-where', null, names.length ? 'Only in ' + names.join(', ') : 'Hidden here'));
         const showHere = () => { f.workspaces = Array.isArray(f.workspaces) ? [...new Set([...f.workspaces, S.campus])] : '*'; S.saveLibrary(); L.render(); toast('“' + f.name + '” now shows in this workspace too'); };
         r.addEventListener('click', showHere);
-        r.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: 'Show in this workspace too', onClick: showHere }, { label: 'Show in every workspace', onClick: () => { f.workspaces = '*'; S.saveLibrary(); L.render(); } }]); });
+        r.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: 'This workspace too', onClick: showHere }, { label: 'All workspaces', onClick: () => { f.workspaces = '*'; S.saveLibrary(); L.render(); } }]); });
         box.appendChild(r);
       }
     }
@@ -117,7 +117,7 @@
     row.addEventListener('click', () => { const now = Date.now(); if (now - last < 420) { last = 0; editMark(row); } else last = now; });
     row.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [
       { label: 'Rename', icon: 'pencil', onClick: () => editMark(row) },
-      { label: 'Make it a divider (no text)', icon: 'minus', onClick: () => setMark(f, '') },
+      { label: 'Make divider', icon: 'minus', onClick: () => setMark(f, '') },
       { label: 'Colour', sub: colourSub(f) },
       { label: 'Move up', onClick: () => move(f, -1) }, { label: 'Move down', onClick: () => move(f, 1) },
       { sep: true }, { label: 'Remove heading', icon: 'trash', danger: true, onClick: () => removeMark(f) }]); });
@@ -127,7 +127,7 @@
     const row = h('div.row.lib-divider', { 'data-fid': f.id, title: 'Divider · double-click to add text and make it a heading' }, h('span.sepline'));
     row.addEventListener('dblclick', () => editMark(row));
     row.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [
-      { label: 'Add text (make it a heading)…', icon: 'type', onClick: () => editMark(row) },
+      { label: 'Make heading…', icon: 'type', onClick: () => editMark(row) },
       { label: 'Move up', onClick: () => move(f, -1) }, { label: 'Move down', onClick: () => move(f, 1) },
       { sep: true }, { label: 'Remove divider', icon: 'trash', danger: true, onClick: () => removeMark(f) }]); });
     return row;
@@ -294,7 +294,7 @@
     }, { width: 460, onClose: () => resolve(picked), buttons: [
       { label: 'Cancel', onClick: close => close() },
       { label: 'Put them in “' + into.name + '”', onClick: close => { picked = 'spill'; close(); } },
-      { label: 'Keep as its own folder', primary: true, onClick: close => { picked = 'own'; close(); } }] });
+      { label: 'Keep separate', primary: true, onClick: close => { picked = 'own'; close(); } }] });
   });
   L.newFolderNamed = (name, parentId) => {
     const base = String(name || 'NEW FOLDER').trim().toUpperCase() || 'NEW FOLDER';
@@ -473,8 +473,8 @@
     menu(x, y, [
       ...ContextMenus.libraryItems(f.id),
       { sep: true },
-      S.library.campuses.length > 1 ? { label: 'Share with workspaces…', icon: 'layers', onClick: () => L.share(f, 'folder') } : null,
-      f.builtin ? { label: 'Add a collection background to the playlist…', icon: 'image', onClick: () => Backgrounds.addToPlaylist() } : null,
+      S.library.campuses.length > 1 ? { label: 'Share…', icon: 'layers', onClick: () => L.share(f, 'folder') } : null,
+      f.builtin ? { label: 'Add background…', icon: 'image', onClick: () => Backgrounds.addToPlaylist() } : null,
       { label: 'New folder inside', icon: 'folder', onClick: () => { const n = L.newFolderNamed('NEW FOLDER', f.id); L.open[f.id] = true; L.render(); const r = $('#library .row.folder[data-fid="' + n.id + '"]'); if (r) L.renameFolder(n); } },
       f.builtin || f.locked ? null : { label: 'Move into', icon: 'folderOpen', sub: [
         ...(f.parentId ? [{ label: 'Top level', onClick: () => L.moveFolderInto(f.id, null) }, { sep: true }] : []),
@@ -483,7 +483,7 @@
       { label: 'Colour', sub: colourSub(f) },
       { label: f.locked ? 'Unlock folder' : 'Lock folder', icon: 'lock', hint: f.locked ? '' : 'stops changes', onClick: () => L.setLock(f, !f.locked) },
       { label: 'Move up', onClick: () => move(f, -1) }, { label: 'Move down', onClick: () => move(f, 1) },
-      { label: 'Show in File Explorer', icon: 'folder', onClick: () => L.reveal('folder', f.id) },
+      { label: 'Show in folder', icon: 'folder', onClick: () => L.reveal('folder', f.id) },
       f.locked ? null : { sep: true },
       f.locked ? null : { label: 'Delete folder…', icon: 'trash', danger: true, hint: 'Del', onClick: () => L.deleteFolder(f) }
     ]);
@@ -504,19 +504,19 @@
     menu(x, y, [
       { label: 'Add to playlist', onClick: () => S.insertDocs([d]) },
       { label: 'Edit', onClick: () => Editor.open(d.id) },
-      S.library.campuses.length > 1 ? { label: 'Share with workspaces…', icon: 'layers', onClick: () => L.share(d, 'item') } : null,
+      S.library.campuses.length > 1 ? { label: 'Share…', icon: 'layers', onClick: () => L.share(d, 'item') } : null,
       lk ? { label: 'In a locked folder', icon: 'lock', disabled: true } : null,
       lk ? null : { label: 'Rename', icon: 'pencil', hint: 'F2', onClick: () => L.renameDoc(d) },
       lk ? null : { label: 'Move to folder', sub: [...S.library.folders.filter(S.folderVisible).map(f => ({ label: L.pathName(f), checked: d.folderId === f.id, onClick: () => { d.folderId = f.id; delete d.workspaces; S.saveDoc(d); L.open[f.id] = true; L.render(); } })), { sep: true }, { label: 'Not in a folder', checked: !d.folderId, onClick: () => { d.folderId = null; if (S.campus && d.workspaces === undefined) d.workspaces = [S.campus]; S.saveDoc(d); L.render(); } }] },
-      { label: 'Show in File Explorer', icon: 'folder', onClick: () => L.reveal('item', d.id) },
+      { label: 'Show in folder', icon: 'folder', onClick: () => L.reveal('item', d.id) },
       lk ? null : { label: 'Cut', hint: 'Ctrl X', onClick: () => Select.copyDocs([d], true) },
       { label: 'Copy', hint: 'Ctrl C', onClick: () => Select.copyDocs([d]) },
       { label: 'Copy linked', icon: 'link', title: 'Pasting into a playlist adds this Library item itself: edits change both', onClick: () => Select.copyDocs([d], false, true) },
       d.folderId && Select.clip ? { label: 'Paste into this folder (' + Select.clipLabel() + ')', hint: 'Ctrl V', onClick: () => Select.pasteToLibrary(d.folderId) } : null,
-      d.type === 'media' && d.kind === 'image' && S.library.campuses.length ? { label: 'Use as workspace logo', sub: S.library.campuses.map(c => ({ label: c.name, checked: c.logo === d.file, onClick: () => Grid.useAsLogo(c, d.file) })) } : null,
+      d.type === 'media' && d.kind === 'image' && S.library.campuses.length ? { label: 'Set as logo', sub: S.library.campuses.map(c => ({ label: c.name, checked: c.logo === d.file, onClick: () => Grid.useAsLogo(c, d.file) })) } : null,
       { label: 'Duplicate', onClick: () => { S.saveDoc(S.cloneDoc(d, { name: d.name + ' copy' })); L.render(); } },
       lk ? null : { sep: true },
-      lk ? null : { label: 'Delete from Library…', icon: 'trash', danger: true, hint: 'Del', onClick: () => L.deleteDoc(d) }
+      lk ? null : { label: 'Delete…', icon: 'trash', danger: true, hint: 'Del', onClick: () => L.deleteDoc(d) }
     ].filter(Boolean));
   }
 

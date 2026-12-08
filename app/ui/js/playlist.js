@@ -51,7 +51,7 @@
     picker = h('div.pk-pop', { style: { left: x + 'px', top: y + 'px' } }, h('div.pk-head', null, UI.icon('search', 13), input), list,
       h('div.pk-foot', null, h('button.btn.small', { onclick: () => { P.closePicker(); P.create(S.defaultPlaylistName(), []); } }, UI.icon('plus', 12), ' New blank playlist'),
         h('button.btn.small', { title: 'Start from one of your playlist templates', onclick: ev => { const r = ev.currentTarget.getBoundingClientRect(); const ts = S.library.templates || [];
-          UI.menu(r.left, r.bottom + 4, [...ts.map(t => ({ label: t.name + (t.withMedia ? '  (with media)' : ''), icon: 'slides', onClick: () => { P.closePicker(); P.fromTemplate(t); } })), ...(ts.length ? [{ sep: true }] : [{ label: 'No templates yet', disabled: true }]), { label: 'Save this playlist as a template…', icon: 'save', onClick: () => { P.closePicker(); P.saveTemplate(); } }, { label: 'Manage templates…', icon: 'settings', onClick: () => { P.closePicker(); P.manageTemplates(); } }]); } }, UI.icon('layers', 12), ' From template'), null));
+          UI.menu(r.left, r.bottom + 4, [...ts.map(t => ({ label: t.name + (t.withMedia ? '  (with media)' : ''), icon: 'slides', onClick: () => { P.closePicker(); P.fromTemplate(t); } })), ...(ts.length ? [{ sep: true }] : [{ label: 'No templates yet', disabled: true }]), { label: 'Save as template…', icon: 'save', onClick: () => { P.closePicker(); P.saveTemplate(); } }, { label: 'Manage templates…', icon: 'settings', onClick: () => { P.closePicker(); P.manageTemplates(); } }]); } }, UI.icon('layers', 12), ' From template'), null));
     document.body.appendChild(picker);
     const r = picker.getBoundingClientRect(); if (r.right > innerWidth - 8) picker.style.left = Math.max(8, innerWidth - r.width - 8) + 'px';
     let rows = [], hi = 0;
@@ -361,21 +361,21 @@
         const toLib = f => { const c = S.cloneDoc(d, { scope: 'library', folderId: f ? f.id : null }); S.saveDoc(c); S.emit('library'); toast('Saved a copy to ' + (f ? f.name : 'the Library')); };
         items.push(S.realFolders().length ? { label: 'Save to Library', sub: [...S.realFolders().map(f => ({ label: window.Library && Library.pathName ? Library.pathName(f) : f.name, onClick: () => toLib(f) })), { sep: true }, { label: 'No folder', onClick: () => toLib(null) }] } : { label: 'Save to Library', onClick: () => toLib(null) });
       }
-      else items.push({ label: 'Make a separate copy for this playlist', onClick: () => { const c = S.cloneDoc(d, { scope: 'playlist' }); S.saveDoc(c); e.docId = c.id; S.savePlaylist(pl); S.emit('playlist'); S.emit('grid'); } });
+      else items.push({ label: 'Make own copy', onClick: () => { const c = S.cloneDoc(d, { scope: 'playlist' }); S.saveDoc(c); e.docId = c.id; S.savePlaylist(pl); S.emit('playlist'); S.emit('grid'); } });
       if (d.sourceKind === 'powerpoint') items.push({ label: d.importMode === 'exact' ? 'Re-import as Editable' : 'Re-import as Exact', onClick: () => reimport(d) });
       if (d.type !== 'media') items.push({ label: d.loop ? 'Stop looping' : 'Loop this item', onClick: () => { d.loop = !d.loop; S.saveDoc(d); toast(d.loop ? 'Will loop' : 'Loop off'); } });
-      if (d.type !== 'media') items.push({ label: 'Auto-advance every…', onClick: async () => { const v = await ask('Seconds per slide (0 = off)', String((d.slides[0] || {}).autoAdvance || 0)); if (v === null) return; const n = Math.max(0, +v || 0); d.slides.forEach(s => s.autoAdvance = n); S.saveDoc(d); S.emit('grid'); } });
+      if (d.type !== 'media') items.push({ label: 'Auto-advance…', onClick: async () => { const v = await ask('Seconds per slide (0 = off)', String((d.slides[0] || {}).autoAdvance || 0)); if (v === null) return; const n = Math.max(0, +v || 0); d.slides.forEach(s => s.autoAdvance = n); S.saveDoc(d); S.emit('grid'); } });
       if (d.kind !== 'audio') items.push({ label: 'Transition', sub: Grid.trSub(d.transition, t => Grid.setItemTransition(d, t)) });
       if (d.type !== 'media') items.push({ label: (d.overlay ? '✓ ' : '') + 'Show on top of other slides (overlay)', onClick: () => { d.overlay = !d.overlay; S.saveDoc(d); S.emit('playlist'); UI.toast(d.overlay ? '“' + d.name + '” now goes on top of whatever is showing' : '“' + d.name + '” is a normal item again'); } });
       items.push({ sep: true });
     }
-    if (e.type === 'separator') { items.push({ label: 'Add text (make it a heading)…', onClick: () => renameEntry(e) }); items.push({ sep: true }); }
+    if (e.type === 'separator') { items.push({ label: 'Make heading…', onClick: () => renameEntry(e) }); items.push({ sep: true }); }
     if (e.type === 'header') {
-      items.push({ label: 'Transition for this section', sub: Grid.trSub(null, t => Grid.setSectionTransition(e.id, t)) });
+      items.push({ label: 'Transition', sub: Grid.trSub(null, t => Grid.setSectionTransition(e.id, t)) });
       items.push({ label: 'Rename', onClick: () => renameEntry(e) });
-      items.push({ label: 'Make it a divider (no text)', onClick: () => P.setMark(e, '') });
+      items.push({ label: 'Make divider', onClick: () => P.setMark(e, '') });
       items.push({ label: 'Colour', sub: UI.colourItems(e.color, c => { e.color = c; S.savePlaylist(pl); S.emit('playlist'); }, { round: true }) });
-      items.push({ label: 'Note for operator…', onClick: async () => { const v = await ask('Note', e.note || '', { multiline: true }); if (v !== null) { e.note = v; S.savePlaylist(pl); S.emit('playlist'); S.emit('notes'); } } });
+      items.push({ label: 'Note…', onClick: async () => { const v = await ask('Note', e.note || '', { multiline: true }); if (v !== null) { e.note = v; S.savePlaylist(pl); S.emit('playlist'); S.emit('notes'); } } });
       items.push({ label: e.watch ? 'Unlink folder' : 'Link to a folder (auto-updates)…', onClick: async () => {
         if (e.watch) { e.watch = null; } else { const f = await bp.call('dialog:folder'); if (!f) return; e.watch = f; }
         S.savePlaylist(pl); P.updateWatches(); S.emit('playlist');
@@ -385,10 +385,10 @@
     if (e.type === 'header') {
       const heads = (S.playlist() ? S.playlist().entries : []).filter(x => x.type === 'header').map(x => x.id);
       items.push({ label: S.collapsed.has(e.id) ? 'Expand this section' : 'Collapse this section', onClick: () => S.toggleCollapsed(e.id) });
-      items.push({ label: 'Collapse all sections', onClick: () => S.setCollapsed(heads, true) }, { label: 'Expand all sections', onClick: () => S.setCollapsed(heads, false) }, { sep: true });
+      items.push({ label: 'Collapse all', onClick: () => S.setCollapsed(heads, true) }, { label: 'Expand all sections', onClick: () => S.setCollapsed(heads, false) }, { sep: true });
     }
-    items.push({ label: 'Add heading or divider here…', onClick: async () => { const v = await ask('Heading', '', { placeholder: 'Leave blank for a divider line', ok: 'Add' }); if (v === null) return; const ne = v.trim() ? S.newEntry('header', { name: v.trim() }) : S.newEntry('separator'); addAfter(e, ne); if (ne.type === 'header') P.setMark(ne, ne.name); } });
-    items.push({ label: 'Import files here…', onClick: async () => { const p = await bp.call('dialog:open'); if (!p.length) return; const docs = await Importer.importCombined(p, { scope: 'playlist' }); if (docs.length) S.insertDocs(docs, { afterEntryId: e.id }); } });
+    items.push({ label: 'Heading or divider…', onClick: async () => { const v = await ask('Heading', '', { placeholder: 'Leave blank for a divider line', ok: 'Add' }); if (v === null) return; const ne = v.trim() ? S.newEntry('header', { name: v.trim() }) : S.newEntry('separator'); addAfter(e, ne); if (ne.type === 'header') P.setMark(ne, ne.name); } });
+    items.push({ label: 'Import files…', onClick: async () => { const p = await bp.call('dialog:open'); if (!p.length) return; const docs = await Importer.importCombined(p, { scope: 'playlist' }); if (docs.length) S.insertDocs(docs, { afterEntryId: e.id }); } });
     items.push({ sep: true });
     const sel = Select.entryMenuItems();
     items.push(...sel.filter(i => /^(Move to|Copy to)$/.test(i.label || '')));
@@ -416,7 +416,7 @@
       { label: 'New from template', sub: [...S.library.templates.map(t => ({ label: t.name + (t.withMedia ? '  (with media)' : ''), onClick: () => P.fromTemplate(t) })), { sep: true }, { label: 'Manage templates…', onClick: () => P.manageTemplates() }] },
       { sep: true },
       { label: 'Import files…', onClick: () => ContextMenus.importToPlaylist() },
-      { label: 'Add heading or divider…', onClick: () => ContextMenus.addToEnd('header') },
+      { label: 'Heading or divider…', onClick: () => ContextMenus.addToEnd('header') },
       { label: 'Paste' + (Select.clip ? ' (' + Select.clipLabel() + ')' : ''), disabled: !Select.clip, onClick: () => Select.pasteEntries(false) },
       { label: 'Rename playlist', disabled: !pl, onClick: () => P.renameInline() },
       { label: 'Duplicate playlist', disabled: !pl, onClick: () => P.duplicate(pl) },

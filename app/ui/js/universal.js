@@ -35,7 +35,7 @@
         { sep: true },
         { label: 'In a window', checked: !!st.screen.windowed, onClick: () => UO.setScreen(null, true) }] } : null,
       on && st.connected ? { sep: true } : null,
-      { label: 'Show the output on…', disabled: true },
+      { label: 'Output on…', disabled: true },
       { label: 'This PC only', checked: !on, onClick: async () => { if (on) await UO.disconnect(); else App.toggleOutput(); } },
       // Each other PC: show on both screens at once, or only on that PC
       ...list.flatMap(s => {
@@ -47,7 +47,7 @@
       }),
       { label: 'Another PC…', icon: 'plus', onClick: () => UO.addDialog() },
       { sep: true },
-      { label: 'Universal output settings…', onClick: () => Settings.open('uo') }
+      { label: 'Settings…', onClick: () => Settings.open('uo') }
     ].filter(Boolean));
   };
 

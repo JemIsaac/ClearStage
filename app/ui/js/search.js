@@ -37,22 +37,22 @@
     const raw = q.replace(/^>\s*/, '');
     const low = raw.toLowerCase();
     const list = [
-      { label: 'Clear all (back to logo)', keys: 'clear all reset', run: () => Live.act('clearAll') },
+      { label: 'Clear all', keys: 'clear all reset', run: () => Live.act('clearAll') },
       { label: 'Clear slide', keys: 'clear slide text', run: () => Live.act('clearSlide') },
       { label: 'Clear media', keys: 'clear media video', run: () => Live.act('clearMedia') },
       { label: 'Clear audio', keys: 'clear audio music stop', run: () => Live.act('clearAudio') },
       { label: 'Logo on/off', keys: 'logo crest', run: () => Live.act('logo') },
       { label: 'Fade to black', keys: 'black blackout fade', run: () => Live.act('black') },
-      { label: 'Test pattern: colour bars', keys: 'test bars pattern', run: () => Live.test('bars') },
+      { label: 'Test pattern', keys: 'test bars pattern', run: () => Live.test('bars') },
       { label: 'Test pattern: grid', keys: 'test grid focus pattern', run: () => Live.test('grid') },
       { label: 'Test pattern: white', keys: 'test white', run: () => Live.test('white') },
       { label: 'Test pattern off', keys: 'test off pattern', run: () => Live.test(null) },
       { label: 'Spin the wheel', keys: 'spin wheel', run: () => Live.spin() },
-      { label: 'Show / hide output window', keys: 'output window screen', run: () => App.toggleOutput() },
+      { label: 'Toggle output', keys: 'output window screen', run: () => App.toggleOutput() },
       { label: 'New playlist', keys: 'new playlist', run: () => Playlist.create(S.defaultPlaylistName(), []) },
       { label: 'Settings', keys: 'settings preferences options', run: () => Settings.open() },
       { label: 'Switch workspace', keys: 'workspace campus home switch site room', run: () => Home.leave() },
-      { label: 'Open phone remote info', keys: 'remote phone ipad', run: () => Settings.open('remote') }
+      { label: 'Phone remote', keys: 'remote phone ipad', run: () => Settings.open('remote') }
     ];
     const out = list.filter(c => !low || c.keys.includes(low) || c.label.toLowerCase().includes(low));
     // Commands with arguments

@@ -1383,7 +1383,7 @@ button.crumb:hover { background: var(--raise); color: var(--fg); }
 .grid-sec::after { content: ''; flex: 1; height: 3px; border-radius: 2px; background: color-mix(in srgb, var(--hc) 50%, var(--line2)); }
 .grid-sec .sec-chip { display: inline-flex; align-items: center; gap: 9px; padding: 2px 0; background: none; border: 0; border-radius: 0; font-size: 15px; font-weight: 600; color: var(--fg); }
 .grid-sec .sec-chip::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--hc); flex: none; }
-.grid-sec.sel .sec-chip { background: none; color: var(--hc); }
+.grid-sec.sel .sec-chip { background: none; color: var(--fg); }
 .grid-sec:hover .sec-chip { color: color-mix(in srgb, var(--hc) 60%, var(--fg)); }
 .grid-sep { height: 3px; border-radius: 2px; background: var(--line2); margin: 14px 0 22px; }
 /* Headings a step bigger than the items under them */
