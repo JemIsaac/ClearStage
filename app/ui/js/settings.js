@@ -219,7 +219,7 @@
             h('button.icon-btn.small', { title: 'Move down', disabled: i === cfg.order.length - 1, onclick: () => { R.move(id, 1); repaint(); } }, UI.icon('arrowDown', 13)),
             s.fixed ? h('span.muted.small', null, 'Always shown') : h('input.switch', { type: 'checkbox', role: 'switch', checked: !cfg.hidden.includes(id), title: 'Show or hide', onchange: e => { R.set(c => { c.hidden = e.target.checked ? c.hidden.filter(x => x !== id) : c.hidden.concat(id); }); } })));
         });
-        p.appendChild(card('rightpanel', 'Control panel', 'The panel on the right while presenting. Sections stay in place; drag the line under Notes to resize it. Live tools grows to fit its controls.',
+        p.appendChild(card('rightpanel', 'Control panel', 'The panel on the right while presenting.',
           rows,
           field('Next preview size', UI.seg([['small', 'Small'], ['half', 'Half'], ['large', 'Large']], cfg.nextSize, v => R.set(c => { c.nextSize = v; }))),
           field('Notes text size', UI.seg([['small', 'Small'], ['normal', 'Normal'], ['large', 'Large'], ['huge', 'Extra large']], cfg.noteSize, v => R.set(c => { c.noteSize = v; }))),
@@ -239,7 +239,7 @@
       const setCk = async patch => { await save({ clock: Object.assign({}, ck, patch) }); if (window.Home && !$('#home').hidden) Home.tick(true); if (window.Home) Home.topTick(true); repaint(); };
       const seg = (opts, val, on) => h('div.seg', null, ...opts.map(([v, l]) => h('button' + (v === val ? '.on' : ''), { type: 'button', onclick: () => on(v) }, l)));
       const prev = window.Home && Home.clockText ? Home.clockText(new Date(), ck) : { time: '', date: '' };
-      p.appendChild(card('clock', 'Clock and date', 'The big clock on the home screen and the small one at the top of a workspace. Automatic follows this PC’s Windows region settings.',
+      p.appendChild(card('clock', 'Clock and date', 'Automatic follows Windows region settings.',
         h('div.ck-preview', null, h('div.ck-time', null, prev.time || '—'), prev.date ? h('div.ck-date', null, prev.date) : null),
         chk('Show the clock on the home screen', ck.show, v => setCk({ show: v })),
         chk('Show a small clock at the top of a workspace', ck.top !== false, v => setCk({ top: v })),
@@ -307,9 +307,9 @@
                 repaint();
               } }, 'Delete')))));
       }
-      p.appendChild(card('list', 'Workspaces', 'Each workspace has its own playlists, logo and output screen.',
+      p.appendChild(card('list', 'Workspaces', 'Each has its own playlists, logo and output.',
         list, h('div.row-flex', null, h('button.btn', { onclick: () => Home.add(repaint) }, '＋ New workspace'), h('span.hint', null, 'Logos show when the screen is cleared. 1920×1080 works best.'))));
-      p.appendChild(card('libeverywhere', 'Library in every workspace', 'Show every Library folder and item in every workspace, whichever workspace it was added in.',
+      p.appendChild(card('libeverywhere', 'Library in every workspace', 'Show all Library items in every workspace.',
         chk('Show the whole Library in every workspace', S.settings.libraryEverywhere !== false, async v => { await save({ libraryEverywhere: v }); S.emit('library'); S.emit('grid'); repaint(); })));
       const lic = h('input.input', { value: S.library.ccliLicence || '', placeholder: 'e.g. 123456' }); lic.addEventListener('change', () => { S.library.ccliLicence = lic.value.trim(); S.saveLibrary(); });
       p.appendChild(card('ccli', 'CCLI licence', 'Shown on the first and last lyric slide.', field('CCLI licence number', lic)));
@@ -389,7 +389,7 @@
         let auto = [];
         for (const want of ['NIV', 'NIVUK', 'NKJV', 'NLT', 'NIRV', 'CSB', 'NASB', 'MSG', 'AMP']) { const m = r.find(x => x.abbr === want); const keyName = want === 'NIVUK' ? 'NIV' : want; if (m && !nb[keyName]) { nb[keyName] = m.id; auto.push(keyName); } }
         await setB({ apiBibleKey: key, apiBibleIds: nb });
-        if (!r.length) found.append(h('p.hint.warn-text', null, 'That key works, but no English Bibles are switched on for it yet. On api.bible, open your app and add the NIV.'));
+        if (!r.length) found.append(h('p.hint.warn-text', null, 'Key works, but no English Bibles are on. Add the NIV at api.bible.'));
         else {
           found.append(h('p.hint', null, auto.length ? '✓ Connected: ' + auto.join(', ') + '.' : '✓ Key works.' , ' Tick any others you want:'));
           const grid = h('div.bib-grid');
@@ -403,7 +403,7 @@
           if (nb.NIV && b.translation !== 'NIV') found.append(h('div.row-flex', null, h('button.btn.small.primary', { onclick: async () => { await setB({ translation: 'NIV' }); toast('NIV is now the default'); repaint(); } }, 'Make NIV the default')));
         }
       };
-      const nivCard = card('niv', 'NIV and other translations', 'Free for non-commercial use through API.Bible. One key works on every PC.',
+      const nivCard = card('niv', 'NIV and other translations', 'Free key from API.Bible. Works on every PC.',
         nivReady ? h('div.sh-status.ok', null, h('span.sdot'), h('div.grow', null, h('strong', null, 'NIV is connected'), h('small', null, 'Type a reference like “Jn 3:16 NIV”' + (b.translation === 'NIV' ? ' — it’s the default.' : '.')))) : null,
         (() => { const steps = h('ol.bib-steps', null,
           h('li', null, 'Go to ', h('button.link', { onclick: () => bp.call('open:url', 'https://api.bible/sign-up') }, 'api.bible/sign-up'), ' and create a free account.'),
@@ -437,7 +437,7 @@
         q.addEventListener('input', draw); draw();
         freeBox.append(q, grid);
       };
-      p.appendChild(card('free', 'Free translations (no key needed)', 'No account needed. The Berean Standard Bible (BSB) is built in.',
+      p.appendChild(card('free', 'Free translations (no key needed)', 'BSB is built in.',
         h('div.row-flex.wrap', null, b.translation !== 'BSB' ? h('button.btn.small', { onclick: async () => { await setB({ translation: 'BSB' }); toast('BSB is now the default'); repaint(); } }, 'Make BSB the default') : h('span.muted', null, 'BSB is the default.'),
           h('button.btn.small', { onclick: showFree }, 'Show more free translations…')),
         freeBox));
@@ -463,11 +463,11 @@
         c.appendChild(urlRow(nets[0], true));
         // No IP needed: the PC answers to a name, and the phone remote lists every ClearStage PC it can find
         if (info.localNames && info.localNames.length) {
-          c.appendChild(h('p.hint', null, 'Or on the same Wi-Fi, without the numbers (iPhone, iPad and most Android phones):'));
+          c.appendChild(h('p.hint', null, 'Or on the same Wi-Fi:'));
           c.appendChild(urlRow({ url: 'http://' + info.localNames[1] + ':' + info.port + '/', name: 'this PC' }));
           c.appendChild(urlRow({ url: 'http://' + info.localNames[0] + ':' + info.port + '/', name: 'any ClearStage PC' }));
           if (info.nameState && info.nameState !== 'on') c.appendChild(h('p.hint.warn', null, 'This PC couldn’t start answering to its name (' + info.nameState.replace(/^error: /, '') + '). Use the address above, or the one link below.'));
-          c.appendChild(h('p.hint', null, h('b', null, 'One link for every PC: '), 'open the remote on your phone, tap the PC name at the top, then “Save my one link”. Add the page it opens to your home screen. It works even if the school network blocks the names above.'));
+          c.appendChild(h('p.hint', null, h('b', null, 'One link for every PC: '), 'in the remote, tap the PC name, then “Save my one link”. Works even if the network blocks the names above.'));
         }
         if (nets.length > 1) { const more = h('details.remote-more', null, h('summary', null, 'Other addresses on this PC (' + (nets.length - 1) + ')')); nets.slice(1).forEach(n => more.appendChild(urlRow(n))); c.appendChild(more); }
         // Live status: has any phone actually reached this PC?
@@ -495,10 +495,10 @@
         bp.call('remote:firewall').then(paintFw).catch(() => paintFw(null));
         c.appendChild(h('details.remote-help', null, h('summary', null, 'Still loading forever on the phone?'),
           h('ol', null,
-            h('li', null, 'Put the phone on the same network as this PC. Guest Wi-Fi often can’t see other devices, and mobile data won’t work.'),
+            h('li', null, 'Use the same Wi-Fi as this PC (not guest Wi-Fi or mobile data).'),
             h('li', null, 'Press “Allow phones through the firewall” above (it asks for an administrator).'),
             h('li', null, 'If it still spins, allow incoming connections on TCP port ' + (r.port || 8765) + ' to this PC (your network admin can help).'))));
-        c.appendChild(h('p.hint', null, 'Tip: add it to the phone’s home screen to open it like an app.'));
+        c.appendChild(h('p.hint', null, 'Tip: add it to your home screen.'));
       } else if (r.enabled) c.appendChild(h('p.err', null, info.error || 'The remote is not running.'));
       p.appendChild(c);
       const port = num(r.port, async v => { await save({ remote: Object.assign({}, r, { port: v || 8765 }) }); repaint(); });
@@ -576,7 +576,7 @@
       // ---- Automatic backups (kept outside the data folder) ----
       let info = { dir: '', list: [] };
       try { info = await bp.call('ub:list'); } catch (e) {}
-      const bc = card('backups', 'Backups', 'Made automatically on open, every 30 minutes and on close. The last 20 are kept.');
+      const bc = card('backups', 'Backups', 'Automatic every 30 minutes. Last 20 kept.');
       bc.appendChild(h('div.row-flex.wrap', null,
         h('button.btn.primary', { onclick: async () => { toast('Backing up…'); try { await bp.call('ub:make', 'manual'); toast('Backup made'); repaint(); } catch (e) { toast(e.message, 'error'); } } }, 'Back up now'),
         h('button.btn', { onclick: () => bp.call('ub:open') }, 'Open backups folder'),
@@ -598,7 +598,7 @@
       let lb = { list: [] };
       try { lb = (await bp.call('libbackup:list')) || lb; } catch (e) {}
       if (!Array.isArray(lb.list)) lb.list = [];
-      const lc = card('librarybackup', 'Library backup', 'A daily copy of this PC’s Library, kept with its other ClearStage data for 30 days. Restoring only adds what’s missing.');
+      const lc = card('librarybackup', 'Library backup', 'Daily, kept 30 days. Restoring only adds what’s missing.');
       lc.appendChild(h('div.row-flex.wrap', null,
         h('button.btn.primary', { disabled: !lb.dir, onclick: async () => { toast('Backing up the Library…'); const r = await bp.call('libbackup:now'); if (r && r.error) toast(r.error, 'error'); else toast('Library backed up'); repaint(); } }, 'Back up Library now'),
         h('button.btn', { disabled: !lb.dir, onclick: () => bp.call('libbackup:open') }, 'Open folder'),
@@ -621,7 +621,7 @@
 
       // ---- The Library as folders in File Explorer ----
       const on = S.settings.libraryFolder !== false;
-      const fc = card('libraryfolder', 'Library folder in File Explorer', 'Changes made in File Explorer show up here, and the other way round.');
+      const fc = card('libraryfolder', 'Library folder in File Explorer', 'Stays in sync both ways.');
       fc.appendChild(chk('Show the Library as folders', on, v => save({ libraryFolder: v ? true : false })));
       if (on) fc.appendChild(h('div.row-flex.wrap', null, h('code.path', null, S.dataDir + (S.dataDir.includes('/') ? '/' : '\\') + 'Library'), h('button.btn.small', { onclick: () => ContextMenus.openLibraryFolder() }, 'Open folder')));
       p.appendChild(fc);
@@ -629,17 +629,17 @@
       // ---- Share setup ----
       const PARTS = [['themes', 'Themes'], ['workspaces', 'Workspaces & logos'], ['plugins', 'Plugins'], ['folders', 'Library folder names'], ['templates', 'Playlist templates'], ['preferences', 'Shortcuts & preferences']];
       const picks = {}; PARTS.forEach(([k]) => picks[k] = true);
-      const sc = card('share', 'Share your setup', 'Save themes, workspaces and preferences to a file for another PC. Playlists and library items aren’t included.');
+      const sc = card('share', 'Share your setup', 'Themes, workspaces and preferences, for another PC.');
       sc.appendChild(h('div.row-flex.wrap', null, ...PARTS.map(([k, l]) => { const c = h('input', { type: 'checkbox', checked: true }); c.addEventListener('change', () => { picks[k] = c.checked; }); return h('label.check.inline', null, c, h('span', null, l)); })));
       sc.appendChild(h('div.row-flex.wrap', null,
         h('button.btn.primary', { onclick: async () => { const parts = Object.keys(picks).filter(k => picks[k]); if (!parts.length) return toast('Tick at least one thing to share', 'warn'); const r = await bp.call('setup:export', parts); if (r) toast('Saved ' + r.file.split(/[\\/]/).pop() + ' (' + Math.max(1, Math.round(r.bytes / 1024)) + ' KB)'); } }, UI.icon('download', 14), ' Export setup…'),
         h('button.btn', { onclick: () => Set.importSetup(repaint) }, 'Import a setup…')));
       p.appendChild(sc);
-      p.appendChild(card('data', 'Where everything is stored', 'Updates never touch this folder. Move it to keep your data somewhere else, such as another drive.',
+      p.appendChild(card('data', 'Where everything is stored', 'Updates never touch this folder.',
         h('div.row-flex.wrap', null, h('code.path', null, S.dataDir), h('button.btn.small', { onclick: () => bp.call('open:dataFolder') }, 'Open folder'),
           h('button.btn.small', { title: 'Copy everything to another folder and use it from there', onclick: async () => { if (await SharedUI.moveData()) repaint(); } }, 'Move…')),
         null));
-      p.appendChild(card('stockbg', 'Stock backgrounds', 'The backgrounds that come with ClearStage, in Library › BACKGROUNDS › STOCK. This puts back any that were deleted and downloads their videos and pictures again if they’re missing. Your own backgrounds aren’t touched.',
+      p.appendChild(card('stockbg', 'Stock backgrounds', 'Restore any missing built-in backgrounds.',
         h('div.row-flex', null, h('button.btn', { onclick: async e => {
           const b = e.currentTarget; b.disabled = true; b.textContent = 'Refreshing…';
           const r = await bp.call('bg:refresh');
@@ -647,7 +647,7 @@
           if (!r || r.error) return toast((r && r.error) || 'Couldn’t refresh them', 'error');
           toast(r.added || r.repaired ? [r.added ? r.added + ' put back' : '', r.repaired ? r.repaired + ' repaired' : ''].filter(Boolean).join(', ') : 'All ' + r.total + ' stock backgrounds are already here');
         } }, 'Refresh stock backgrounds'))));
-      const resetCard = card('reset', 'Reset to factory settings', 'Start fresh. Everything is set aside in a “Before reset” folder and can be restored.');
+      const resetCard = card('reset', 'Reset to factory settings', 'Everything is set aside and can be restored.');
       resetCard.appendChild(h('div.row-flex.wrap', null,
         h('button.btn.danger', { onclick: async () => {
           if (!(await UI.confirmBox('Reset everything to factory settings?', 'ClearStage will restart looking like a fresh install. Sync between PCs is switched off too, so nothing comes back from the shared folder. You can undo this from Settings → Backups & data.', 'Reset and restart', true))) return;
@@ -657,7 +657,7 @@
       p.appendChild(resetCard);
       bp.call('data:resetList').then(list => {
         if (!list || !list.length) return;
-        resetCard.appendChild(h('p.set-desc', null, 'Bring back what you had before a reset (what you have now is set aside, not deleted):'));
+        resetCard.appendChild(h('p.set-desc', null, 'Restore from before a reset:'));
         for (const name of list) resetCard.appendChild(h('div.bin-row', { style: { gridTemplateColumns: 'minmax(0,1fr) auto' } },
           h('span.bin-name', null, name),
           h('button.btn.small', { onclick: async () => { if (!(await UI.confirmBox('Bring back “' + name + '”?', 'ClearStage will restart with that content and those settings.', 'Restore and restart'))) return; bp.call('data:restoreReset', name); } }, 'Restore')));
