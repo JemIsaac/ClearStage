@@ -16,7 +16,7 @@
   }
 
   // While a name is being typed, redrawing would throw the text box away: wait until it's done.
-  const clearDropMarks = () => { $$('#library .drop-into, #library .drop-before, #library .drop-after').forEach(x => x.classList.remove('drop-into', 'drop-before', 'drop-after')); const b = $('#library'); if (b) b.classList.remove('drop-zone'); };
+  const clearDropMarks = () => { $$('#library .drop-into, #library .drop-in, #library .drop-before, #library .drop-after').forEach(x => x.classList.remove('drop-into', 'drop-in', 'drop-before', 'drop-after')); const b = $('#library'); if (b) b.classList.remove('drop-zone'); };
   document.addEventListener('dragend', clearDropMarks, true);
   document.addEventListener('drop', () => setTimeout(clearDropMarks, 0), true);
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) clearDropMarks(); }, true);   // left the window
@@ -67,8 +67,8 @@
       box.appendChild(row);
       if (!open) return true;
       for (const c of kids) drawFolder(c, depth + 1, seen);
-      if (!items.length && !kids.length) { const ph = h('div.row.lib-item.muted.lib-drop', { style: { '--depth': depth } }, L.text ? 'Nothing matches' : 'Drop files or folders here'); folderDrop(ph, f, row); box.appendChild(ph); }
-      for (const d of items) { const ir = itemRow(d); ir.style.setProperty('--depth', depth); folderDrop(ir, f, row); box.appendChild(ir); }
+      if (!items.length && !kids.length) { const ph = h('div.row.lib-item.muted.lib-drop', { style: { '--depth': depth } }, L.text ? 'Nothing matches' : 'Drop files or folders here'); ph.dataset.inf = f.id; folderDrop(ph, f, row); box.appendChild(ph); }
+      for (const d of items) { const ir = itemRow(d); ir.style.setProperty('--depth', depth); ir.dataset.inf = f.id; folderDrop(ir, f, row); box.appendChild(ir); }
       return true;
     };
     const seen = new Set();
@@ -179,12 +179,16 @@
     const mark = headRow || row;
     row.addEventListener('dragover', e => {
       if (slot && edgeOver(row, e, slot)) return;   // top or bottom edge: goes between, not in
-      e.preventDefault(); e.stopPropagation(); $$('#library .drop-into').forEach(x => x !== mark && x.classList.remove('drop-into')); mark.classList.add('drop-into'); });
+      e.preventDefault(); e.stopPropagation();
+      if (mark.classList.contains('drop-into')) return;
+      unmark(); mark.classList.add('drop-into');   // the whole folder lights up: its row and everything shown inside it
+      $$('#library [data-inf="' + f0.id + '"]').forEach(x => x.classList.add('drop-in'));
+    });
     // (no dragleave: moving between rows of the same folder used to switch the highlight off and on, so it flashed)
     row.addEventListener('drop', async e => {
       if (slot && edgeDrop(row, e, slot)) return;
       const f = freshF(f0);
-      e.preventDefault(); e.stopPropagation(); mark.classList.remove('drop-into'); L.lastFolder = f.id;
+      e.preventDefault(); e.stopPropagation(); unmark(); L.lastFolder = f.id;
       const fid = e.dataTransfer.getData('application/x-bp-folder');
       if (fid) { L.moveFolderInto(fid, f.id); return; }
       const entryId = e.dataTransfer.getData('application/x-bp-entry');
@@ -210,11 +214,11 @@
     const z = y < 0.4 ? 'before' : y > 0.6 ? 'after' : 'into';
     return z === 'after' && slot.open ? 'into' : z;   // below an open folder is still inside it
   }
-  const unmark = () => $$('#library .drop-before, #library .drop-after, #library .drop-into').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into'));
+  const unmark = () => $$('#library .drop-before, #library .drop-after, #library .drop-into, #library .drop-in').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into', 'drop-in'));
   function edgeOver(row, e, slot) {
     if (!isDocDrag(e)) return false;
     const z = zoneOf(row, e, slot);
-    if (z === 'into' && !slot.fixed) { row.classList.remove('drop-before', 'drop-after'); return false; }
+    if (z === 'into' && !slot.fixed) { if (row.classList.contains('drop-before') || row.classList.contains('drop-after')) unmark(); return false; }
     e.preventDefault(); e.stopPropagation(); unmark();
     row.classList.add(z === 'before' ? 'drop-before' : 'drop-after');
     return true;
@@ -264,7 +268,7 @@
     const box = $('#library');
     const target = () => { const fs = S.realFolders(); return fs.find(f => f.id === L.lastFolder) || fs.find(f => L.open[f.id]) || fs[0]; };
     // The whole-Library outline is only for things coming in (files, playlist items), not for moving Library items around
-    box.addEventListener('dragover', e => { e.preventDefault(); $$('#library .drop-into').forEach(x => x.classList.remove('drop-into')); const t = [...e.dataTransfer.types]; if (Importer.isFileDrag(t) || t.includes('application/x-bp-entry')) box.classList.add('drop-zone'); });
+    box.addEventListener('dragover', e => { e.preventDefault(); $$('#library .drop-into, #library .drop-in, #library .drop-before, #library .drop-after').forEach(x => x.classList.remove('drop-into', 'drop-in', 'drop-before', 'drop-after')); const t = [...e.dataTransfer.types]; if (Importer.isFileDrag(t) || t.includes('application/x-bp-entry')) box.classList.add('drop-zone'); });
     box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop-zone'); });
     box.addEventListener('drop', async e => {
       box.classList.remove('drop-zone');
