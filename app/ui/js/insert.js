@@ -62,8 +62,6 @@
       { label: 'Website', onClick: async () => { const v = await ask('Website address', 'https://'); if (!v) return; S.insertDocs([I.webDoc(/^https?:/i.test(v) ? v : 'https://' + v)]); } },
       { label: 'App or window (live)', onClick: async () => { const c = await I.pickCapture(); if (!c) return; S.insertDocs([oneElementDoc(c.name, 'capture', { id: M.uid('e'), kind: 'capture', x: 0, y: 0, w: 1920, h: 1080, sourceId: c.id, sourceName: c.name, fit: 'fit', snapshot: await I.snapshot(c.id) })]); } },
       { label: 'Camera / capture card (live)', onClick: async () => { const c = await I.pickCamera(); if (!c) return; S.insertDocs([oneElementDoc(c.label, 'camera', { id: M.uid('e'), kind: 'camera', x: 0, y: 0, w: 1920, h: 1080, deviceId: c.deviceId, sourceName: c.label, fit: 'fill' })]); } },
-      { sep: true },
-      { label: 'Plugins', icon: 'puzzle', sub: Plugins.menuItems() }
     ]);
   };
 

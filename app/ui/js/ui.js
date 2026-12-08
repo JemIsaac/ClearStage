@@ -132,6 +132,13 @@
   // Menus look the same everywhere: every row has an icon column (so labels line up), and common actions
   // get their usual icon even when the code that built the menu didn't name one.
   const AUTO_ICON = [
+    // What a "New…" item makes
+    [/^files?\b|^import files|powerpoint|\bpdf\b/i, 'file'], [/songselect|^song\b|lyrics/i, 'music'], [/^background/i, 'images'], [/bible/i, 'book'],
+    [/^blank slides?|^new slides?|presentation/i, 'slides'], [/^section header|heading/i, 'heading'], [/^separator|line break/i, 'separator'],
+    [/countdown/i, 'timer'], [/^website|web page/i, 'globe'], [/^app or window|window \(live\)/i, 'window'], [/camera|capture card/i, 'camera'],
+    [/^plugins?\b|add-?ons?/i, 'puzzle'], [/photo|picture|image/i, 'image'], [/video|movie/i, 'film'], [/music|audio|sound|song/i, 'music'],
+    [/playlist/i, 'slides'], [/workspace/i, 'home'], [/theme|style/i, 'palette'], [/wheel|spinner/i, 'wheel'], [/clock/i, 'clock'], [/stopwatch/i, 'stopwatch'], [/ticker/i, 'ticker'],
+    [/print/i, 'download'], [/email|e-mail|invite/i, 'mail'], [/phone|remote/i, 'phone'], [/screen|output|display/i, 'monitor'], [/text\b|words/i, 'type'],
     [/^(move|bring|send|shift)\b.*\b(up|top|forward|front|earlier)\b|^(to front|forward|up)$/i, 'arrowUp'], [/^(move|bring|send|shift)\b.*\b(down|bottom|backward|back|later)\b|^(to back|backward|down)$/i, 'arrowDown'],
     [/loop/i, 'loop'], [/divider/i, 'minus'], [/^link\b/i, 'link'], [/^(make|turn into|convert)/i, 'sparkle'], [/options|playback|^set up|^setup/i, 'sliders'], [/^save\b|^keep\b/i, 'save'], [/^(pin|unpin)\b/i, 'check'], [/^show (only )?(on|in) /i, 'eye'],
     [/^cut\b/i, 'cut'], [/^copy .*linked|^copy linked/i, 'link'], [/^copy\b/i, 'copy'], [/^paste\b/i, 'paste'], [/^duplicate\b/i, 'duplicate'],
@@ -174,7 +181,7 @@
       for (const it of list) {
         if (!it) continue;
         if (it.sep) { parent.appendChild(h('div.ctx-sep')); continue; }
-        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick ? null : it.checked !== undefined ? null : autoIcon(it.label)));   // pick-one / tick lists stay plain
+        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick && !it.sub ? null : it.checked !== undefined ? null : (autoIcon(it.label) || 'dot')));   // pick-one / tick lists stay plain
         const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : '') + (it.disabled && !it.onClick && !it.sub ? '.heading' : ''), null, (it.swatch || it.swatchBg) ? h('span.ctx-ico', null, h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || ''))) : h('span.ctx-ico', null, ic && UI.icon ? UI.icon(ic, 14) : null), h('span.ctx-label', null, it.label), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
         if (it.sub) {
           const sub = h('div.ctx.sub'); build(it.sub, sub); row.appendChild(sub);
