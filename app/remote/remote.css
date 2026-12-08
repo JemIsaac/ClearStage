@@ -291,3 +291,61 @@ kbd { font: 600 11.5px ui-monospace, Menlo, monospace; background: var(--panel3)
   .mode-phone .screens { grid-template-columns: 1fr 1fr; max-width: 520px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- Compact sizing (smaller overall, most of all on phones) ---------- */
+html, body { font-size: 14px; }
+.topin { min-height: 46px; padding: 6px 12px; }
+.pcbtn { padding: 6px 8px; font-size: 14px; }
+.plsel { padding: 7px 26px 7px 2px; font-size: 13px; }
+.stage { padding: 10px 12px 4px; gap: 8px; }
+.qb { min-height: 36px; padding: 7px 6px; font-size: 13px; gap: 6px; }
+.notes { font-size: 12.5px; padding: 6px 9px; }
+.nav { min-height: 50px; font-size: 16px; }
+.mode-tablet .nav { min-height: 54px; font-size: 16px; }
+.mode-desktop .nav { min-height: 44px; font-size: 14px; }
+.seg button { padding: 7px 6px; font-size: 12.5px; }
+.pane { padding: 2px 12px 20px; }
+.row { min-height: 46px; padding: 4px 4px 4px 2px; border-radius: 10px; }
+.rowic { width: 30px; height: 30px; border-radius: 8px; }
+.mini { min-height: 34px; min-width: 34px; padding: 0 12px; font-size: 13px; }
+.mini.icon { width: 34px; }
+.btn { min-height: 40px; font-size: 14px; }
+.btn.huge { min-height: 54px; font-size: 17px; }
+.card { padding: 12px; gap: 8px; }
+.in { padding: 9px 11px; }
+.th .meta { min-height: 22px; padding: 3px 7px; font-size: 11px; }
+.docname { margin: 12px 0 6px; }
+.docname .dn { font-size: 14px; }
+.sec { margin: 16px 0 6px; font-size: 11.5px; }
+.tp-play { min-height: 48px; }
+.sheet-i { min-height: 46px; }
+
+.mode-phone .topin { min-height: 42px; padding: 4px 10px; gap: 8px; }
+.mode-phone .pcbtn { font-size: 13px; }
+.mode-phone .stage { padding: 8px 10px 8px; gap: 7px; }
+.mode-phone .screens { grid-template-columns: 1.7fr 1fr; gap: 8px; }
+.mode-phone .tag { font-size: 8.5px; padding: 1px 5px; top: 5px; left: 5px; }
+.mode-phone .nxname { font-size: 11px; margin-top: 3px; }
+.mode-phone .qb { min-height: 32px; padding: 5px 4px; font-size: 12.5px; }
+.mode-phone .qb .ic svg { width: 15px; height: 15px; }
+.mode-phone .notes { font-size: 12px; padding: 5px 8px; max-height: 3.4em; }
+.mode-phone .dock { padding: 6px 10px calc(2px + var(--safe-b)); }
+.mode-phone .navbtns { gap: 8px; }
+.mode-phone .nav { min-height: 44px; font-size: 15px; border-radius: 12px; }
+.mode-phone .nav .ic svg { width: 20px; height: 20px; }
+.mode-phone .tabbar { margin-top: 3px; }
+.mode-phone .tabbar button { padding: 4px 0 2px; font-size: 10px; }
+.mode-phone .tabbar .ic svg { width: 19px; height: 19px; }
+.mode-phone .pane { padding: 0 10px 20px; }
+.mode-phone .thumbs { gap: 6px; }
+.mode-phone .th .meta { font-size: 10.5px; min-height: 20px; padding: 2px 6px; }
+.mode-phone .docname { scroll-margin-top: 200px; }
+.mode-phone .row { min-height: 42px; }
+.mode-phone .mini { min-height: 32px; min-width: 32px; padding: 0 10px; font-size: 12.5px; }
+.mode-phone .mini.icon { width: 32px; }
+.mode-phone .card { padding: 10px; margin-top: 8px; }
+.mode-phone .card h4 { font-size: 13px; }
+.mode-phone .btn { min-height: 38px; font-size: 13.5px; }
+.mode-phone .toast { bottom: calc(118px + var(--safe-b)); }
+.mode-phone .thumbs { grid-template-columns: repeat(3, 1fr); }
+@media (max-width: 340px) { .mode-phone .thumbs { grid-template-columns: repeat(2, 1fr); } }
