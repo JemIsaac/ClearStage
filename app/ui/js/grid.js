@@ -599,7 +599,7 @@
         grid.appendChild(row);
         continue;
       }
-      if (e.type === 'separator') { grid.appendChild(h('div.grid-sep')); continue; }
+      if (e.type === 'separator') { closeSec(); sec = null; grid.appendChild(h('div.grid-sep')); continue; }
       const d = S.docs[e.docId]; if (!d) continue;
       grid.appendChild(docBlock(d, e)); inSec++;
     }

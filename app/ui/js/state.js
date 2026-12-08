@@ -123,14 +123,17 @@
     return out;
   };
   // Entries in the same section (between headers) as the given entry.
+  // Headings and dividers both end the section above them; a divider is never inside a section.
+  S.isBound = e => !!e && (e.type === 'header' || e.type === 'separator');
   S.sectionOf = entryId => {
     const pl = S.playlist(); if (!pl) return { header: null, entries: [] };
     const idx = pl.entries.findIndex(e => e.id === entryId);
     let start = 0;
-    for (let i = Math.min(Math.max(0, idx), pl.entries.length - 1); i >= 0; i--) if (pl.entries[i] && pl.entries[i].type === 'header') { start = i; break; }
-    const header = pl.entries[start] && pl.entries[start].type === 'header' ? pl.entries[start] : null;
+    let from = 0;
+    for (let i = Math.min(Math.max(0, idx), pl.entries.length - 1); i >= 0; i--) { const t = pl.entries[i] && pl.entries[i].type; if (t === 'header') { start = i; from = i + 1; break; } if (t === 'separator' && i !== idx) { start = -1; from = i + 1; break; } }
+    const header = start >= 0 && pl.entries[start] && pl.entries[start].type === 'header' ? pl.entries[start] : null;
     const entries = [];
-    for (let i = header ? start + 1 : 0; i < pl.entries.length; i++) { const e = pl.entries[i]; if (e.type === 'header') break; entries.push(e); }
+    for (let i = from; i < pl.entries.length; i++) { const e = pl.entries[i]; if (e.type === 'header' || e.type === 'separator') break; entries.push(e); }
     return { header, entries, startIndex: header ? start : -1 };
   };
   // Move playlist rows so they sit before index `to` (counted before the move). A section header is
@@ -140,11 +143,12 @@
     for (const id of ids) {
       const i = E.findIndex(x => x.id === id); if (i < 0) continue;
       pick.add(E[i]);
-      if (E[i].type === 'header') { header = true; for (let j = i + 1; j < E.length && E[j].type !== 'header'; j++) pick.add(E[j]); }
+      if (E[i].type === 'header') { header = true; for (let j = i + 1; j < E.length && !S.isBound(E[j]); j++) pick.add(E[j]); }
+      if (E[i].type === 'separator') header = true;
     }
     if (!pick.size) return false;
     to = Math.max(0, Math.min(to, E.length));
-    if (header) while (to < E.length && E[to].type !== 'header') to++;   // to the end of the section it was dropped in
+    if (header) while (to < E.length && !S.isBound(E[to])) to++;   // to the end of the section it was dropped in
     const ms = E.filter(x => pick.has(x));
     let before = 0; for (let k = 0; k < to; k++) if (pick.has(E[k])) before++;
     const rest = E.filter(x => !pick.has(x));
@@ -175,7 +179,7 @@
       const i = pl.entries.findIndex(e => e.id === id);
       if (i >= 0) {
         let j = pl.entries[i].type === 'header' ? i + 1 : i;
-        while (j < pl.entries.length && pl.entries[j].type !== 'header') j++;
+        while (j < pl.entries.length && !S.isBound(pl.entries[j])) j++;
         at = j;
       }
     }

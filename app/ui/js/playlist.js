@@ -110,14 +110,15 @@
     }
     let sectionCount = 0, lastHeader = null;
     const counts = {};
-    for (const e of pl.entries) { if (e.type === 'header') lastHeader = e.id; else if (e.type === 'doc' && lastHeader && S.docs[e.docId]) counts[lastHeader] = (counts[lastHeader] || 0) + 1; }
+    for (const e of pl.entries) { if (e.type === 'header') lastHeader = e.id; else if (e.type === 'separator') lastHeader = null; else if (e.type === 'doc' && lastHeader && S.docs[e.docId]) counts[lastHeader] = (counts[lastHeader] || 0) + 1; }
     const liveEntry = S.live && S.live.entryId;
     const selSection = S.selEntryId ? (S.sectionOf(S.selEntryId).header || {}).id : null;
     // Which collapsed sections hold the live item, so their heading can show it
-    const liveIn = new window.Set(); { let hd = null; for (const e of pl.entries) { if (e.type === 'header') hd = e.id; else if (e.id === liveEntry && hd) liveIn.add(hd); } }
+    const liveIn = new window.Set(); { let hd = null; for (const e of pl.entries) { if (e.type === 'header') hd = e.id; else if (e.type === 'separator') hd = null; else if (e.id === liveEntry && hd) liveIn.add(hd); } }
     let hiding = false;
     for (const e of pl.entries) {
       if (e.type === 'header') hiding = S.collapsed.has(e.id);
+      else if (e.type === 'separator') hiding = false;
       else if (hiding) continue;                               // tucked away under a collapsed heading
       if (e.type === 'doc' && !S.docs[e.docId]) continue;   // its item was deleted, or hasn't synced to this PC yet
       let row;
