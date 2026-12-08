@@ -291,24 +291,22 @@
         const name = h('input.input', { value: c.name }); name.addEventListener('change', () => { c.name = name.value.trim() || c.name; S.saveLibrary(); App.paintCampus(); });
         const sub = h('input.input', { value: c.subtitle || '', placeholder: 'Optional' }); sub.addEventListener('change', () => { c.subtitle = sub.value; S.saveLibrary(); });
         const col = h('input.color', { type: 'color', value: c.color || '#4c7dff' }); col.addEventListener('change', () => { c.color = col.value; S.saveLibrary(); App.paintCampus(); });
-        list.appendChild(h('div.campus-set', null,
-          h('div.campus-logo.small', { style: { '--c': c.color || '#4c7dff' } }, c.logo ? h('img', { src: S.mediaUrl(c.logo) }) : h('span', null, (c.name || '?')[0])),
-          h('div.grow', null,
-            h('div.grid2', null, field('Name', name), field('Subtitle', sub)),
-            h('div.row-flex.wrap', null, h('label.color-lab', null, col, 'Colour'),
-              h('button.btn.small', { onclick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images', extensions: BPModel.MEDIA_EXT.image }] }); if (!f) return; c.logo = await bp.call('media:copyIn', f); S.saveLibrary(); Live.push(); repaint(); } }, c.logo ? 'Change logo…' : 'Set logo…'),
-              SharedUI.isShared(c.id) ? h('button.btn.small', { title: SharedUI.othersText(c.id), onclick: () => Settings.open('sync', 'mine') }, UI.icon('sync', 13), ' Shared') : h('button.btn.small', { onclick: async () => { if (await SharedUI.share(c)) repaint(); } }, 'Share…'),
-              h('button.btn.small', { title: 'Use a photo you copied in a playlist, the Library or File Explorer', onclick: async () => { const f = await Select.pastePicture(); if (!f) return UI.toast('Copy a photo first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Live.push(); repaint(); UI.toast('Logo updated for “' + c.name + '”'); } }, 'Paste logo'),
-              c.logo ? h('button.btn.small', { onclick: () => { c.logo = null; S.saveLibrary(); Live.push(); repaint(); } }, 'Remove logo') : null,
-              h('span.grow'),
-              h('button.btn.small.danger', { onclick: async () => {
-                if (!(await SharedUI.deleteWorkspace(c))) return;
-                if (S.campus === c.id) { UI.closeTopModal(); Home.show(); }
-                repaint();
-              } }, 'Delete')))));
+        const btn = (label, fn, extra) => h('button.btn.small' + (extra || ''), { onclick: fn }, label);
+        list.appendChild(h('div.ws-card', null,
+          h('div.ws-top', null,
+            h('div.campus-logo.small', { style: { '--c': c.color || '#4c7dff' } }, c.logo ? h('img', { src: S.mediaUrl(c.logo) }) : h('span', null, (c.name || '?')[0])),
+            h('div.ws-fields', null, field('Name', name), field('Subtitle', sub), field('Colour', col))),
+          h('div.ws-actions', null,
+            h('div.ws-group', null,
+              btn(c.logo ? 'Change logo…' : 'Set logo…', async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images', extensions: BPModel.MEDIA_EXT.image }] }); if (!f) return; c.logo = await bp.call('media:copyIn', f); S.saveLibrary(); Live.push(); repaint(); }),
+              btn('Paste logo', async () => { const f = await Select.pastePicture(); if (!f) return UI.toast('Copy a photo first, then paste it here', 'warn'); c.logo = f; S.saveLibrary(); Live.push(); repaint(); UI.toast('Logo updated'); }),
+              c.logo ? btn('Remove logo', () => { c.logo = null; S.saveLibrary(); Live.push(); repaint(); }) : null),
+            h('div.ws-group', null,
+              SharedUI.isShared(c.id) ? h('button.btn.small', { title: SharedUI.othersText(c.id), onclick: () => Settings.open('sync', 'mine') }, UI.icon('sync', 13), ' Shared') : btn('Share…', async () => { if (await SharedUI.share(c)) repaint(); }),
+              btn('Delete', async () => { if (!(await SharedUI.deleteWorkspace(c))) return; if (S.campus === c.id) { UI.closeTopModal(); Home.show(); } repaint(); }, '.danger')))));
       }
       p.appendChild(card('list', 'Workspaces', 'Each has its own playlists, logo and output.',
-        list, h('div.row-flex', null, h('button.btn', { onclick: () => Home.add(repaint) }, '＋ New workspace'), h('span.hint', null, 'Logos show when the screen is cleared. 1920×1080 works best.'))));
+        list, h('div.set-foot', null, h('button.btn', { onclick: () => Home.add(repaint) }, '＋ New workspace'), h('span.hint', null, 'Logos show when cleared. 1920×1080 is best.'))));
       p.appendChild(card('libeverywhere', 'Library in every workspace', 'Show all Library items in every workspace.',
         chk('Show the whole Library in every workspace', S.settings.libraryEverywhere !== false, async v => { await save({ libraryEverywhere: v }); S.emit('library'); S.emit('grid'); repaint(); })));
       const lic = h('input.input', { value: S.library.ccliLicence || '', placeholder: 'e.g. 123456' }); lic.addEventListener('change', () => { S.library.ccliLicence = lic.value.trim(); S.saveLibrary(); });
@@ -331,27 +329,31 @@
         const size = num(t.text.size, v => { t.text.size = v || 72; S.saveLibrary(); draw(); });
         const col = h('input.color', { type: 'color', value: t.text.color }); col.addEventListener('input', () => { t.text.color = col.value; S.saveLibrary(); draw(); });
         const bg = h('input.color', { type: 'color', value: (t.background.color || '#000000').slice(0, 7) }); bg.addEventListener('input', () => { t.background.color = bg.value; S.saveLibrary(); draw(); });
-        box.appendChild(h('div.theme-card', null, pv, h('div.theme-fields', null,
-          field('Name', name), h('div.grid3', null, field('Font', font), field('Size', size), field('Text colour', col)),
-          h('div.row-flex.wrap', null, h('label.color-lab', null, bg, 'Background'),
-            h('button.btn.small', { onclick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...BPModel.MEDIA_EXT.image, ...BPModel.MEDIA_EXT.video] }] }); if (!f) return; t.background.media = await bp.call('media:copyIn', f); t.background.kind = BPModel.kindOf(f); t.background.scale = 'fill'; S.saveLibrary(); draw(); } }, 'Background image / video…'),
-            h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Theme background' }); if (!r) return; t.background.media = r.file; t.background.kind = r.kind; t.background.scale = 'fill'; if (r.kind === 'video') t.background.loop = true; S.saveLibrary(); repaint(); } }, 'From collection…'),
-            t.background.media ? h('button.btn.small', { onclick: () => { delete t.background.media; S.saveLibrary(); repaint(); } }, 'Remove') : null),
-          h('div.row-flex.wrap', null,
-            seg([['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], t.text.valign, v => { t.text.valign = v; S.saveLibrary(); draw(); }),
-            seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], t.text.align, v => { t.text.align = v; S.saveLibrary(); draw(); }),
-            h('button.btn.small' + (t.text.bold ? '.on' : ''), { onclick: () => { t.text.bold = !t.text.bold; S.saveLibrary(); repaint(); } }, 'Bold'),
-            h('button.btn.small' + (t.text.shadow ? '.on' : ''), { onclick: () => { t.text.shadow = !t.text.shadow; S.saveLibrary(); repaint(); } }, 'Shadow'),
+        const line = (label, ...kids) => h('div.th-line', null, h('span.th-lab', null, label), h('div.th-ctl', null, ...kids));
+        box.appendChild(h('div.theme-card2', null,
+          h('div.th-head', null, pv, h('div.th-name', null, field('Name', name),
             S.library.themes.length > 1 ? h('button.btn.small.danger', { onclick: async () => {
               if (!(await UI.confirmBox('Delete theme “' + t.name + '”?', 'It goes to the Recycle bin. Items using it switch to the default theme.', 'Move to Recycle bin', true))) return;
               await S.binPut('theme', t, t.name);
               S.library.themes = S.library.themes.filter(x => x !== t);
               for (const k of ['defaultThemeId', 'songThemeId', 'scriptureThemeId']) if (S.library[k] === t.id) S.library[k] = S.library.themes[0].id;
               S.saveLibrary(); repaint();
-            } }, 'Delete') : null))));
+            } }, 'Delete theme') : null)),
+          h('div.th-body', null,
+            line('Text', h('div.th-font', null, font), h('div.th-size', null, size), col),
+            line('Style',
+              h('button.btn.small' + (t.text.bold ? '.on' : ''), { onclick: () => { t.text.bold = !t.text.bold; S.saveLibrary(); repaint(); } }, 'Bold'),
+              h('button.btn.small' + (t.text.shadow ? '.on' : ''), { onclick: () => { t.text.shadow = !t.text.shadow; S.saveLibrary(); repaint(); } }, 'Shadow')),
+            line('Position',
+              seg([['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']], t.text.valign, v => { t.text.valign = v; S.saveLibrary(); draw(); }),
+              seg([['left', 'Left'], ['center', 'Centre'], ['right', 'Right']], t.text.align, v => { t.text.align = v; S.saveLibrary(); draw(); })),
+            line('Background', bg,
+              h('button.btn.small', { onclick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...BPModel.MEDIA_EXT.image, ...BPModel.MEDIA_EXT.video] }] }); if (!f) return; t.background.media = await bp.call('media:copyIn', f); t.background.kind = BPModel.kindOf(f); t.background.scale = 'fill'; S.saveLibrary(); draw(); } }, 'Choose file…'),
+              h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Theme background' }); if (!r) return; t.background.media = r.file; t.background.kind = r.kind; t.background.scale = 'fill'; if (r.kind === 'video') t.background.loop = true; S.saveLibrary(); repaint(); } }, 'From collection…'),
+              t.background.media ? h('button.btn.small', { onclick: () => { delete t.background.media; S.saveLibrary(); repaint(); } }, 'Remove') : null))));
         requestAnimationFrame(draw);
       }
-      box.appendChild(h('button.btn', { onclick: () => { const base = JSON.parse(JSON.stringify(S.library.themes[0])); base.id = BPModel.uid('theme'); base.name = 'New theme'; S.library.themes.push(base); S.saveLibrary(); repaint(); } }, '＋ New theme'));
+      box.appendChild(h('div.set-foot', null, h('button.btn', { onclick: () => { const base = JSON.parse(JSON.stringify(S.library.themes[0])); base.id = BPModel.uid('theme'); base.name = 'New theme'; S.library.themes.push(base); S.saveLibrary(); repaint(); } }, '＋ New theme')));
       p.appendChild(box);
     },
 
