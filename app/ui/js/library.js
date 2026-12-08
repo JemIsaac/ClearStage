@@ -207,7 +207,7 @@
   function zoneOf(row, e, slot) {
     if (slot.group !== undefined) return 'after';
     const r = row.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
-    const z = y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'into';
+    const z = y < 0.4 ? 'before' : y > 0.6 ? 'after' : 'into';
     return z === 'after' && slot.open ? 'into' : z;   // below an open folder is still inside it
   }
   const unmark = () => $$('#library .drop-before, #library .drop-after, #library .drop-into').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into'));

@@ -1601,3 +1601,9 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .ctx-item:hover > .ctx.sub .ctx-item.danger:not(:hover) { color: #ff8c8c; }
 .ctx-item:hover > .ctx.sub .ctx-item.heading:not(:hover) { color: var(--dim); }
 .ctx-item:hover > .ctx.sub .ctx-item:not(:hover):not(.danger) .ctx-ico { color: var(--muted); }
+
+/* Library: a clear line where a dragged item will land between folders */
+#library .row.drop-before, #library .row.drop-after { box-shadow: none !important; position: relative; overflow: visible; }
+#library .row.drop-before::before, #library .row.drop-after::before { content: ''; position: absolute; left: 6px; right: 6px; height: 4px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 30%, transparent); z-index: 5; pointer-events: none; }
+#library .row.drop-before::before { top: -2px; }
+#library .row.drop-after::before { bottom: -2px; }
