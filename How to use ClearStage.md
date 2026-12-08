@@ -27,6 +27,7 @@ If the install stops with an error, the message says why, and a log is saved in 
    - Drag a **section header** to move the whole section: everything under it moves too.
    - Drop onto a **Library folder** to keep something for reuse (logos, the school song, title slides).
    - **Backgrounds:** the photos and looping videos that come with ClearStage are in **BACKGROUNDS › STOCK**, split into **PHOTOS** and **VIDEOS**. If any go missing, Settings → Backups & data → **Refresh stock backgrounds** puts them back.
+   - **Between folders:** drag a presentation onto the top or bottom edge of a closed folder (a line shows where it will go) to put it there, outside any folder. The middle of a folder still puts it inside.
    - **Folders can go inside folders:** drag a folder onto another, or right-click a folder → **New folder inside** or **Move into**. They nest the same way in the Library folder in File Explorer.
    - **The Library folder in File Explorer** stays in step with ClearStage. Delete a folder there and it leaves ClearStage too: the folder, anything inside it and its items go to **Settings → Recycle bin** (and Windows' Recycle Bin), so you can bring it back. Items still used in a playlist stay in that playlist.
    - **Picking several Library items:** Shift-click picks everything between two items; Ctrl-click adds or removes one. Then drag them into the playlist or onto a folder, or right-click to add, move, copy or delete them together. (The playlist, slides and Recycle bin work the same way.)

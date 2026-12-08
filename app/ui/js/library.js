@@ -16,7 +16,7 @@
   }
 
   // While a name is being typed, redrawing would throw the text box away: wait until it's done.
-  const clearDropMarks = () => { $$('#library .drop-into').forEach(x => x.classList.remove('drop-into')); const b = $('#library'); if (b) b.classList.remove('drop-zone'); };
+  const clearDropMarks = () => { $$('#library .drop-into, #library .drop-before, #library .drop-after').forEach(x => x.classList.remove('drop-into', 'drop-before', 'drop-after')); const b = $('#library'); if (b) b.classList.remove('drop-zone'); };
   document.addEventListener('dragend', clearDropMarks, true);
   document.addEventListener('drop', () => setTimeout(clearDropMarks, 0), true);
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) clearDropMarks(); }, true);   // left the window
@@ -42,8 +42,8 @@
     const isTop = f => !f.parentId || !real.some(x => x.id === f.parentId) || L.loops(f);
     const itemsIn = f => libDocs.filter(d => d.folderId === f.id && matches(d)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const deepCount = (f, seen = new Set()) => { if (seen.has(f.id)) return 0; seen.add(f.id); return itemsIn(f).length + childrenOf(f.id).filter(S.folderVisible).reduce((n, c) => n + deepCount(c, seen), 0); };
-    const drawFolder = (f, depth, seen) => {
-      if (!S.folderVisible(f) || seen.has(f.id)) return; seen.add(f.id);
+    const drawFolder = (f, depth, seen, slot) => {
+      if (!S.folderVisible(f) || seen.has(f.id)) return false; seen.add(f.id);
       const items = itemsIn(f), kids = childrenOf(f.id).filter(S.folderVisible), total = deepCount(f);
       const open = L.open[f.id] || (L.text && total);
       const isSel = L.sel && L.sel.kind === 'folder' && L.sel.id === f.id;
@@ -63,18 +63,24 @@
       });
       row.addEventListener('dragstart', e => { e.stopPropagation(); e.dataTransfer.setData('application/x-bp-folder', f.id); e.dataTransfer.effectAllowed = 'move'; });
       row.addEventListener('contextmenu', e => { e.preventDefault(); folderMenu(freshF(f), e.clientX, e.clientY); });
-      folderDrop(row, f);
+      folderDrop(row, f, null, depth === 0 ? Object.assign({ open: !!open }, slot) : null);
       box.appendChild(row);
-      if (!open) return;
+      if (!open) return true;
       for (const c of kids) drawFolder(c, depth + 1, seen);
       if (!items.length && !kids.length) { const ph = h('div.row.lib-item.muted.lib-drop', { style: { '--depth': depth } }, L.text ? 'Nothing matches' : 'Drop files or folders here'); folderDrop(ph, f, row); box.appendChild(ph); }
       for (const d of items) { const ir = itemRow(d); ir.style.setProperty('--depth', depth); folderDrop(ir, f, row); box.appendChild(ir); }
+      return true;
     };
     const seen = new Set();
+    // Items outside any folder can sit between folders: d.libAfter names the top-level row they follow ('^' = the top)
+    const looseAll = libDocs.filter(d => !folders.some(f => f.id === d.folderId) && matches(d)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const placed = new Set();
+    const putLoose = after => { if (L.text) return; for (const d of looseAll) if (!placed.has(d.id) && d.libAfter === after) { placed.add(d.id); const r = itemRow(d); placeDrop(r, { group: after }); box.appendChild(r); } };
+    let prev = '^'; putLoose('^');
     for (const f of S.library.folders) {
       // Headings and dividers organise the list (hidden while searching)
-      if (f.type) { if (!L.text && S.inWs(f.workspaces)) box.appendChild(f.type === 'divider' || !String(f.name || '').trim() ? dividerRow(f) : headingRow(f)); continue; }
-      if (isTop(f)) drawFolder(f, 0, seen);
+      if (f.type) { if (!L.text && S.inWs(f.workspaces)) { const r = f.type === 'divider' || !String(f.name || '').trim() ? dividerRow(f) : headingRow(f); placeDrop(r, { before: prev, after: f.id }); box.appendChild(r); prev = f.id; putLoose(f.id); } continue; }
+      if (isTop(f) && drawFolder(f, 0, seen, { before: prev, after: f.id })) { prev = f.id; putLoose(f.id); }
     }
     // Folders kept for other workspaces are still in the Library folder in File Explorer: list them here too
     // (folded away), so what you see matches what's on disk.
@@ -94,8 +100,8 @@
         box.appendChild(r);
       }
     }
-    const loose = libDocs.filter(d => !folders.some(f => f.id === d.folderId) && matches(d));
-    for (const d of loose) box.appendChild(itemRow(d));
+    const loose = looseAll.filter(d => !placed.has(d.id));
+    for (const d of loose) { const r = itemRow(d); placeDrop(r, { group: null }); box.appendChild(r); }
     if (!folders.length && !loose.length) box.appendChild(h('div.empty.lib-empty', null, UI.icon('folder', 22), h('div', null, 'Your library is empty'), h('div.muted.small', null, 'Drop files here, or use ⋯ to make a folder')));
   };
 
@@ -169,11 +175,14 @@
 
   // Anything dropped on a folder, or on a row inside it, goes into that folder (the folder row lights up).
   const freshF = f => S.library.folders.find(x => x.id === f.id) || f;
-  function folderDrop(row, f0, headRow) {
+  function folderDrop(row, f0, headRow, slot) {
     const mark = headRow || row;
-    row.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); $$('#library .drop-into').forEach(x => x !== mark && x.classList.remove('drop-into')); mark.classList.add('drop-into'); });
+    row.addEventListener('dragover', e => {
+      if (slot && edgeOver(row, e, slot)) return;   // top or bottom edge: goes between, not in
+      e.preventDefault(); e.stopPropagation(); $$('#library .drop-into').forEach(x => x !== mark && x.classList.remove('drop-into')); mark.classList.add('drop-into'); });
     // (no dragleave: moving between rows of the same folder used to switch the highlight off and on, so it flashed)
     row.addEventListener('drop', async e => {
+      if (slot && edgeDrop(row, e, slot)) return;
       const f = freshF(f0);
       e.preventDefault(); e.stopPropagation(); mark.classList.remove('drop-into'); L.lastFolder = f.id;
       const fid = e.dataTransfer.getData('application/x-bp-folder');
@@ -189,6 +198,55 @@
       await L.importDropped(paths, f);
       L.open[f.id] = true; L.render();
     });
+  }
+
+  // ---- Putting an item between folders (outside any folder) ----
+  // Drag a presentation onto the top or bottom edge of a closed folder (or onto a heading, divider or loose item):
+  // a line shows where it goes. The middle of a folder still puts it inside.
+  const isDocDrag = e => { const t = [...e.dataTransfer.types]; return t.includes('application/x-bp-doc') || t.includes('application/x-bp-docs') || t.includes('application/x-bp-entry'); };
+  function zoneOf(row, e, slot) {
+    if (slot.group !== undefined) return 'after';
+    const r = row.getBoundingClientRect(), y = (e.clientY - r.top) / r.height;
+    const z = y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'into';
+    return z === 'after' && slot.open ? 'into' : z;   // below an open folder is still inside it
+  }
+  const unmark = () => $$('#library .drop-before, #library .drop-after, #library .drop-into').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into'));
+  function edgeOver(row, e, slot) {
+    if (!isDocDrag(e)) return false;
+    const z = zoneOf(row, e, slot);
+    if (z === 'into' && !slot.fixed) { row.classList.remove('drop-before', 'drop-after'); return false; }
+    e.preventDefault(); e.stopPropagation(); unmark();
+    row.classList.add(z === 'before' ? 'drop-before' : 'drop-after');
+    return true;
+  }
+  function edgeDrop(row, e, slot) {
+    if (!isDocDrag(e)) return false;
+    const z = zoneOf(row, e, slot);
+    if (z === 'into' && !slot.fixed) return false;
+    e.preventDefault(); e.stopPropagation(); unmark();
+    const after = slot.group !== undefined ? slot.group : z === 'before' ? slot.before : slot.after;
+    const entryId = e.dataTransfer.getData('application/x-bp-entry');
+    const many = (e.dataTransfer.getData('application/x-bp-docs') || '').split(',').filter(id => S.docs[id]);
+    const one = e.dataTransfer.getData('application/x-bp-doc');
+    let docs = [];
+    if (entryId) { const en = S.entry(entryId); if (en && S.docs[en.docId]) docs = [S.docs[en.docId]]; }
+    else if (many.length > 1) docs = many.map(id => S.docs[id]);
+    else if (one && S.docs[one]) docs = [S.docs[one]];
+    for (const d of docs) {
+      if (d.folderId && L.lockedMsg(d)) return true;
+      if (entryId && d.scope !== 'library' && d.workspaces === undefined) d.workspaces = [S.campus];
+      d.scope = 'library'; d.folderId = null;
+      if (after == null) delete d.libAfter; else d.libAfter = after;
+      S.saveDoc(d);
+    }
+    if (docs.length) { L.render(); if (entryId) { toast('Saved to the Library'); S.emit('playlist'); } }
+    return true;
+  }
+  // Headings, dividers and items outside folders: anything dropped on them goes beside them
+  function placeDrop(row, slot) {
+    slot = Object.assign({ fixed: true }, slot);
+    row.addEventListener('dragover', e => { edgeOver(row, e, slot); });
+    row.addEventListener('drop', e => { edgeDrop(row, e, slot); });
   }
 
   L.deleteDoc = async d => {
