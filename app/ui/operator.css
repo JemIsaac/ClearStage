@@ -1681,3 +1681,4 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .set-card .share-row b { font-size: 14px; font-weight: 600; }
 .set-card .share-row small { color: var(--muted); font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .set-card .sh-choice { padding: 14px 16px; border-radius: 12px; gap: 14px; align-items: center; }
+.ctx-ico:empty { background: transparent; box-shadow: none; }

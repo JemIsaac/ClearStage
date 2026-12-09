@@ -132,6 +132,7 @@
   // Menus look the same everywhere: every row has an icon column (so labels line up), and common actions
   // get their usual icon even when the code that built the menu didn't name one.
   const AUTO_ICON = [
+    [/^clear$/i, 'x'], [/^next( preview size)?$/i, 'skipNext'], [/^notes/i, 'note'], [/^playing$/i, 'play'], [/^live tools/i, 'wheel'], [/preview size|text size|size$/i, 'type'],
     // What a "New…" item makes
     [/^files?\b|^import files|powerpoint|\bpdf\b/i, 'file'], [/songselect|^song\b|lyrics/i, 'music'], [/^background/i, 'images'], [/bible/i, 'book'],
     [/^blank slides?|^new slides?|presentation/i, 'slides'], [/^section header|heading/i, 'heading'], [/^separator|line break/i, 'separator'],
@@ -182,7 +183,7 @@
       for (const it of list) {
         if (!it) continue;
         if (it.sep) { parent.appendChild(h('div.ctx-sep')); continue; }
-        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick && !it.sub ? null : it.checked !== undefined ? null : (autoIcon(it.label) || 'dot')));   // pick-one / tick lists stay plain
+        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick && !it.sub ? null : it.checked !== undefined ? autoIcon(it.label) : (autoIcon(it.label) || 'dot')));   // pick-one / tick lists stay plain
         const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : '') + (it.disabled && !it.onClick && !it.sub ? '.heading' : ''), null, (it.swatch || it.swatchBg) ? h('span.ctx-ico', null, h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || ''))) : h('span.ctx-ico', null, ic && UI.icon ? UI.icon(ic, 14) : null), h('span.ctx-label', null, noDots(it.label)), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
         if (it.sub) {
           const sub = h('div.ctx.sub'); build(it.sub, sub); row.appendChild(sub);
