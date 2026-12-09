@@ -469,7 +469,12 @@ function ipc() {
   const kickLib = () => { if (mirror) mirror.kick(); };
   h('save:doc', d => { store.saveDoc(d); kick(); if (d && d.scope === 'library') kickLib(); });
   h('delete:doc', (id, noBin) => { store.deleteDoc(id, noBin); kick(); kickLib(); });
-  h('save:playlist', (p, opts) => { if (store.savePlaylist(p, opts) === false) { log('refused to save a deleted playlist', p.name, p.id); return false; } kick(); return true; });
+  h('save:playlist', (p, opts) => {
+    // Editing a playlist that's open on screen always keeps it, even if it was marked deleted (e.g. by another PC):
+    // clear the mark and save, so changes are never silently thrown away.
+    if (store.savePlaylist(p, opts) === false) { log('playlist was marked deleted but is being edited: keeping it', p.name, p.id); p.restoredAt = Date.now(); store.savePlaylist(p, { restore: true }); }
+    kick(); return true;
+  });
   h('delete:playlist', id => { store.deletePlaylist(id); kick(); });
   h('save:library', l => { store.saveLibrary(l); sendOut('library', l); kick(); kickLib(); });
   // The Library as real folders (Data\Library) - open it, check it, or catch up now
