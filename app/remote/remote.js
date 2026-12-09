@@ -55,10 +55,11 @@
     $('sheet').hidden = false;
   }
   const closeSheet = () => { $('sheet').hidden = true; };
-  function askText(title, value, ok) {
+  function askText(title, value, ok, num) {
     return new Promise(res => {
       const box = $('sheetBox'); box.innerHTML = '';
-      const ta = h('textarea.in', { rows: 4 }); ta.value = value || '';
+      const ta = num ? h('input.in', { type: 'number', inputmode: 'numeric', enterkeyhint: 'done' }) : h('textarea.in', { rows: 4 }); ta.value = value || '';
+      if (num) ta.addEventListener('keydown', e => { if (e.key === 'Enter') done(ta.value); });
       const done = v => { closeSheet(); res(v); };
       box.append(h('div.sheet-t', null, title), ta, h('div.row2', null, h('button.btn', { onclick: () => done(null) }, 'Cancel'), h('button.btn.primary', { onclick: () => done(ta.value) }, ok || 'Save')));
       $('sheet').hidden = false; setTimeout(() => ta.focus(), 50);
@@ -211,21 +212,16 @@
     const txt = [sec && sec.note ? sec.name + ': ' + sec.note : '', s && s.notes ? s.notes : ''].filter(Boolean).join('\n');
     n.hidden = !txt; n.innerHTML = ''; if (txt) n.append(ic('note', 15), h('span', null, txt));
     const Ly = state.layers || {}, q = $('quick'); q.innerHTML = '';
+    const lit = (on, label, f) => h('button.btn' + (on ? '.active' : ''), { onclick: f }, label);
     q.append(
-      h('button.qb' + (Ly.logo ? '.on' : ''), { onclick: () => cmd('logo'), title: 'Logo (L)' }, ic('logo', 17), h('span', null, 'Logo')),
-      h('button.qb' + (Ly.black ? '.on' : ''), { onclick: () => cmd('black'), title: 'Black (B)' }, ic('black', 17), h('span', null, 'Black')),
-      h('button.qb.red', { onclick: clearMenu, title: 'Clear' }, ic('clear', 17), h('span', null, 'Clear')));
+      h('button.btn.clear-all' + (Ly.slide || Ly.media || Ly.audio || Ly.overlay || Ly.test || Ly.black ? '.active' : ''), { onclick: () => cmd('clear', { layer: 'all' }) }, 'Clear all'),
+      lit(Ly.slide, 'Slide', () => cmd('clear', { layer: 'slide' })),
+      lit(Ly.media, 'Media', () => cmd('clear', { layer: 'media' })),
+      lit(Ly.audio, 'Audio', () => cmd('clear', { layer: 'audio' })),
+      h('button.btn.toggle' + (Ly.logo ? '.on' : ''), { onclick: () => cmd('logo') }, 'Logo'),
+      h('button.btn.toggle' + (Ly.black ? '.on' : ''), { onclick: () => cmd('black') }, 'Black'));
   }
   const upNextSig = () => { const nx = upNext(); return nx ? nx.d.id + ':' + nx.i + ':' + (nx.d.modified || 0) : 'end'; };
-  function clearMenu() {
-    const L = state.layers || {};
-    sheet('Clear', [
-      { label: 'Clear everything', danger: true, icon: 'clear', onClick: () => cmd('clear', { layer: 'all' }) },
-      { label: 'Clear the slide', icon: 'slides', disabled: !L.slide, onClick: () => cmd('clear', { layer: 'slide' }) },
-      { label: 'Clear the video or picture', icon: 'video', disabled: !L.media, onClick: () => cmd('clear', { layer: 'media' }) },
-      { label: 'Stop the music', icon: 'music', disabled: !L.audio, onClick: () => cmd('clear', { layer: 'audio' }) }
-    ]);
-  }
   function playing() {
     const L = state && state.layers || {};
     if (L.media && L.media.kind === 'video' && status.media) return { layer: 'media', info: status.media, name: L.media.name };
@@ -246,7 +242,7 @@
   }
 
   const thumbCache = new Map();
-  let lastSlidesKey = '', jumpTo = null;
+  let lastSlidesKey = '', jumpTo = null, pickedEntry = null;
   function renderSlides() {
     const body = panes.slides, pl = state.playlist;
     const key = mode + '|' + JSON.stringify(pl && pl.entries) + '|' + Object.values(state.docs).map(d => d.id + ':' + (d.modified || 0) + ':' + JSON.stringify(d.slides || d.file).length).join(',');
@@ -255,27 +251,24 @@
     if (!pl) return body.append(empty('playlist', 'No playlist open', 'Pick one at the top, or open a workspace on the computer.'));
     const ref = state.liveRef; let any = false;
     for (const e of pl.entries) {
-      if (e.type === 'header') { body.append(h('div.sec', { style: { '--hc': e.color || '#5b6b8c' } }, h('i'), h('span', null, e.name || 'Section'))); continue; }
+      if (e.type === 'header') { body.append(h('div.grid-sec', { style: { '--hc': e.color || '#5b6b8c' } }, h('span.sec-chip', null, e.name || 'Section'))); continue; }
       if (e.type !== 'doc') continue;
       const d = state.docs[e.docId]; if (!d) continue;
       any = true;
       const list = d.type === 'media' ? [null] : slidesOf(d);
-      body.append(h('div.docname', { 'data-doc': e.id }, h('span.dn', null, d.name), h('small', null, d.type === 'media' ? d.kind : list.length + (list.length === 1 ? ' slide' : ' slides'))));
+      body.append(h('div.doc-head', { 'data-doc': e.id }, ic(icoOf(d), 15), h('span.doc-name', null, d.name), h('span.muted', null, d.type === 'media' ? d.kind : list.length + (list.length === 1 ? ' slide' : ' slides'))));
       const grid = h('div.thumbs');
       list.forEach((s, i) => {
         const g = s && s.groupId && (d.groups || []).find(x => x.id === s.groupId);
         const k = e.id + '|' + i + '|' + JSON.stringify(s || d.file);
         let img = thumbCache.get(k);
-        if (!img) { img = h('div.img'); thumbCache.set(k, img); lazyDraw(img, () => renderThumb(img, d, i)); }
+        if (!img) { img = h('div.thumb-img'); thumbCache.set(k, img); lazyDraw(img, () => renderThumb(img, d, i)); }
         const isLive = ref && ref.entryId === e.id && ref.index === i;
-        const th = h('button.th' + (isLive ? '.live' : ''), { 'data-e': e.id, 'data-i': i, style: g ? { '--gc': g.color } : null, 'aria-label': d.name + ' slide ' + (i + 1) }, img,
-          h('div.meta', null, h('b', null, String(i + 1)), h('span', null, g ? g.name : d.type === 'media' ? d.kind : (s && s.label) || ''), s && s.notes ? ic('note', 12) : null));
+        const lbl = g ? g.name : d.type === 'media' ? d.kind : (s && s.label) || '';
+        const th = h('button.thumb' + (isLive ? '.live' : ''), { 'data-e': e.id, 'data-i': i, style: g ? { '--gc': g.color } : null, 'aria-label': d.name + ' slide ' + (i + 1) }, img,
+          h('div.thumb-meta', null, h('span.num', null, String(i + 1)), lbl ? h('span.grp' + (g ? '' : '.plain'), null, lbl) : null, s && s.notes ? ic('note', 12) : null));
         th.addEventListener('click', () => cmd('goto', { entryId: e.id, docId: d.id, index: i }));
-        let pressT;
-        th.addEventListener('touchstart', () => { pressT = setTimeout(() => { pressT = 'done'; slideMenu(e, d, s, i); }, 550); }, { passive: true });
-        th.addEventListener('touchend', ev => { if (pressT === 'done') ev.preventDefault(); clearTimeout(pressT); pressT = null; });
-        th.addEventListener('touchmove', () => { clearTimeout(pressT); pressT = null; }, { passive: true });
-        th.addEventListener('contextmenu', ev => { ev.preventDefault(); slideMenu(e, d, s, i); });
+        hold(th, () => slideMenu(e, d, s, i));
         grid.append(th);
       });
       body.append(grid);
@@ -283,15 +276,15 @@
     if (!any) body.append(empty('library', 'This playlist is empty', 'Add songs and presentations from the Library.'));
     if (thumbCache.size > 800) thumbCache.clear();
     if (jumpTo) { const el = body.querySelector('[data-doc="' + jumpTo + '"]'); jumpTo = null; if (el) setTimeout(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30); }
-    else { const live = body.querySelector('.th.live'); if (live) setTimeout(() => live.scrollIntoView({ block: 'center' }), 60); }
+    else { const live = body.querySelector('.thumb.live'); if (live) setTimeout(() => live.scrollIntoView({ block: 'center' }), 60); }
   }
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const en of es) if (en.isIntersecting && en.target.__draw) { const f = en.target.__draw; en.target.__draw = null; io.unobserve(en.target); f(); } }, { rootMargin: '300px' }) : null;
   function lazyDraw(el, f) { if (!io) return requestAnimationFrame(f); el.__draw = f; io.observe(el); }
   let lastLiveKey = '';
   function markLive() {
     const ref = state.liveRef, k = ref ? ref.entryId + ':' + ref.index : '';
-    document.querySelectorAll('.th').forEach(th => th.classList.toggle('live', !!ref && th.dataset.e === ref.entryId && +th.dataset.i === ref.index));
-    if (k && k !== lastLiveKey) { const live = panes.slides.querySelector('.th.live'); if (live && !panes.slides.hidden) live.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
+    document.querySelectorAll('.thumb[data-e]').forEach(th => th.classList.toggle('live', !!ref && th.dataset.e === ref.entryId && +th.dataset.i === ref.index));
+    if (k && k !== lastLiveKey) { const live = panes.slides.querySelector('.thumb.live'); if (live && !panes.slides.hidden) live.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }
     lastLiveKey = k;
   }
   function slideMenu(e, d, s, i) {
@@ -300,6 +293,14 @@
     if (t) items.push({ label: 'Edit the words', icon: 'text', onClick: async () => { const v = await askText('Edit slide text', t.text || '', 'Save'); if (v !== null) cmd('editText', { docId: d.id, slideId: s.id, text: v }); } });
     sheet(d.name + (s ? ' · slide ' + (i + 1) : ''), items, s && s.notes ? 'Notes: ' + s.notes : null);
   }
+  const icoOf = d => d.type === 'media' ? (d.kind === 'audio' ? 'music' : d.kind === 'image' ? 'logo' : 'video') : d.isSong ? 'music' : 'slides';
+  function hold(el, fn) {
+    let t;
+    el.addEventListener('touchstart', () => { t = setTimeout(() => { t = 'done'; fn(); }, 550); }, { passive: true });
+    el.addEventListener('touchend', ev => { if (t === 'done') ev.preventDefault(); clearTimeout(t); t = null; });
+    el.addEventListener('touchmove', () => { clearTimeout(t); t = null; }, { passive: true });
+    el.addEventListener('contextmenu', ev => { ev.preventDefault(); fn(); });
+  }
   const empty = (icon, title, sub) => h('div.empty', null, ic(icon, 30), h('b', null, title), sub ? h('span', null, sub) : null);
 
   function renderPlaylist() {
@@ -307,48 +308,65 @@
     const pl = state.playlist; if (!pl) return body.append(empty('playlist', 'No playlist open', 'Pick one at the top.'));
     const ref = state.liveRef;
     const list = h('div.list');
+    let insec = false;
     for (const e of pl.entries) {
-      if (e.type === 'separator') { list.append(h('hr.sep')); continue; }
-      if (e.type === 'header') { list.append(h('div.sec', { style: { '--hc': e.color || '#5b6b8c' } }, h('i'), h('span', null, e.name || 'Section'), e.note ? h('small.secnote', null, e.note) : null)); continue; }
+      if (e.type === 'separator') { list.append(h('div.row.sep', null, h('span.sepline'))); continue; }
+      if (e.type === 'header') { insec = true; list.append(h('div.row.header', { style: { '--hc': e.color || '#5b6b8c' } }, h('span.hname', null, e.name || 'Section')), e.note ? h('div.secnote', null, e.note) : null); continue; }
       const d = state.docs[e.docId]; if (!d) continue;
       const isLive = ref && ref.entryId === e.id, n = slidesOf(d).length;
-      const sub = d.type === 'media' ? d.kind : n + (n === 1 ? ' slide' : ' slides');
-      list.append(h('div.row' + (isLive ? '.live' : ''), null,
-        h('button.rowmain', { onclick: () => { jumpTo = e.id; lastSlidesKey = ''; if (mode === 'phone') setTab('phone', 'slides'); else renderSlides(); } },
-          h('span.rowic', null, ic(d.type === 'media' ? (d.kind === 'audio' ? 'music' : 'video') : d.isSong ? 'music' : 'slides', 17)),
-          h('span.nm', null, d.name, h('small', null, isLive ? 'Live now · slide ' + (ref.index + 1) + ' of ' + (n || 1) : sub))),
-        h('button.mini' + (isLive ? '' : '.primary'), { onclick: () => cmd('goto', { entryId: e.id, docId: d.id, index: 0 }) }, isLive ? 'Restart' : 'Show')));
+      const show = i => cmd('goto', { entryId: e.id, docId: d.id, index: i });
+      const r = h('div.row.doc' + (isLive ? '.live' : '') + (pickedEntry === e.id ? '.sel' : '') + (insec ? '.insec' : ''), {
+        onclick: () => { pickedEntry = jumpTo = e.id; lastSlidesKey = ''; if (mode === 'phone') setTab('phone', 'slides'); else { renderSlides(); renderPlaylist(); } },
+        ondblclick: () => show(0)
+      }, h('span.ico', null, ic(icoOf(d), 15)), h('span.name', null, d.name), isLive ? h('span.livetag', null, 'LIVE') : null, h('span.count', null, d.type === 'media' ? '' : String(n)));
+      hold(r, () => sheet(d.name, [{ label: 'Show from the start', icon: 'play', primary: true, onClick: () => show(0) }, isLive && ref.index ? { label: 'Show slide ' + (ref.index + 1) + ' again', icon: 'restart', onClick: () => show(ref.index) } : null].filter(Boolean)));
+      list.append(r);
     }
     body.append(list);
   }
 
-  let libQ = '', openFolder = null;
+  let libQ = '', libTab = 'library';
+  const openFolders = new Set((store.get('cs-open') || '').split(',').filter(Boolean));
   function renderLibrary() {
     const body = panes.library;
     if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     body.innerHTML = '';
     const lib = state.library || { folders: [], items: [] };
-    const q = h('input.in.search', { placeholder: 'Search songs and presentations', value: libQ, type: 'search', enterkeyhint: 'search' });
+    const plugs = state.plugins || [];
+    const tabs = h('div.seg.libseg', null, ...[['library', 'Library'], ['plugins', 'Plugins']].map(([k, l]) => h('button' + (libTab === k ? '.on' : ''), { onclick: () => { libTab = k; renderLibrary(); } }, l)));
+    body.append(tabs);
     const list = h('div.list');
-    const row = it => h('div.row', null,
-      h('span.rowic', null, ic(it.isSong ? 'music' : it.type === 'media' ? (it.kind === 'audio' ? 'music' : 'video') : 'slides', 17)),
-      h('span.nm', null, it.name, h('small', null, it.isSong ? 'Song' : it.type === 'media' ? it.kind : 'Presentation')),
-      h('button.mini.icon', { onclick: () => { cmd('add', { docId: it.id }); toast('Added to the playlist'); }, 'aria-label': 'Add to playlist', title: 'Add to the playlist' }, ic('plus', 17)),
-      h('button.mini.primary', { onclick: () => cmd('addLive', { docId: it.id }) }, 'Show'));
+    if (libTab === 'plugins') {
+      if (!plugs.length) list.append(empty('tools', 'No plugins'));
+      for (const p of plugs) list.append(h('div.row.lib-item', { onclick: () => sheet(p.name, [{ label: 'Show now', icon: 'play', primary: true, onClick: () => cmd('plugin', { id: p.id, live: true }) }, { label: 'Add to playlist', icon: 'plus', onClick: () => { cmd('plugin', { id: p.id }); toast('Added'); } }]) }, h('span.ico', null, ic('tools', 15)), h('span.name', null, p.name)));
+      return body.append(list);
+    }
+    const q = h('input.in.search', { placeholder: 'Search', value: libQ, type: 'search', enterkeyhint: 'search' });
+    const row = (it, deep) => h('div.row.lib-item', { style: { paddingLeft: 14 + deep * 16 + 'px' }, onclick: () => sheet(it.name, [
+      { label: 'Show now', icon: 'play', primary: true, onClick: () => cmd('addLive', { docId: it.id }) },
+      { label: 'Add to playlist', icon: 'plus', onClick: () => { cmd('add', { docId: it.id }); toast('Added'); } }]) },
+      h('span.ico', null, ic(icoOf(it), 15)), h('span.name', null, it.name));
+    const kids = id => lib.folders.filter(f => (f.parentId || null) === id);
+    const known = new Set(lib.folders.map(f => f.id));
+    const count = id => lib.items.filter(i => i.folderId === id).length + kids(id).reduce((n, f) => n + count(f.id), 0);
+    const tree = (id, deep) => {
+      for (const f of kids(id)) {
+        const open = openFolders.has(f.id);
+        list.append(h('div.row.folder', { style: { paddingLeft: 12 + deep * 16 + 'px' }, onclick: () => { open ? openFolders.delete(f.id) : openFolders.add(f.id); store.set('cs-open', [...openFolders].join(',')); paint(); } },
+          h('span.caret', null, open ? '▾' : '▸'), h('span.ico', { style: f.color ? { color: f.color } : null }, ic('folder', 15)), h('span.name', null, f.name), h('span.count', null, String(count(f.id)))));
+        if (open) { tree(f.id, deep + 1); lib.items.filter(i => i.folderId === f.id).forEach(i => list.append(row(i, deep + 1))); }
+      }
+    };
     const paint = () => {
       list.innerHTML = '';
       const s = libQ.trim().toLowerCase();
-      if (s) { const hits = lib.items.filter(i => i.name.toLowerCase().includes(s)).slice(0, 80); if (!hits.length) list.append(empty('search', 'Nothing found', 'Try fewer letters.')); hits.forEach(i => list.append(row(i))); return; }
-      if (!lib.folders.length && !lib.items.length) return list.append(empty('library', 'The Library is empty', 'Add songs and presentations on the computer.'));
-      for (const f of lib.folders) {
-        const items = lib.items.filter(i => i.folderId === f.id), open = openFolder === f.id;
-        list.append(h('button.row.folder' + (open ? '.open' : ''), { onclick: () => { openFolder = open ? null : f.id; paint(); } }, h('span.rowic', null, ic('folder', 17)), h('span.nm', null, f.name), h('span.count', null, String(items.length)), ic('down', 16)));
-        if (open) for (const it of items) list.append(h('div.indent', null, row(it)));
-      }
-      lib.items.filter(i => !i.folderId || !lib.folders.some(f => f.id === i.folderId)).forEach(i => list.append(row(i)));
+      if (s) { const hits = lib.items.filter(i => i.name.toLowerCase().includes(s)).slice(0, 80); if (!hits.length) list.append(empty('search', 'Nothing found')); hits.forEach(i => list.append(row(i, 0))); return; }
+      if (!lib.folders.length && !lib.items.length) return list.append(empty('library', 'Library is empty'));
+      tree(null, 0);
+      lib.items.filter(i => !i.folderId || !known.has(i.folderId)).forEach(i => list.append(row(i, 0)));
     };
     q.addEventListener('input', () => { libQ = q.value; paint(); });
-    body.append(h('div.searchwrap', null, ic('search', 17), q), list);
+    body.append(h('div.searchwrap', null, ic('search', 15), q), list);
     paint();
   }
 
@@ -369,14 +387,7 @@
     else if (status.slideVideo) { shown = true; body.append(transport('Slide video', '', 'slide')); }
     if (L.audio) { shown = true; body.append(transport('Music', L.audio.name, 'audio')); }
     if (state.hasTimer) { shown = true; body.append(h('div.card', null, h('h4', null, ic('timer', 16), 'Timer'), h('button.btn', { onclick: () => cmd('restartTimer') }, ic('restart', 16), 'Restart timer'))); }
-    if (!shown) body.append(empty('tools', 'Nothing to control right now', 'Put a game, wheel, video, song or timer on screen and its controls appear here.'));
-    const plugs = state.plugins || [];
-    if (plugs.length) {
-      body.append(h('div.sec.plain', null, h('i'), h('span', null, 'Add a game')));
-      const grid = h('div.plugs');
-      for (const p of plugs) grid.append(h('button.plug', { onclick: () => sheet(p.name, [{ label: 'Add and show it now', icon: 'play', primary: true, onClick: () => cmd('plugin', { id: p.id, live: true }) }, { label: 'Add to the playlist', icon: 'plus', onClick: () => { cmd('plugin', { id: p.id }); toast('Added'); } }]) }, p.name));
-      body.append(grid);
-    }
+    if (!shown) body.append(empty('tools', 'Nothing live to control'));
   }
   function gameCard(el) {
     const T = BPGames.TYPES[el.game];
@@ -384,8 +395,9 @@
     let rows = []; try { rows = T.controls(JSON.parse(JSON.stringify(el))) || []; } catch (e) {}
     for (const row of rows) {
       if (!row.label && row.value === undefined && !(row.buttons || []).length && !row.input) continue;
-      const r = h('div.grow' + (row.compact ? '.compact' : ''));
-      if (row.label || row.value !== undefined) r.append(h('div.glbl', null, row.color ? h('i', { style: { background: row.color } }) : null, h('span', null, row.label || ''), row.value !== undefined ? h('b', null, String(row.value)) : null));
+      const r = h('div.grow' + (row.compact ? '.compact' : '') + (row.set ? '.counter' : ''));
+      const setVal = async () => { const v = await askText('Set ' + (row.label || 'value'), String(row.value), 'Set', true); if (v === null || v === '' || isNaN(+v)) return; const dv = Math.round(+v) - (+row.value || 0); if (dv) cmd('game', { elId: el.id, op: row.set.op, args: Object.assign({}, row.set.args, { [row.set.key]: dv }) }); };
+      if (row.label || row.value !== undefined) r.append(h('div.glbl', null, row.color ? h('i', { style: { background: row.color } }) : null, h('span', null, row.label || ''), row.value === undefined ? null : row.set ? h('button.gval', { onclick: setVal }, String(row.value)) : h('b', null, String(row.value))));
       const btns = (row.buttons || []).map(b => h('button.gb' + (b.primary ? '.primary' : '') + (b.big ? '.big' : ''), { disabled: !!b.disabled, onclick: () => { if (b.confirm && !confirm(b.confirm)) return; cmd('game', { elId: el.id, op: b.op, args: b.args || {} }); } }, b.label));
       if (btns.length) r.append(h('div.gbtns', null, btns));
       if (row.input) {
@@ -431,8 +443,6 @@
     const q = h('input.in', { placeholder: 'e.g. John 3:16-18', enterkeyhint: 'go' });
     q.addEventListener('keydown', e => { if (e.key === 'Enter' && q.value) { cmd('bible', { ref: q.value, live: true }); q.blur(); } });
     body.append(h('div.card', null, h('h4', null, ic('book', 16), 'Bible reading'), q, h('div.row2', null, h('button.btn', { onclick: () => { if (q.value) { cmd('bible', { ref: q.value }); toast('Added to the playlist'); } } }, 'Add'), h('button.btn.primary', { onclick: () => q.value && cmd('bible', { ref: q.value, live: true }) }, 'Add & show'))));
-    body.append(h('div.card', null, h('h4', null, ic('layers', 16), 'Clear one thing'),
-      h('div.grid3', null, h('button.btn', { disabled: !L.slide, onclick: () => cmd('clear', { layer: 'slide' }) }, 'Slide'), h('button.btn', { disabled: !L.media, onclick: () => cmd('clear', { layer: 'media' }) }, 'Video'), h('button.btn', { disabled: !L.audio, onclick: () => cmd('clear', { layer: 'audio' }) }, 'Music'))));
     body.append(h('div.card', null, h('h4', null, ic('grid', 16), 'Test pattern'), h('div.grid4', null, ...[['bars', 'Bars'], ['grid', 'Grid'], ['white', 'White']].map(([k, l]) => h('button.btn' + (L.test === k ? '.on' : ''), { onclick: () => cmd('test', { kind: k }) }, l)), h('button.btn', { onclick: () => cmd('test', { kind: null }) }, 'Off'))));
     const cs = state.campuses || [];
     if (cs.length > 1) body.append(h('div.card', null, h('h4', null, ic('pc', 16), 'Workspace'), h('p.muted', null, 'Changes the workspace on the computer too.'),
