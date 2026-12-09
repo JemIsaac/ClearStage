@@ -193,7 +193,7 @@
     const multi = !rowMode && doc.type !== 'media' && slides.length > 1;
     const box = h('div.thumb-img');
     const n = doc.type === 'media' ? doc.kind : slides.length + ' slide' + (slides.length === 1 ? '' : 's');
-    const card = h('div.thumb.lib-tile' + (multi ? '.stack' : '') + (G.openTiles.has(doc.id) ? '.open' : ''), { draggable: true, title: doc.name + ' · click to ' + (doc.type === 'media' ? 'select' : 'see its slides') + ', double-click to edit, drag into the playlist to add it', dataset: { doc: doc.id } },
+    const card = h('div.thumb.lib-tile' + (multi ? '.stack' : '') + (G.openTiles.has(doc.id) ? '.open' : ''), { draggable: true, title: doc.name, dataset: { doc: doc.id } },
       box, rowMode ? h('div.thumb-meta', null, h('span.lt-n', null, doc.type === 'media' ? doc.kind : String(idx + 1)), first && first.label ? h('span.lt-name.muted', null, first.label) : null)
         : h('div.thumb-meta', null, h('span.lt-ico', null, Playlist.iconFor(doc)), h('span.lt-name', null, doc.name), h('span.flex'), h('span.lt-n', null, multi ? h('span.lt-stack', null, UI.icon('layers', 11), ' ' + n) : n)));
     if (rowMode) card.dataset.index = idx;
@@ -218,10 +218,9 @@
       if (L) { L.picked = new window.Set([doc.id]); L.anchor = doc.id; L.sel = { kind: 'item', id: doc.id }; Select.panel = 'library'; L.paintPicked(); }
       const was = G.openTiles.has(doc.id);
       G.openTiles = new Set(was ? [] : [doc.id]);
-      if (rowMode || doc.type === 'media' || S.slidesOf(doc).length <= 1) { G.openTiles = new Set(); document.querySelectorAll('#grid .lib-row.sel').forEach(r => r.classList.remove('sel')); const rw = card.closest('.lib-row'); if (rw && !was) rw.classList.add('sel'); document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open')); if (!was) card.classList.add('open'); Grid.selDoc = was ? null : doc; return; }
-      G.render();
+      { G.openTiles = new Set(); document.querySelectorAll('#grid .lib-row.sel').forEach(r => r.classList.remove('sel')); const rw = card.closest('.lib-row'); if (rw && !was) rw.classList.add('sel'); document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open')); if (!was) card.classList.add('open'); Grid.selDoc = was ? null : doc; return; }
     });
-    card.addEventListener('dblclick', ev => { ev.stopPropagation(); Editor.open(doc.id, rowMode ? { slideIndex: idx } : undefined); });
+    card.addEventListener('dblclick', ev => { ev.stopPropagation(); if (rowMode || doc.type === 'media' || S.slidesOf(doc).length <= 1) Editor.open(doc.id, rowMode ? { slideIndex: idx } : undefined); else G.preview(doc, folderId); });
     card.addEventListener('dragstart', e => { const L = window.Library; const ids = L && L.picked.has(doc.id) && L.picked.size > 1 ? [...L.picked].filter(id => S.docs[id]) : [doc.id]; e.dataTransfer.setData('application/x-bp-doc', ids[0]); if (ids.length > 1) e.dataTransfer.setData('application/x-bp-docs', ids.join(',')); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: ids }; card.classList.add('dragging'); });
     card.addEventListener('dragend', () => { Importer.drag = null; card.classList.remove('dragging'); });
     const zoneAt = e => { const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; return x < 0.28 ? 'before' : x > 0.72 ? 'after' : 'merge'; };
@@ -511,21 +510,8 @@
         empty.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); const p = (await Importer.dropPaths(e)); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: pf.id }); G.render(); } });
         grid.appendChild(empty);
       }
-      if (subs.length) grid.appendChild(tiles);
-      for (const d of items) {
-        const sl = d.type === 'media' ? [null] : S.slidesOf(d);
-        const add = h('button.btn.small.ghost', { title: 'Add to the playlist', onclick: ev => { ev.stopPropagation(); S.insertDocs([d], S.selEntryId ? { afterEntryId: S.selEntryId } : undefined); UI.toast('Added “' + d.name + '” to the playlist'); } }, UI.icon('plus', 13), ' Add to playlist');
-        const head = h('div.lib-row-head', null, h('span.lt-ico', null, Playlist.iconFor(d)), h('span.lib-row-name', null, d.name), h('span.muted', null, d.type === 'media' ? d.kind : sl.length + ' slide' + (sl.length === 1 ? '' : 's')), h('span.flex'), add);
-        head.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (Library.picked.size > 1 && Library.picked.has(d.id)) return Library.manyMenu(e.clientX, e.clientY); Library.itemMenu(d, e.clientX, e.clientY); });
-        head.addEventListener('dblclick', () => Editor.open(d.id));
-        head.draggable = true; head.title = 'Drag into the playlist to add it, or onto a presentation to copy its slides there';
-        head.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-doc', d.id); e.dataTransfer.setData('application/x-bp-itemcopy', d.id); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'itemcopy', docId: d.id, docIds: [d.id] }; });
-        head.addEventListener('dragend', () => { Importer.drag = null; });
-        const row = h('div.thumbs.lib-tiles');
-        if (!sl.length) row.appendChild(itemTile(d, pf.id, 0));
-        else sl.forEach((s, i) => row.appendChild(itemTile(d, pf.id, i)));
-        grid.appendChild(h('div.lib-row' + (Library.picked.has(d.id) ? '.sel' : ''), { dataset: { doc: d.id } }, head, row));
-      }
+      for (const d of items) tiles.appendChild(itemTile(d, pf.id));
+      if (subs.length || items.length) grid.appendChild(tiles);
       if (G.scrollTo) { const id = G.scrollTo; G.scrollTo = null; requestAnimationFrame(() => { const t = grid.querySelector('.lib-tile[data-doc="' + id + '"]'); if (t) t.scrollIntoView({ block: 'nearest' }); }); }
       return;
     }
