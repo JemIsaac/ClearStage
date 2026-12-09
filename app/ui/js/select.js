@@ -231,6 +231,7 @@
 
   Sel.where = new Map();
   Sel.own = (docId, entryId) => { if (entryId) Sel.where.set(docId, entryId); else Sel.where.delete(docId); };
+  const ownedBy = (docId, entryId) => (Sel.where.get(docId) || null) === (entryId || null);
   const here = (docId, entryId) => !entryId || !Sel.where.has(docId) || Sel.where.get(docId) === entryId;
   Sel.slideSelected = (docId, i, entryId) => here(docId, entryId) && (!!(Sel.slides && Sel.slides.docId === docId && Sel.slides.idx.has(i)) || !!(Sel.extra.get(docId) && Sel.extra.get(docId).has(i)));
   Sel.cross = () => !!(Sel.slides && (Sel.extra.size || Sel.mediaPicked.size));
@@ -261,7 +262,7 @@
       Sel.slides = null; Sel.clickEntry(entryId, ev); Sel.panel = 'grid'; Sel.paintSlides(); return true;
     }
     Sel.panel = 'grid';
-    if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey) || Sel.where.get(doc.id) !== entryId) { if (Sel.slides && Sel.slides.docId === doc.id && Sel.where.get(doc.id) !== entryId) Sel.slides = null; Sel.own(doc.id, entryId); }
+    if (!ownedBy(doc.id, entryId)) { if (Sel.slides && Sel.slides.docId === doc.id) Sel.slides = null; Sel.own(doc.id, entryId); }
     if (ev.ctrlKey || ev.metaKey) {
       if (!Sel.slides || Sel.slides.docId !== doc.id) Sel.slides = { docId: doc.id, idx: new Set(), anchor: i };
       Sel.slides.idx.has(i) ? Sel.slides.idx.delete(i) : Sel.slides.idx.add(i);
@@ -302,7 +303,7 @@
     }
     if (doc.type === 'media') { if (!entryId) return false; Sel.mediaPicked.has(entryId) ? Sel.mediaPicked.delete(entryId) : Sel.mediaPicked.add(entryId); Sel.paintSlides(); return true; }
     if (s.docId !== doc.id) {
-      if (Sel.where.get(doc.id) !== entryId) { Sel.extra.delete(doc.id); Sel.own(doc.id, entryId); }
+      if (!ownedBy(doc.id, entryId)) { Sel.extra.delete(doc.id); Sel.own(doc.id, entryId); }
       if (s.idx.size) Sel.extra.set(s.docId, new Set([...(Sel.extra.get(s.docId) || []), ...s.idx]));
       Sel.slides = { docId: doc.id, idx: Sel.extra.get(doc.id) || new Set(), anchor: i }; Sel.extra.delete(doc.id);
     }
