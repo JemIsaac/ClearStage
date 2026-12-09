@@ -72,7 +72,8 @@
   function newCountdown(name, mode, value) {
     return newPresentation(name || 'Countdown', {
       subtype: 'countdown',
-      slides: [{ id: uid('s'), background: { color: '#0b1f3a' }, notes: '', elements: [
+      slides: [{ id: uid('s'), background: { color: '#000000' }, notes: '', elements: [
+        backdropLayer('#0b1f3a'),
         { id: uid('e'), kind: 'timer', x: 260, y: 290, w: 1400, h: 500, mode: mode || 'duration', value: value || 300, endText: '', style: { font: 'Segoe UI', size: 300, color: '#ffffff', bold: true, align: 'center', valign: 'middle', shadow: true } }
       ] }]
     });

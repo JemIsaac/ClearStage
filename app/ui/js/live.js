@@ -460,9 +460,11 @@
       const wrap = h('div.game-ctl', null, h('div.game-ctl-head', null, UI.icon(T.icon, 14), h('span', null, T.name)));
       for (const row of T.controls(gel)) {
         if (!row.label && row.value === undefined && !(row.buttons || []).length && !row.input) continue;
-        const r = h('div.game-row' + (row.compact ? '.compact' : '') + (row.grid3 ? '.grid3' : ''), null, row.label ? h('span.game-lbl', row.color ? { style: { '--c': row.color } } : null, row.label) : null, row.value !== undefined ? h('span.game-val', null, String(row.value)) : null);
+        const r = h('div.game-row' + (row.compact ? '.compact' : '') + (row.grid3 ? '.grid3' : '') + (row.set ? '.counter' : ''), null, row.label ? h('span.game-lbl', row.color ? { style: { '--c': row.color } } : null, row.label) : null, row.value !== undefined ? (row.set
+          ? h('button.game-val.settable', { title: 'Click to type an exact number', onclick: async () => { const v = await UI.ask('Set ' + (row.label || 'value'), String(row.value), { ok: 'Set' }); if (v === null || v === '' || isNaN(+v)) return; const d = Math.round(+v) - (+row.value || 0); if (d) Live.gameOp(gel.id, row.set.op, Object.assign({}, row.set.args, { [row.set.key]: d })); } }, String(row.value))
+          : h('span.game-val', null, String(row.value))) : null);
         // Buttons beside a label stay together, so on a narrow panel they move to the next line as a group
-        const grp = row.label && !row.compact && !row.grid3 && (row.buttons || []).length > 1 ? h('span.game-btns') : r; if (grp !== r) r.appendChild(grp);
+        const grp = row.set ? h('span.game-steps') : row.label && !row.compact && !row.grid3 && (row.buttons || []).length > 1 ? h('span.game-btns') : r; if (grp !== r) r.appendChild(grp);
         for (const b of row.buttons || []) grp.appendChild(h('button.btn' + (b.primary ? '.primary' : '') + (b.big ? '.big' : '.small'), { disabled: !!b.disabled, onclick: () => Live.gameOp(gel.id, b.op, b.args, b.confirm) }, b.label));
         if (row.input) {
           const I = row.input, inp = h('input.input.game-in', { placeholder: I.placeholder || '', disabled: !!I.disabled, maxlength: I.len || 40, type: I.secret ? 'password' : 'text', autocomplete: 'off', spellcheck: 'false', 'data-live': I.liveOp ? '1' : null });

@@ -42,13 +42,62 @@
       paint();
     });
   }
+  // ---- Templates for every plugin: a whole slide (Background layer and all) saved under a name ----
+  const ptpls = () => (S.library.pluginTemplates = S.library.pluginTemplates || []);
+  const KIND_NAME = { wheel: 'Wheel spinner', picker: 'Name picker', clock: 'Clock', stopwatch: 'Stopwatch', countdown: 'Countdown', ticker: 'Ticker', slideshow: 'Slideshow' };
+  // Which plugin made this item (null for ordinary slides)
+  Plugins.pluginIdOf = d => {
+    if (!d || d.type !== 'presentation') return null;
+    if (d.subtype === 'game') { const g = (d.slides || []).flatMap(s => s.elements || []).find(e => e.kind === 'game'); return g ? g.game : null; }
+    return KIND_NAME[d.subtype] ? d.subtype : null;
+  };
+  Plugins.kindName = id => KIND_NAME[id] || ((window.BPGames && BPGames.TYPES[id]) || {}).name || 'Plugin';
+  const freshIds = o => { o = JSON.parse(JSON.stringify(o)); for (const sl of o.slides || []) { sl.id = M.uid('s'); for (const e of sl.elements || []) e.id = M.uid('e'); } return o; };
+  Plugins.saveDocTemplate = async d => {
+    const pid = Plugins.pluginIdOf(d); if (!pid) return;
+    const name = await ask('Save as a ' + Plugins.kindName(pid).toLowerCase() + ' template', d.name || '', { placeholder: 'e.g. House points', ok: 'Save' });
+    if (!name || !name.trim()) return;
+    const keep = {}; for (const k of ['name', 'subtype', 'slides', 'loop', 'overlay', 'themeId', 'transition']) if (d[k] !== undefined) keep[k] = JSON.parse(JSON.stringify(d[k]));
+    const t = { id: M.uid('pt'), name: name.trim(), plugin: pid, doc: keep, saved: Date.now() };
+    const list = ptpls(), i = list.findIndex(x => x.plugin === pid && x.name.toLowerCase() === t.name.toLowerCase());
+    if (i >= 0) { if (!(await UI.confirmBox('Replace “' + t.name + '”?', 'A ' + Plugins.kindName(pid).toLowerCase() + ' template with that name already exists.', 'Replace'))) return; list[i] = Object.assign(t, { id: list[i].id }); } else list.push(t);
+    S.saveLibrary(); toast('Saved template “' + t.name + '”');
+  };
+  Plugins.docFromTemplate = t => { const o = freshIds(t.doc); const d = M.newPresentation(t.name, { subtype: o.subtype }); Object.assign(d, o, { id: d.id, name: t.name }); return d; };
+  Plugins.templatesFor = pid => ptpls().filter(t => t.plugin === pid);
+  // Blank, or one of your templates for this plugin (no question when there are none)
+  Plugins.chooseStart = (o, pid, makeBlank, extra) => {
+    const mine = Plugins.templatesFor(pid), old = extra || [];
+    const add = d => S.insertDocs([d], o.where);
+    if (!mine.length && !old.length) return makeBlank();
+    menu(o.x || 400, o.y || 200, [{ label: 'Blank', icon: 'plus', onClick: makeBlank }, { sep: true },
+      ...mine.map(t => ({ label: t.name, icon: 'layers', onClick: () => add(Plugins.docFromTemplate(t)) })),
+      ...old, { sep: true }, { label: 'Manage templates', icon: 'settings', onClick: () => Plugins.manageAll(pid) }]);
+  };
+  Plugins.manageAll = focus => {
+    UI.modal('Plugin templates', body => {
+      const paint = () => {
+        body.innerHTML = '';
+        const list = ptpls();
+        if (!list.length && !tpls().length) body.appendChild(h('div.empty', null, 'No templates yet. Right-click any plugin item in the playlist and choose Save as template.'));
+        const groups = {}; for (const t of list) (groups[t.plugin] = groups[t.plugin] || []).push(t);
+        for (const pid of Object.keys(groups).sort((a, b) => (a === focus ? -1 : b === focus ? 1 : Plugins.kindName(a).localeCompare(Plugins.kindName(b))))) {
+          body.appendChild(h('div.tpl-group', null, Plugins.kindName(pid)));
+          for (const t of groups[pid]) body.appendChild(h('div.tpl-row', null, UI.icon('layers', 16), h('span.tpl-name', null, t.name),
+            h('button.btn.small', { onclick: async () => { const v = await ask('Rename template', t.name); if (v && v.trim()) { t.name = v.trim(); S.saveLibrary(); paint(); } } }, 'Rename'),
+            h('button.btn.small.danger', { onclick: async () => { if (!(await UI.confirmBox('Delete “' + t.name + '”?', 'Items you already made from it stay as they are.', 'Delete', true))) return; S.library.pluginTemplates = ptpls().filter(x => x !== t); S.saveLibrary(); paint(); } }, 'Delete')));
+        }
+        if (tpls().length) { body.appendChild(h('div.tpl-group', null, 'Wheel & picker names')); body.appendChild(h('button.btn.small', { onclick: manageTemplates }, 'Manage name lists')); }
+      };
+      paint();
+    });
+  };
   const newWheelDoc = t => { const d = M.newWheel(t ? t.name : 'Wheel', DEFAULT_NAMES.slice()); const el = d.slides[0].elements.find(e => e.kind === 'wheel'); el.title = ''; if (t) Plugins.applyTemplate(el, t); return d; };
   const newPickerDoc = t => { const el = els.picker(); if (t) Plugins.applyTemplate(el, t); return oneSlide(t ? t.name : 'Name picker', 'picker', el); };
   // Choose blank or one of your templates (skips the question when there are none).
-  const chooseThen = (o, make) => {
+  const chooseThen = (o, make, pid) => {
     const done = t => { const d = make(t); S.insertDocs([d], o.where); if (!t) Editor.open(d.id); };
-    if (!tpls().length) return done(null);
-    menu(o.x || 400, o.y || 200, [{ label: 'Blank', onClick: () => done(null) }, { sep: true }, ...tpls().map(t => ({ label: t.name, hint: (t.entries || []).length + ' names', onClick: () => done(t) }))]);
+    Plugins.chooseStart(o, pid, () => done(null), tpls().filter(t => (t.kind || 'wheel') === pid).map(t => ({ label: t.name, icon: 'wheel', hint: (t.entries || []).length + ' names', onClick: () => done(t) })));
   };
   // One full-screen plugin slide. Its usual look goes in a Background layer underneath (with the
   // moving glow for games), so it can be deleted to show a photo, video or colour instead.
@@ -105,22 +154,22 @@
   const CATALOG = [
     { id: 'wheel', cat: 'Games', name: 'Wheel spinner', icon: 'wheel', by: 'ClearStage', version: '2.0',
       desc: 'Spin a wheel of names, groups or prizes and reveal the result. Each pick can be removed so nothing comes up twice. Save your favourite sets as templates.',
-      add: o => chooseThen(o, newWheelDoc),
+      add: o => chooseThen(o, newWheelDoc, 'wheel'),
       editor: { label: 'Wheel', kind: 'wheel' } },
     { id: 'picker', cat: 'Games', name: 'Random name picker', icon: 'shuffle', by: 'ClearStage', version: '1.0',
       desc: 'Shuffles through a list of names on a big card and lands on one. A quick alternative to the wheel for long lists.',
-      add: o => chooseThen(o, newPickerDoc),
+      add: o => chooseThen(o, newPickerDoc, 'picker'),
       editor: { label: 'Name picker', kind: 'picker' } },
     { id: 'clock', cat: 'Classroom', name: 'Stopwatch & clock', icon: 'stopwatch', by: 'ClearStage', version: '1.0',
       desc: 'Put the current time or a count-up stopwatch on screen. Useful for speeches, exams and timed activities.',
       add: o => menu(o.x || 400, o.y || 200, [
-        { label: 'Clock', onClick: () => S.insertDocs([oneSlide('Clock', 'clock', els.clock(), '#000000')], o.where) },
-        { label: 'Stopwatch', onClick: () => S.insertDocs([oneSlide('Stopwatch', 'stopwatch', els.stopwatch(), '#000000')], o.where) }
+        { label: 'Clock', onClick: () => Plugins.chooseStart(o, 'clock', () => S.insertDocs([oneSlide('Clock', 'clock', els.clock(), '#000000')], o.where)) },
+        { label: 'Stopwatch', onClick: () => Plugins.chooseStart(o, 'stopwatch', () => S.insertDocs([oneSlide('Stopwatch', 'stopwatch', els.stopwatch(), '#000000')], o.where)) }
       ]),
       editor: { label: 'Clock', kind: 'clock' } },
     { id: 'ticker', cat: 'Presentation', name: 'Scrolling ticker', icon: 'ticker', by: 'ClearStage', version: '1.0',
       desc: 'Announcements scrolling along the bottom of the screen. It goes on top of whatever is showing, so slides and videos keep playing underneath.',
-      add: o => { const d = oneSlide('Ticker', 'ticker', els.ticker(), '#000000', { overlay: true }); S.insertDocs([d], o.where); Editor.open(d.id); },
+      add: o => Plugins.chooseStart(o, 'ticker', () => { const d = oneSlide('Ticker', 'ticker', els.ticker(), '#000000', { overlay: true }); S.insertDocs([d], o.where); Editor.open(d.id); }),
       editor: { label: 'Ticker', kind: 'ticker' } },
     { id: 'music', cat: 'Presentation', name: 'Music playlist', icon: 'music', by: 'ClearStage', version: '1.0',
       desc: 'A folder of songs as one tile. Play, skip, shuffle and repeat from the controls on the right; double-click the tile to tick songs, drag them into order or sort them.',
@@ -132,7 +181,7 @@
   // Game & classroom plugins (drawn by shared/games.js)
   for (const [type, T] of Object.entries((window.BPGames && BPGames.TYPES) || {})) {
     CATALOG.push({ id: type, cat: T.cat || 'Games', name: T.name, icon: T.icon, by: 'ClearStage', version: '2.0', desc: T.desc, game: true,
-      add: o => { const d = oneSlide(T.name, 'game', BPGames.newElement(type, M.uid('e')), T.bg || '#0b1f3a', null, T.accent || ['#3d7bfd', '#e0457b', '#20b2aa']); S.insertDocs([d], o.where); if (T.setupFirst && !o.remote) Editor.open(d.id); } });
+      add: o => { const blank = () => { const d = oneSlide(T.name, 'game', BPGames.newElement(type, M.uid('e')), T.bg || '#0b1f3a', null, T.accent || ['#3d7bfd', '#e0457b', '#20b2aa']); S.insertDocs([d], o.where); if (T.setupFirst && !o.remote) Editor.open(d.id); }; if (o.remote) return blank(); Plugins.chooseStart(o, type, blank); } });
   }
   const CATS = ['Games', 'Classroom', 'Presentation'];
   Plugins.CATALOG = CATALOG;

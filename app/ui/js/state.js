@@ -96,6 +96,17 @@
       els.unshift(M.backdropLayer(bg.media ? null : (bg.color || T.bg || '#0b1f3a'), T.accent, true));
       if (!bg.media) sl.background = Object.assign({}, bg, { color: '#000000' });
     }
+    // Timers, clocks, pickers and wheels made before this also get their look as a separate, removable Background layer
+    for (const d of Object.values(S.docs)) {
+      if (!d || d.type !== 'presentation' || !['countdown', 'clock', 'stopwatch', 'picker', 'wheel'].includes(d.subtype)) continue;
+      for (const sl of d.slides || []) {
+        const els = sl.elements || [];
+        if (!els.length || els.some(e => e.kind === 'backdrop')) continue;
+        const bg = sl.background || {};
+        els.unshift(M.backdropLayer(bg.media ? null : (bg.color || '#000000')));
+        if (!bg.media) sl.background = Object.assign({}, bg, { color: '#000000' });
+      }
+    }
     History.reset();
   };
 

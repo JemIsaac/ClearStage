@@ -16,6 +16,9 @@
   const reduced = el => G.reduced || !!(el && el.reducedMotion);
   const isLive = opts => !!(opts && opts.live);
   const animOK = (el, opts) => isLive(opts) && !reduced(el);
+  // One look for every counter: −10 −5 −1 [value] +1 +5 +10. `set` lets the operator click the value and type an exact number.
+  const steps = (op, args, key, list) => list.map(n => ({ label: (n > 0 ? '+' : '−') + Math.abs(n), op, args: Object.assign({}, args, { [key]: n }), primary: n === 1 }));
+  const STEPS = [-5, -1, 1, 5], STEPS10 = [-10, -5, -1, 1, 5, 10];
   const splitPair = s => String(s || '').split('|').map(x => x.trim());
 
   // ---------- small helpers ----------
@@ -139,7 +142,7 @@
     defaults: () => ({ title: 'Scores', teams: [{ name: 'Team 1', color: COLORS[0], score: 0 }, { name: 'Team 2', color: COLORS[1], score: 0 }, { name: 'Team 3', color: COLORS[2], score: 0 }, { name: 'Team 4', color: COLORS[3], score: 0 }] }),
     fields: [{ key: 'title', label: 'Title', type: 'text' }, { key: 'teams', label: 'Teams (one per line)', type: 'teams' }],
     controls: el => [
-      ...el.teams.map((t, i) => ({ label: t.name, value: t.score, color: t.color, buttons: [{ label: '−1', op: 'add', args: { t: i, n: -1 } }, { label: '+1', op: 'add', args: { t: i, n: 1 }, primary: true }, { label: '+5', op: 'add', args: { t: i, n: 5 } }, { label: '+10', op: 'add', args: { t: i, n: 10 } }] })),
+      ...el.teams.map((t, i) => ({ label: t.name, value: t.score, color: t.color, set: { op: 'add', args: { t: i }, key: 'n' }, buttons: steps('add', { t: i }, 'n', STEPS10) })),
       { buttons: [{ label: 'Reset scores', op: 'reset', confirm: 'Set every score back to 0?' }] }
     ],
     apply(el, op, a) { if (op === 'add') el.teams[a.t].score = clamp(el.teams[a.t].score + a.n, -999, 99999); if (op === 'reset') el.teams.forEach(t => t.score = 0); return { t: a && a.t, n: a && a.n }; },
@@ -605,12 +608,13 @@
     defaults: () => ({ title: 'Unscramble the word', words: ['PRESENTATION', 'ASSEMBLY', 'MICROPHONE'], index: 0, order: null, revealed: false, hint: true }),
     fields: [{ key: 'title', label: 'Title', type: 'text' }, { key: 'words', label: 'Words (one per line — add a hint after a | like “ELEPHANT | big grey animal”)', type: 'list' }, { key: 'hint', label: 'Show the hint', type: 'check' }],
     onEdit: el => { el.index = 0; el.order = null; el.revealed = false; },
-    controls: el => [{ buttons: [{ label: el.revealed ? 'Next word' : 'Reveal', op: el.revealed ? 'next' : 'reveal', primary: true, big: true }, { label: 'Mix again', op: 'mix' }] }, { label: 'Word ' + ((+el.index || 0) + 1) + ' of ' + (el.words || []).length }],
+    controls: el => [{ buttons: [{ label: el.revealed ? 'Next word' : 'Reveal', op: el.revealed ? 'next' : 'reveal', primary: true, big: true }, { label: 'Mix again', op: 'mix' }, { label: '‹ Back', op: 'prev' }, { label: 'Skip ›', op: 'next' }] }, { label: 'Word ' + ((+el.index || 0) + 1) + ' of ' + (el.words || []).length }],
     apply(el, op) {
       const words = el.words || []; if (!words.length) return {};
       const word = () => splitPair(words[(+el.index || 0) % words.length])[0].toUpperCase();
       const mix = () => { const n = word().length; let o; let tries = 0; do { o = shuffle([...Array(n).keys()]); } while (n > 1 && o.every((v, i) => v === i) && tries++ < 10); el.order = o; };
       if (op === 'next') { el.index = ((+el.index || 0) + 1) % words.length; el.revealed = false; mix(); }
+      if (op === 'prev') { el.index = ((+el.index || 0) - 1 + words.length) % words.length; el.revealed = false; mix(); }
       if (op === 'mix') { el.revealed = false; mix(); }
       if (op === 'reveal') el.revealed = true;
       if (!el.order || el.order.length !== word().length) mix();
@@ -654,12 +658,12 @@
     defaults: () => ({ title: '', minutes: 5, seconds: 0, endText: 'Time’s up!', running: false, startedAt: null, left: null, total: null }),
     fields: [{ key: 'title', label: 'Title', type: 'text' }, { key: 'minutes', label: 'Minutes', type: 'number' }, { key: 'seconds', label: 'Seconds', type: 'number' }, { key: 'endText', label: 'Text when finished', type: 'text' }, { key: 'sound', label: 'Alarm when finished', type: 'check', def: true }],
     onEdit: el => { el.running = false; el.startedAt = null; el.left = null; el.total = null; },
-    controls: el => [{ buttons: [{ label: el.running ? 'Pause' : (el.left !== null && el.left !== undefined && el.left > 0 && el.left < cdTotal(el) ? 'Resume' : 'Start'), op: el.running ? 'pause' : 'start', primary: true, big: true }, { label: '+1 min', op: 'add' }, { label: 'Reset', op: 'reset' }] }],
-    apply(el, op) {
+    controls: el => [{ buttons: [{ label: el.running ? 'Pause' : (el.left !== null && el.left !== undefined && el.left > 0 && el.left < cdTotal(el) ? 'Resume' : 'Start'), op: el.running ? 'pause' : 'start', primary: true, big: true }, { label: 'Reset', op: 'reset' }] }, { label: 'Time', buttons: [{ label: '−1 min', op: 'add', args: { ms: -60000 } }, { label: '−10 s', op: 'add', args: { ms: -10000 } }, { label: '+10 s', op: 'add', args: { ms: 10000 } }, { label: '+1 min', op: 'add', args: { ms: 60000 }, primary: true }] }],
+    apply(el, op, a) {
       const rem = cdLeft(el);
       if (op === 'start' && !el.running) { el.left = rem <= 0 ? cdTotal(el) : rem; if (rem <= 0) el.total = null; el.startedAt = Date.now(); el.running = true; }
       if (op === 'pause' && el.running) { el.left = Math.max(0, rem); el.running = false; el.startedAt = null; }
-      if (op === 'add') { const nl = Math.max(0, rem) + 60000; el.total = Math.max(el.total || cdTotal(el), nl); el.left = nl; if (el.running) el.startedAt = Date.now(); }
+      if (op === 'add') { const nl = Math.max(0, Math.max(0, rem) + ((a && a.ms) || 60000)); el.total = Math.max(el.total || cdTotal(el), nl); el.left = nl; if (el.running) el.startedAt = Date.now(); }
       if (op === 'reset') { el.running = false; el.startedAt = null; el.left = null; el.total = null; }
       return {};
     },
@@ -737,13 +741,14 @@
     onEdit: el => { el.index = 0; el.guessed = []; el.shown = false; },
     controls: el => { const s = wgState(el), over = s.solved || s.lost || el.shown; return [
       { compact: true, buttons: ALPHA.map(l => ({ label: l, op: 'guess', args: { l }, disabled: over || (el.guessed || []).includes(l) })) },
-      { buttons: [{ label: 'Show word', op: 'show' }, { label: 'Next word', op: 'next', primary: over }] },
+      { buttons: [{ label: 'Show word', op: 'show' }, { label: '‹ Back', op: 'prev' }, { label: 'Next word', op: 'next', primary: over }] },
       { label: 'Word ' + ((+el.index || 0) + 1) + ' of ' + (el.words || []).length + ' · ' + (s.solved ? 'solved!' : s.lost ? 'out of hearts' : s.left + ' hearts left') }]; },
     apply(el, op, a) {
       el.guessed = el.guessed || [];
       if (op === 'guess' && !el.guessed.includes(a.l)) { el.guessed.push(a.l); const s = wgState(el); return { l: a.l, hit: s.word.includes(a.l), solved: s.solved, lost: s.lost }; }
       if (op === 'show') el.shown = true;
       if (op === 'next') { el.index = ((+el.index || 0) + 1) % Math.max(1, (el.words || []).length); el.guessed = []; el.shown = false; }
+      if (op === 'prev') { const n = Math.max(1, (el.words || []).length); el.index = ((+el.index || 0) - 1 + n) % n; el.guessed = []; el.shown = false; }
       return {};
     },
     render(box, el, opts) {
@@ -986,7 +991,7 @@
     defaults: () => ({ title: 'Which should we choose?', options: ['Option A', 'Option B', 'Option C'], votes: [0, 0, 0], show: true }),
     fields: [{ key: 'title', label: 'Question', type: 'text' }, { key: 'options', label: 'Options (one per line, up to 6)', type: 'list', max: 6 }],
     onEdit: el => pollNorm(el),
-    controls: el => { pollNorm(el); return [...el.options.map((o, i) => ({ label: o, value: el.votes[i], color: COLORS[i % COLORS.length], buttons: [{ label: '−1', op: 'vote', args: { i, n: -1 } }, { label: '+1', op: 'vote', args: { i, n: 1 }, primary: true }, { label: '+5', op: 'vote', args: { i, n: 5 } }] })), { buttons: [{ label: el.show ? 'Hide results' : 'Show results', op: 'show' }, { label: 'Reset', op: 'reset', confirm: 'Set every count back to 0?' }] }]; },
+    controls: el => { pollNorm(el); return [...el.options.map((o, i) => ({ label: o, value: el.votes[i], color: COLORS[i % COLORS.length], set: { op: 'vote', args: { i }, key: 'n' }, buttons: steps('vote', { i }, 'n', STEPS) })), { buttons: [{ label: el.show ? 'Hide results' : 'Show results', op: 'show' }, { label: 'Reset', op: 'reset', confirm: 'Set every count back to 0?' }] }]; },
     apply(el, op, a) { pollNorm(el); if (op === 'vote') el.votes[a.i] = Math.max(0, el.votes[a.i] + a.n); if (op === 'reset') el.votes = el.votes.map(() => 0); if (op === 'show') el.show = !el.show; return { i: a && a.i }; },
     render(box, el, opts) {
       pollNorm(el);
@@ -1147,8 +1152,8 @@
     fields: [{ key: 'title', label: 'Title', type: 'text' }, { key: 'pairs', label: 'Choices (one pair per line: option A | option B)', type: 'list' }],
     onEdit: el => { el.index = 0; el.a = 0; el.b = 0; el.show = false; },
     pair: el => { const p = splitPair((el.pairs || [])[(+el.index || 0) % Math.max(1, (el.pairs || []).length)] || ''); return [p[0] || 'Option A', p[1] || 'Option B']; },
-    controls: el => { const [A, B] = wyr.pair(el); return [{ label: A, value: el.a || 0, color: '#e0457b', buttons: [{ label: '+1', op: 'vote', args: { s: 'a', n: 1 }, primary: true }, { label: '+5', op: 'vote', args: { s: 'a', n: 5 } }] }, { label: B, value: el.b || 0, color: '#3d7bfd', buttons: [{ label: '+1', op: 'vote', args: { s: 'b', n: 1 }, primary: true }, { label: '+5', op: 'vote', args: { s: 'b', n: 5 } }] }, { buttons: [{ label: el.show ? 'Hide votes' : 'Show votes', op: 'show', primary: !el.show }, { label: 'Next', op: 'next' }] }, { label: 'Question ' + ((+el.index || 0) + 1) + ' of ' + (el.pairs || []).length }]; },
-    apply(el, op, a) { if (op === 'vote') el[a.s] = Math.max(0, (el[a.s] || 0) + a.n); if (op === 'show') el.show = !el.show; if (op === 'next') { el.index = ((+el.index || 0) + 1) % Math.max(1, (el.pairs || []).length); el.a = 0; el.b = 0; el.show = false; } return {}; },
+    controls: el => { const [A, B] = wyr.pair(el); return [{ label: A, value: el.a || 0, color: '#e0457b', set: { op: 'vote', args: { s: 'a' }, key: 'n' }, buttons: steps('vote', { s: 'a' }, 'n', STEPS) }, { label: B, value: el.b || 0, color: '#3d7bfd', set: { op: 'vote', args: { s: 'b' }, key: 'n' }, buttons: steps('vote', { s: 'b' }, 'n', STEPS) }, { buttons: [{ label: el.show ? 'Hide votes' : 'Show votes', op: 'show', primary: !el.show }, { label: '‹ Back', op: 'prev' }, { label: 'Next ›', op: 'next' }, { label: 'Reset votes', op: 'reset' }] }, { label: 'Question ' + ((+el.index || 0) + 1) + ' of ' + (el.pairs || []).length }]; },
+    apply(el, op, a) { if (op === 'vote') el[a.s] = Math.max(0, (el[a.s] || 0) + a.n); if (op === 'show') el.show = !el.show; if (op === 'next') { el.index = ((+el.index || 0) + 1) % Math.max(1, (el.pairs || []).length); el.a = 0; el.b = 0; el.show = false; } if (op === 'prev') { const n = Math.max(1, (el.pairs || []).length); el.index = ((+el.index || 0) - 1 + n) % n; el.a = 0; el.b = 0; el.show = false; } if (op === 'reset') { el.a = 0; el.b = 0; } return {}; },
     render(box, el, opts) {
       title(box, el);
       const [A, B] = wyr.pair(el);
@@ -1422,7 +1427,7 @@
         { label: 'Consonants' + (needSpin && !over ? ' — spin first' : consLeft ? '' : ' — none left'), compact: true, buttons: ALPHA.filter(l => !VOWELS.includes(l)).map(l => ({ label: l, op: 'guess', args: { l }, disabled: !canCall || g.includes(l) })) },
         { label: 'Vowels' + (buy ? ' — ' + wofMoney(el, cost) + ' each' : ''), compact: true, buttons: VOWELS.map(l => ({ label: l, op: 'vowel', args: { l }, disabled: !canVowel || g.includes(l) })) },
         { label: 'Whose turn (tap to change)', compact: true, buttons: teams.map((tm, i) => ({ label: tm.name + ' ' + wofMoney(el, tm.score), op: 'team', args: { i }, primary: i === ti })) },
-        { label: 'Fix ' + t.name + '’s score', compact: true, buttons: [{ label: '−100', op: 'adj', args: { i: ti, d: -100 } }, { label: '+100', op: 'adj', args: { i: ti, d: 100 } }] },
+        { label: t.name + '’s score', value: t.score || 0, set: { op: 'adj', args: { i: ti }, key: 'd' }, buttons: steps('adj', { i: ti }, 'd', [-500, -100, 100, 500]) },
         { label: 'Puzzle ' + ((+el.idx || 0) + 1) + ' of ' + (el.puzzles || []).length + (cat ? ' · ' + cat : '') + ' — answer: ' + text },
         { buttons: [{ label: 'Reveal', op: 'show', disabled: over }, { label: 'Next puzzle ›', op: 'next', primary: over }, { label: 'Reset scores', op: 'scores', confirm: 'Reset every team’s score to 0?' }] }
       ];

@@ -367,6 +367,7 @@
       if (d.type !== 'media') items.push({ label: d.loop ? 'Stop looping' : 'Loop this item', onClick: () => { d.loop = !d.loop; S.saveDoc(d); toast(d.loop ? 'Will loop' : 'Loop off'); } });
       if (d.type !== 'media') items.push({ label: 'Auto-advance…', onClick: async () => { const v = await ask('Seconds per slide (0 = off)', String((d.slides[0] || {}).autoAdvance || 0)); if (v === null) return; const n = Math.max(0, +v || 0); d.slides.forEach(s => s.autoAdvance = n); S.saveDoc(d); S.emit('grid'); } });
       if (d.kind !== 'audio') items.push({ label: 'Transition', sub: Grid.trSub(d.transition, t => Grid.setItemTransition(d, t)) });
+      if (window.Plugins && Plugins.pluginIdOf(d)) items.push({ label: 'Save as template', icon: 'layers', onClick: () => Plugins.saveDocTemplate(d) });
       if (d.type !== 'media') items.push({ label: (d.overlay ? '✓ ' : '') + 'Show on top of other slides (overlay)', onClick: () => { d.overlay = !d.overlay; S.saveDoc(d); S.emit('playlist'); UI.toast(d.overlay ? '“' + d.name + '” now goes on top of whatever is showing' : '“' + d.name + '” is a normal item again'); } });
       items.push({ sep: true });
     }

@@ -1717,3 +1717,20 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 #playlist .row .name, #library .row .name { font-size: 13.25px; }
 #library .row.folder .name { font-weight: 500; }
 #playlist .row.header .hname, #library .row.lib-heading .name { font-size: 14px; }
+/* Game counters (scores, votes): name and number on top, the same −/+ steps underneath, every game alike */
+.game-ctl { gap: 10px; padding: 12px; }
+.game-row.counter { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+.game-row.counter:first-of-type { border-top: 0; }
+.game-row.counter .game-steps { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.game-row.counter .game-steps .btn { justify-content: center; font-weight: 700; font-variant-numeric: tabular-nums; padding: 0 4px; min-height: 32px; }
+.game-val.settable { font: inherit; font-weight: 800; font-size: 18px; font-variant-numeric: tabular-nums; min-width: 48px; text-align: center; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 3px 10px; cursor: text; }
+.game-val.settable:hover { border-color: var(--accent); }
+.tpl-group { font-size: 11px; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--dim); margin: 14px 0 6px; } .tpl-group:first-child { margin-top: 0; }
+/* Live preview stays at the top of the control panel while the rest scrolls */
+.rp-sec[data-sec="live"] { position: sticky; top: -16px; z-index: 5; background: var(--panel); margin-top: -16px; padding-top: 16px !important; box-shadow: 0 10px 12px -12px rgba(0,0,0,.6); }
+/* Clear buttons: two tight rows (Clear all, then Slide · Media · Audio · Logo · Black) */
+.right .clears { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+.right .clears .clear-all { grid-column: 1 / -1; }
+.right .clears .clear-row { display: contents; }
+.right .clears .btn { min-height: 30px; height: 30px; padding: 0 4px; font-size: 12.5px; justify-content: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.right .clear-row + .clear-row, .right .clear-all + .clear-row { margin-top: 0; }
