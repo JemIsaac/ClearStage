@@ -118,6 +118,8 @@ Settings → Backups & data → **Reset to factory settings** restarts ClearStag
 
 ## Adding things (＋ Add)
 
+**Claude artifacts and web pages:** drop in an artifact you downloaded — HTML pages (.html), React components (.jsx / .tsx), Markdown (.md), Mermaid diagrams (.mmd), SVG, PNG or PDF. Pages show live on the output; Markdown becomes text slides. React and Mermaid pages need the internet the first time they show.
+
 Files · song from SongSelect · paste lyrics · Bible reading · blank slides · section header · separator · countdown · website · app or window (live) · camera or capture card · **Add-ons → Wheel spinner**
 
 - **Wheel spinner:** put it on screen, press **Spin** (or S, or use the phone). With "Remove each name after it's picked" turned on, the winner stays on screen until the next spin and is then removed. Use **Reset** to put everyone back.

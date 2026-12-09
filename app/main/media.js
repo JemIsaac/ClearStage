@@ -8,6 +8,51 @@ const { parsePptx } = require('./pptx');
 const office = require('./office');
 const T = require('./importers');
 
+// ---- Claude artifact downloads ----
+const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+// A React component (.jsx / .tsx) as a full-screen page. Libraries load from the internet the first time it shows.
+function reactPage(src, name) {
+  const map = { imports: { react: 'https://esm.sh/react@18', 'react/': 'https://esm.sh/react@18/', 'react-dom': 'https://esm.sh/react-dom@18', 'react-dom/client': 'https://esm.sh/react-dom@18/client',
+    'lucide-react': 'https://esm.sh/lucide-react?external=react', recharts: 'https://esm.sh/recharts?external=react,react-dom', lodash: 'https://esm.sh/lodash', d3: 'https://esm.sh/d3', 'framer-motion': 'https://esm.sh/framer-motion?external=react,react-dom', mathjs: 'https://esm.sh/mathjs', papaparse: 'https://esm.sh/papaparse', three: 'https://esm.sh/three' } };
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(name)}</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script type="importmap">${JSON.stringify(map)}</script>
+<style>html,body{margin:0;min-height:100%}#err{font:16px system-ui;color:#b00;padding:24px;white-space:pre-wrap}</style></head>
+<body><div id="root"></div><div id="err"></div>
+<script type="text/plain" id="src">${esc(src)}</script>
+<script type="module">
+const src = document.getElementById('src').textContent;
+try {
+  const code = Babel.transform(src, { filename: 'a.tsx', presets: [['react', { runtime: 'automatic' }], 'typescript'] }).code;
+  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  const mod = await import(url);
+  const React = await import('react'); const { createRoot } = await import('react-dom/client');
+  const App = mod.default || Object.values(mod).find(v => typeof v === 'function');
+  createRoot(document.getElementById('root')).render(React.createElement(App));
+} catch (e) { document.getElementById('err').textContent = 'This page needs the internet the first time it shows.\n\n' + e.message; }
+</script></body></html>`;
+}
+function mermaidPage(src, name) {
+  return `<!DOCTYPE html><html><head><meta charset="utf-8"><title>${esc(name)}</title>
+<style>html,body{margin:0;height:100%;background:#fff}body{display:flex;align-items:center;justify-content:center}.mermaid{width:92vw;height:88vh;display:flex;align-items:center;justify-content:center}.mermaid svg{max-width:100%!important;max-height:100%!important;height:auto}</style></head>
+<body><pre class="mermaid">${esc(src)}</pre>
+<script type="module">import mermaid from 'https://esm.sh/mermaid@11'; mermaid.initialize({ startOnLoad: true, theme: 'default' });</script></body></html>`;
+}
+// Markdown to plain slide text: headings and paragraphs become blocks, formatting is dropped.
+function markdownToText(md) {
+  return String(md).replace(/\r/g, '')
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, '')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}(#{1,6})\s+(.*)$/gm, '\n$2\n')
+    .replace(/^\s*([-*_]\s*){3,}$/gm, '\n')
+    .replace(/^\s*[-*+]\s+/gm, '• ')
+    .replace(/^\s*>\s?/gm, '')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2').replace(/(\*|_)(.*?)\1/g, '$2').replace(/`([^`]*)`/g, '$1')
+    .replace(/\n{3,}/g, '\n\n').trim();
+}
+
 function hashFile(file, onBytes) {
   return new Promise((resolve, reject) => {
     const h = crypto.createHash('sha1'); let n = 0;
@@ -92,6 +137,18 @@ class Importer {
         } else if (kind === 'csv') {
           const entries = T.parseCsvList(fs.readFileSync(file, 'utf8'));
           docs.push(Object.assign(M.newWheel(name, entries), base));
+        } else if (kind === 'html' || kind === 'react' || kind === 'mermaid') {
+          const src = fs.readFileSync(file, 'utf8');
+          const html = kind === 'html' ? src : kind === 'react' ? reactPage(src, name) : mermaidPage(src, name);
+          const tmp = path.join(require('os').tmpdir(), 'cs-' + crypto.randomBytes(6).toString('hex') + '.html');
+          fs.writeFileSync(tmp, html);
+          const f = await this.copyIn(tmp); try { fs.unlinkSync(tmp); } catch (e) {}
+          const doc = M.newPresentation(name, Object.assign({ subtype: 'web' }, base));
+          doc.slides.push({ id: M.uid('s'), background: { color: '#ffffff' }, notes: '', elements: [{ id: M.uid('e'), kind: 'web', x: 0, y: 0, w: 1920, h: 1080, file: f, title: name, zoom: 1, refresh: 0, muted: false }] });
+          doc.sourceKind = kind;
+          docs.push(doc);
+        } else if (kind === 'markdown') {
+          docs.push(this.textToDoc(markdownToText(fs.readFileSync(file, 'utf8')), name, lib, Object.assign({}, base), false));
         } else if (kind === 'keynote') {
           throw new Error('Keynote files can\'t be opened on Windows. In Keynote choose File → Export To → PowerPoint (or PDF), then drop that file in.');
         } else {

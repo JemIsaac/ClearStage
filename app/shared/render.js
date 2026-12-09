@@ -297,6 +297,8 @@
         break;
       }
       case 'web': {
+        // An imported page (HTML, React or Mermaid artifact) is stored with the media, so it works offline and on every PC
+        if (el.file) el = Object.assign({}, el, { url: opts.mediaUrl ? opts.mediaUrl(el.file) : el.file });
         if (opts.live && opts.webview) {
           const wv = document.createElement('webview');
           wv.setAttribute('src', el.url || 'about:blank');
@@ -308,7 +310,7 @@
           if (el.refresh > 0) { const t = setInterval(() => { if (!wv.isConnected) return clearInterval(t); try { wv.reload(); } catch (e) {} }, el.refresh * 1000); }
         } else if (opts.live) {
           const f = mk('iframe', null, box); f.src = el.url || 'about:blank'; css(f, { width: '100%', height: '100%', border: '0', background: '#fff' });
-        } else placeholder(box, '🌐', el.url ? el.url.replace(/^https?:\/\//, '') : 'Website');
+        } else placeholder(box, '🌐', el.file ? (el.title || 'Page') : el.url ? el.url.replace(/^https?:\/\//, '') : 'Website');
         break;
       }
       case 'capture':

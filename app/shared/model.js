@@ -21,6 +21,11 @@
     if (ext === 'txt' || ext === 'usr' || ext === 'rtf') return 'text';
     if (ext === 'key') return 'keynote';
     if (ext === 'csv') return 'csv';
+    // Claude artifact downloads and similar
+    if (ext === 'html' || ext === 'htm') return 'html';
+    if (ext === 'md' || ext === 'markdown') return 'markdown';
+    if (ext === 'jsx' || ext === 'tsx') return 'react';
+    if (ext === 'mmd' || ext === 'mermaid') return 'mermaid';
     return 'unknown';
   }
 
