@@ -305,7 +305,7 @@
     Sel.panel = 'grid';
     if (ev.shiftKey) {
       // Everything between the last picked slide and this one, in the order they appear here
-      const thumbs = [...document.querySelectorAll('#grid .doc-block[data-entry] .thumb[data-doc][data-index]')];
+      const thumbs = [...document.querySelectorAll('#grid .doc-block .thumb[data-doc][data-index], #grid .lib-row .lib-tile[data-doc][data-index]')];
       const key = t => t.dataset.doc + ':' + t.dataset.index;
       const a = thumbs.findIndex(t => key(t) === s.docId + ':' + s.anchor), b = thumbs.findIndex(t => key(t) === doc.id + ':' + i);
       if (a < 0 || b < 0) return false;
@@ -313,7 +313,7 @@
       const pick = new Map();
       for (const t of thumbs.slice(Math.min(a, b), Math.max(a, b) + 1)) {
         const d = S.docs[t.dataset.doc]; if (!d) continue;
-        if (d.type === 'media') { const en = t.closest('.doc-block').dataset.entry; if (en) Sel.mediaPicked.add(en); continue; }
+        if (d.type === 'media') { const b = t.closest('.doc-block'), en = b && b.dataset.entry; if (en) Sel.mediaPicked.add(en); continue; }
         if (!pick.has(d.id)) pick.set(d.id, new Set()); pick.get(d.id).add(+t.dataset.index);
       }
       const anchorDoc = s.docId, anchor = s.anchor;
@@ -392,7 +392,7 @@
     const docs = c.list.length + c.media.length;
     if (!skipAsk && !(await confirmBox('Delete ' + c.n + ' slide' + (c.n === 1 ? '' : 's') + '?', 'From ' + docs + ' item' + (docs === 1 ? '' : 's') + '. Items left with no slides are removed from the playlist. You can undo with Ctrl+Z.', 'Delete ' + c.n, true))) return true;
     for (const g of c.list) {
-      if (g.idx.length >= g.doc.slides.length) { const p = pl(); (p ? p.entries.filter(e => e.docId === g.doc.id) : []).forEach(e => S.removeEntry(e.id)); continue; }
+      if (g.idx.length >= g.doc.slides.length) { const p = pl(); const ents = p ? p.entries.filter(e => e.docId === g.doc.id) : []; if (ents.length) ents.forEach(e => S.removeEntry(e.id)); else if (g.doc.scope === 'library' && window.Library) Library.deleteDoc(g.doc); continue; }
       for (const i of g.idx.slice().reverse()) g.doc.slides.splice(i, 1);
       S.saveDoc(g.doc);
     }
@@ -454,6 +454,8 @@
   async function deleteSlides() {
     const sel = selSlideList(); if (!sel) return false;
     const { doc, idx } = sel;
+    const inPl = (pl() ? pl().entries : []).some(e => e.docId === doc.id);
+    if (idx.length >= doc.slides.length && !inPl && doc.scope === 'library' && window.Library) { Sel.slides = null; await Library.deleteDoc(doc); S.emit('grid'); return true; }
     if (idx.length >= doc.slides.length) {
       // Every slide: remove the whole presentation from the playlist (Undo brings it back).
       if (!(await confirmBox('Delete all ' + idx.length + ' slides?', 'That removes “' + doc.name + '” from the playlist. You can undo with Ctrl+Z.', 'Delete', true))) return true;

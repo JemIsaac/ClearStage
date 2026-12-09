@@ -223,6 +223,14 @@
     card.addEventListener('click', ev => {
       // Ctrl-click adds or removes one, Shift-click picks everything in between (same picks as the Library list)
       const L = window.Library;
+      // A slide in a folder's list acts like any other slide: Ctrl / Shift picks slides, not the whole item
+      if (rowMode && doc.type !== 'media') {
+        if (L) { L.picked = new window.Set(); L.pickedF && L.pickedF.clear(); L.paintPicked(); }
+        if (Select.clickSlide(doc, idx, ev, null)) return;
+        Select.slides = { docId: doc.id, idx: new window.Set([idx]), anchor: idx, focus: idx }; Select.panel = 'grid'; Select.paintSlides();
+        if (L) { L.anchor = doc.id; L.sel = { kind: 'item', id: doc.id }; }
+        Grid.selDoc = doc; return;
+      }
       if (L && (ev.ctrlKey || ev.metaKey || ev.shiftKey)) {
         const ids = [...new window.Set([...document.querySelectorAll('#grid .lib-tile[data-doc]')].map(t => t.dataset.doc))];
         if (ev.shiftKey && L.anchor && ids.includes(L.anchor)) { const a = ids.indexOf(L.anchor), b = ids.indexOf(doc.id); L.picked = new window.Set(ids.slice(Math.min(a, b), Math.max(a, b) + 1)); }
@@ -258,7 +266,7 @@
       e.preventDefault(); e.stopPropagation();
       Importer.libDrop(doc, z, card.dataset.index != null ? +card.dataset.index : (z === 'before' ? 0 : S.slidesOf(doc).length - 1));
     });
-    card.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (Library.picked.size > 1 && Library.picked.has(doc.id)) return Library.manyMenu(e.clientX, e.clientY); if (Library.itemMenu) Library.itemMenu(doc, e.clientX, e.clientY); });
+    card.addEventListener('contextmenu', e => { e.preventDefault(); e.stopPropagation(); if (rowMode && Select.multiSlides() && Select.slideSelected(doc.id, idx)) return Select.slideMenu(e.clientX, e.clientY); if (Library.picked.size > 1 && Library.picked.has(doc.id)) return Library.manyMenu(e.clientX, e.clientY); if (Library.itemMenu) Library.itemMenu(doc, e.clientX, e.clientY); });
     if (window.Library && Library.picked.size > 1 && Library.picked.has(doc.id)) card.classList.add('msel');
     return card;
   }
@@ -777,14 +785,16 @@
         const L = Math.min(x0, lastX), R = Math.max(x0, lastX), T = Math.min(y0 - dy, lastY), B = Math.max(y0 - dy, lastY);
         Object.assign(band.style, { left: L + 'px', top: T + 'px', width: (R - L) + 'px', height: (B - T) + 'px' });
         const hits = [...grid.querySelectorAll('.thumb[data-doc]')].filter(t => { const r = t.getBoundingClientRect(); return r.left < R && r.right > L && r.top < B && r.bottom > T; });
-        const lib = hits.filter(t => t.classList.contains('lib-tile'));
+        const isSlide = t => { const d = S.docs[t.dataset.doc]; return d && t.dataset.index != null && t.dataset.index !== '' && (t.dataset.entry || d.type !== 'media'); };
+        const lib = hits.filter(t => t.classList.contains('lib-tile') && !isSlide(t));
         if (lib.length && window.Library) {
           Library.picked = new window.Set([...(add ? before.lib : []), ...lib.map(t => t.dataset.doc)]); Library.paintPicked();
         } else {
           const groups = new Map(), media = new window.Set(add ? before.media : []);
+          if (window.Library && Library.picked.size) { Library.picked = new window.Set(); Library.paintPicked(); }
           if (add) { if (before.slides) groups.set(before.slides.docId, new window.Set(before.slides.idx)); for (const [k, v] of before.extra) groups.set(k, new window.Set([...(groups.get(k) || []), ...v])); }
           for (const t of hits) {
-            if (!t.dataset.entry) continue;
+            if (!isSlide(t)) continue;
             const d = S.docs[t.dataset.doc]; if (!d) continue;
             if (d.type === 'media') { media.add(t.dataset.entry); continue; }
             if (!groups.has(d.id)) groups.set(d.id, new window.Set()); groups.get(d.id).add(+t.dataset.index);

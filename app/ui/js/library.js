@@ -184,7 +184,7 @@
   const pickCount = () => pickedDocs().length + pickedFolders().length;
   const pickSel = () => ({ docs: pickedDocs().map(d => d.id), folders: pickedFolders().map(f => f.id) });
   const readSel = e => { try { const v = JSON.parse(e.dataTransfer.getData('application/x-bp-sel') || 'null'); return v && { docs: (v.docs || []).map(id => S.docs[id]).filter(Boolean), folders: (v.folders || []).map(id => S.library.folders.find(f => f.id === id)).filter(Boolean) }; } catch (er) { return null; } };
-  L.paintPicked = () => { for (const r of $$('#grid .lib-row[data-doc]')) r.classList.toggle('sel', L.picked.has(r.dataset.doc)); for (const t of $$('#grid .lib-tile[data-doc]')) t.classList.toggle('msel', L.picked.size > 1 && L.picked.has(t.dataset.doc)); for (const r of $$('#library .row.lib-item[data-did]')) r.classList.toggle('sel', L.picked.has(r.dataset.did)); for (const r of $$('#library .row.folder[data-fid]')) r.classList.toggle('sel', L.pickedF.has(r.dataset.fid)); };
+  L.paintPicked = () => { for (const r of $$('#grid .lib-row[data-doc]')) r.classList.toggle('sel', L.picked.has(r.dataset.doc)); for (const t of $$('#grid .lib-tile[data-doc]:not([data-index])')) t.classList.toggle('msel', L.picked.size > 1 && L.picked.has(t.dataset.doc)); for (const r of $$('#library .row.lib-item[data-did]')) r.classList.toggle('sel', L.picked.has(r.dataset.did)); for (const r of $$('#library .row.folder[data-fid]')) r.classList.toggle('sel', L.pickedF.has(r.dataset.fid)); };
   function pickItem(d, ev) {
     const rows = $$('#library .row.lib-item[data-did]').map(r => r.dataset.did);
     if (ev.ctrlKey || ev.metaKey) { if (L.picked.has(d.id)) L.picked.delete(d.id); else L.picked.add(d.id); L.anchor = d.id; }
@@ -526,7 +526,7 @@
     if (!f && !d) return;
     e.preventDefault(); e.stopImmediatePropagation();
     if (e.key === 'F2') f ? L.renameFolder(f) : L.renameDoc(d);
-    else if (!f && L.picked.size > 1) L.deleteDocs(pickedDocs());
+    else if (pickCount() > 1) { const fs = pickedFolders(); (async () => { if (L.picked.size) await L.deleteDocs(pickedDocs()); for (const x of fs) await L.deleteFolder(x); L.pickedF.clear(); L.render(true); })(); }
     else f ? L.deleteFolder(f) : L.deleteDoc(d);
   }, true);
 
