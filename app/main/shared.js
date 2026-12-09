@@ -449,7 +449,8 @@ class Shared {
     const items = {};
     for (const k of KINDS) {
       let names = []; try { names = fs.readdirSync(path.join(dir, k)); } catch (e) {}
-      for (const n of names) { if (!ID_RE.test(n)) continue; const o = readJSON(path.join(dir, k, n), undefined); if (o === undefined) { items[k + '/' + n.slice(0, -5)] = { __unreadable: true }; continue; } items[k + '/' + n.slice(0, -5)] = o; }
+      for (const n of names) { if (!ID_RE.test(n)) continue; const o = readJSON(path.join(dir, k, n), undefined); if (o === undefined) { items[k + '/' + n.slice(0, -5)] = { __unreadable: true }; continue; } if (o && o.id && o.id !== n.slice(0, -5)) continue;   // a OneDrive conflict copy ("id-PCNAME.json"): never treat it as a real item
+        items[k + '/' + n.slice(0, -5)] = o; }
     }
     const ws = readJSON(path.join(dir, 'workspace.json'), null); if (ws) items['workspace'] = ws;
     return items;
@@ -490,6 +491,8 @@ class Shared {
       if (R[key] && R[key].__unreadable) continue;                       // half-downloaded: try again next time
       const kind = key === 'workspace' ? 'workspace' : key.split('/')[0];
       let lo = L[key], ro = R[key];
+      // Already on this PC but not counted for this workspace (e.g. an item used by another workspace's playlist): compare with it, don't copy it again every round
+      if (!lo && ro && (kind === 'docs' || kind === 'playlists')) { const own = (kind === 'docs' ? all.docs : all.playlists)[key.split('/')[1]]; if (own) lo = own; }
       if (kind === 'workspace' && ro) ro = this.campusOf(ro);
       const lh = hashOf(lo), rh = hashOf(ro), last = st.items[key] || {};
       if (lh === rh) { if (lh) st.items[key] = { l: lh, r: rh }; else delete st.items[key]; continue; }
