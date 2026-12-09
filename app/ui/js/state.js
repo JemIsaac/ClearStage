@@ -25,7 +25,7 @@
   const pendingFns = {};
   S.pendingSave = key => !!timers[key];
   S.cancelSave = key => { clearTimeout(timers[key]); delete timers[key]; delete pendingFns[key]; };
-  function later(key, fn) { clearTimeout(timers[key]); pendingFns[key] = fn; timers[key] = setTimeout(() => { delete timers[key]; delete pendingFns[key]; fn(); }, 350); }
+  function later(key, fn) { clearTimeout(timers[key]); pendingFns[key] = fn; timers[key] = setTimeout(() => { delete timers[key]; delete pendingFns[key]; fn(); }, key[0] === 'p' || key === 'lib' ? 60 : 200); }
   S.saveDoc = (doc, opt) => { if (!S.docs[doc.id]) S.stampWorkspace(doc); doc.modified = Date.now(); S.docs[doc.id] = doc; History.track('d', doc.id, doc, opt && opt.quiet); later('d' + doc.id, () => bp.call('save:doc', doc).catch(e => UI.toast('Could not save: ' + e.message, 'error'))); };
   S.savePlaylist = (pl, opt) => { pl.modified = Date.now(); S.playlists[pl.id] = pl; History.track('p', pl.id, pl, opt && opt.quiet); later('p' + pl.id, () => bp.call('save:playlist', pl).catch(e => UI.toast('Could not save: ' + e.message, 'error'))); };
   S.saveLibrary = opt => { S.library.modified = Date.now(); History.track('lib', 'lib', S.library, opt && opt.quiet); later('lib', () => bp.call('save:library', S.library)); };
@@ -341,4 +341,19 @@ window.History = (function () {
   document.addEventListener('keydown', e => { if (!(e.ctrlKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y'))) close(); }, true);
   H.close = close;
   return H;
+})();
+
+// Remember the open playlist for each workspace, and save waiting changes whenever the window loses focus or closes.
+(function () {
+  let lastSaved = null;
+  S.on('playlist', () => {
+    if (!S.campus || !S.playlistId || !S.playlists[S.playlistId]) return;
+    const k = S.campus + '|' + S.playlistId; if (k === lastSaved) return; lastSaved = k;
+    const m = Object.assign({}, S.settings.lastPlaylist || {}); m[S.campus] = S.playlistId;
+    S.saveSettings({ lastPlaylist: m }).catch(() => {});
+  });
+  const flush = () => { try { S.flush(); } catch (e) {} };
+  window.addEventListener('blur', flush);
+  window.addEventListener('beforeunload', flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 })();

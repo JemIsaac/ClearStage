@@ -415,7 +415,8 @@
       else { await bp.call('output:reopen'); S.outputOpen = true; }
       Home.wasEntered = true; if (window.App && App.paintOutputBtn) App.paintOutputBtn();
       const pls = S.campusPlaylists();
-      S.playlistId = pls[0] ? pls[0].id : null;
+      const lastPl = (S.settings.lastPlaylist || {})[id];
+      S.playlistId = lastPl && pls.some(p => p.id === lastPl) ? lastPl : (pls[0] ? pls[0].id : null);
       S.selEntryId = null;
       $('#home').hidden = true; $('#app').hidden = false; Home.topTick(true);
       S.emit('campus');
