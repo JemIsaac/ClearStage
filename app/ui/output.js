@@ -716,7 +716,9 @@
   let t = 0, lastX = null, lastY = null;
   const close = () => { try { window.bp && bp.send && bp.send('output:requestClose'); } catch (e) {} };
   const hide = () => { clearTimeout(t); x.classList.remove('show'); document.body.classList.remove('mouse'); };
-  const show = () => { x.classList.add('show'); document.body.classList.add('mouse'); clearTimeout(t); t = setTimeout(() => { if (!x.matches(':hover')) hide(); }, 2500); };
+  // Full screen: the mouse never shows on the audience screen. Only an output in a window gets the pointer and ✕.
+  const windowed = () => window.innerWidth < screen.width - 4 || window.innerHeight < screen.height - 4;
+  const show = () => { if (!windowed()) return hide(); x.classList.add('show'); document.body.classList.add('mouse'); clearTimeout(t); t = setTimeout(() => { if (!x.matches(':hover')) hide(); }, 2500); };
   document.addEventListener('mousemove', e => {
     // Chromium also sends "moves" when the picture under a resting cursor changes (videos, animations): ignore those
     if (lastX !== null && Math.abs(e.screenX - lastX) < 2 && Math.abs(e.screenY - lastY) < 2) return;

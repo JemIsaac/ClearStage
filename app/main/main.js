@@ -85,7 +85,7 @@ if (process.platform === 'win32') app.commandLine.appendSwitch('disable-direct-c
 let store, importer, bible, remote, ub, shared, mirror, libBackup, uo, sessionTimer = null;
 let uoController = null, uoLive = null, uoBlocked = null, lastOut = null, uoOutputOff = false;   // lastOut: whatever the screens show now (from this PC or the other one)   // universal output: another PC using THIS PC's screens
 let updateInfo = null, forceClose = false;
-let operatorWin = null, outputWin = null;
+let operatorWin = null, outputWin = null, appClosing = false;
 let liveState = { payload: null, at: 0 };
 let remoteSnapshot = { playlist: null, docs: {}, live: null, library: null };
 let lastOutputStatus = {};
@@ -168,6 +168,7 @@ function createOperator() {
   });
   function finishClose() {
     closeConfirmed = true;
+    appClosing = true;
     try { store.saveSettings({ resumeOutput: outputWin && !outputWin.isDestroyed() }); } catch (e) {}   // reopen with the output on if it was on
     const done = () => { if (operatorWin && !operatorWin.isDestroyed()) operatorWin.close(); };
     Promise.race([operatorWin.webContents.executeJavaScript('window.S && S.flush ? S.flush() : true').catch(() => {}), new Promise(r => setTimeout(r, 1500))])
@@ -200,12 +201,13 @@ function createOutput() {
   if (windowed) Object.assign(opts, { width: 960, height: 540 + 30, useContentSize: true });
   else Object.assign(opts, { x: target.bounds.x, y: target.bounds.y, width: target.bounds.width, height: target.bounds.height, fullscreen: true, skipTaskbar: true, alwaysOnTop: true });
   outputWin = new BrowserWindow(opts);
+  if (!store.settings.resumeOutput) try { store.saveSettings({ resumeOutput: true }); } catch (e) {}   // reopen with it on, however ClearStage ends
   const thisOut = outputWin;
   outputWin.removeMenu();
   outputWin.loadFile(path.join(APP_DIR, 'ui', 'output.html'));
   outputWin.once('ready-to-show', () => { if (!windowed) outputWin.setFullScreen(true); outputWin.showInactive(); });
   outputWin.webContents.on('before-input-event', (e, input) => {
-    if (input.type === 'keyDown' && (input.key === 'Escape' || (input.control && input.key.toLowerCase() === 'o'))) { e.preventDefault(); closeOutput(); sendOp('output:state', { open: false }); }
+    if (input.type === 'keyDown' && (input.key === 'Escape' || (input.control && input.key.toLowerCase() === 'o'))) { e.preventDefault(); outputOff(); sendOp('output:state', { open: false }); }
   });
   outputWin.on('closed', () => { if (outputWin !== thisOut && outputWin && !outputWin.isDestroyed()) return; outputWin = null; sendOp('output:state', { open: false }); if (remote) remote.uoBroadcast('outstate', outInfo()); setTimeout(syncPreview, 60); });
   outputWin.webContents.on('render-process-gone', (e, d) => { log('output gone', d); setTimeout(() => { if (outputWin && !outputWin.isDestroyed()) outputWin.destroy(); createOutput(); }, 300); });
@@ -218,6 +220,8 @@ function createOutput() {
   });
   return outputWin;
 }
+// The person turned the output off (not ClearStage closing): next start opens without it
+function outputOff() { closeOutput(); if (store.settings.resumeOutput) try { store.saveSettings({ resumeOutput: false }); } catch (e) {} }
 function closeOutput() { if (outputWin && !outputWin.isDestroyed()) outputWin.destroy(); outputWin = null; setTimeout(syncPreview, 60); }
 
 // ---------- Output off: media still plays on this PC ----------
@@ -260,7 +264,7 @@ function createPreviewOut() {
 }
 function closePreviewOut() { const w = previewWin; previewWin = null; if (w && !w.isDestroyed()) w.destroy(); sendOp('output:preview', false); }
 function syncPreview() { if (previewWanted()) createPreviewOut(); else if (previewWin) closePreviewOut(); }
-function closeOutputIfNotWanted() { if (uo && uo.target && !store.settings.uoAlsoHere) { closeOutput(); sendOp('output:state', { open: false }); } }
+function closeOutputIfNotWanted() { if (uo && uo.target && !store.settings.uoAlsoHere) { outputOff(); sendOp('output:state', { open: false }); } }
 
 // ---------- Universal output: another PC showing on this PC's screens ----------
 // What this PC's output looks like right now, so the controlling PC can see (and set) the same size/screen.
@@ -288,7 +292,7 @@ function handleUO(type, msg, from) {
     // The other PC can turn this PC's output on and off too
     if (c.action === 'window') {
       uoOutputOff = c.op === 'close';
-      if (c.op === 'close') { closeOutput(); sendOp('output:state', { open: false }); remote.uoBroadcast('outstate', outInfo()); }
+      if (c.op === 'close') { outputOff(); sendOp('output:state', { open: false }); remote.uoBroadcast('outstate', outInfo()); }
       else if (!outputWin || outputWin.isDestroyed()) createOutput();
       return { ok: true, open: c.op !== 'close' };
     }
@@ -565,7 +569,7 @@ function ipc() {
   // While this PC drives another PC's screens, its own output window only opens if asked to ("also show here").
   const localOutputWanted = () => !(uo && uo.target) || !!store.settings.uoAlsoHere;
   h('output:open', () => { if (localOutputWanted()) createOutput(); return true; });
-  h('output:close', () => { closeOutput(); return true; });
+  h('output:close', () => { outputOff(); return true; });
   h('output:reopen', () => { closeOutput(); if (localOutputWanted()) createOutput(); return true; });
   h('live:set', payload => {
     liveState = { payload, at: Date.now() };
@@ -875,7 +879,7 @@ function ipc() {
   h('log:renderer', msg => { log('renderer', String(msg).slice(0, 2000)); return true; });
 
   // Output window -> operator (playback times, wheel results etc.)
-  ipcMain.on('output:requestClose', () => { closeOutput(); sendOp('output:state', { open: false }); });
+  ipcMain.on('output:requestClose', () => { outputOff(); sendOp('output:state', { open: false }); });
   // Taps on a game's keys on a touch-screen output. Only key presses are accepted; focus goes straight
   // back to the control window so the PC keyboard and clickers keep working.
   ipcMain.on('output:gameInput', (e, d) => {
