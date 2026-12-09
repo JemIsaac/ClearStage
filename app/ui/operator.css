@@ -1703,3 +1703,4 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .rp-head .badge, .rp-head .pill, .rp-head [class*="tag"] { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .right { overflow-x: hidden; }
 .rp-foot { position: static; background: none; margin: 0; padding: 4px 0 16px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); padding-top: 14px; }
+.rp-sec[data-sec="live"] > .rp-head { display: none; }
