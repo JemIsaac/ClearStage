@@ -229,7 +229,10 @@
   };
   Sel.multiEntryMenu = (x, y) => menu(x, y, [{ label: Sel.selectedEntries().length + ' items selected', disabled: true }, ...Sel.entryMenuItems()]);
 
-  Sel.slideSelected = (docId, i) => !!(Sel.slides && Sel.slides.docId === docId && Sel.slides.idx.has(i)) || !!(Sel.extra.get(docId) && Sel.extra.get(docId).has(i));
+  Sel.where = new Map();
+  Sel.own = (docId, entryId) => { if (entryId) Sel.where.set(docId, entryId); else Sel.where.delete(docId); };
+  const here = (docId, entryId) => !entryId || !Sel.where.has(docId) || Sel.where.get(docId) === entryId;
+  Sel.slideSelected = (docId, i, entryId) => here(docId, entryId) && (!!(Sel.slides && Sel.slides.docId === docId && Sel.slides.idx.has(i)) || !!(Sel.extra.get(docId) && Sel.extra.get(docId).has(i)));
   Sel.cross = () => !!(Sel.slides && (Sel.extra.size || Sel.mediaPicked.size));
   Sel.paintSlides = () => {
     if (!Sel.slides) { Sel.extra.clear(); Sel.mediaPicked.clear(); }
@@ -237,7 +240,7 @@
     const entryIds = Sel.entries.size > 1 ? Sel.entries : null;
     document.querySelectorAll('#grid .thumb[data-doc]').forEach(t => {
       const block = t.closest('.doc-block');
-      const bySlide = (Sel.slideSelected(t.dataset.doc, +t.dataset.index) && (Sel.slides.idx.size > 0 || Sel.extra.size > 0)) || !!(block && Sel.mediaPicked.has(block.dataset.entry));
+      const bySlide = (Sel.slideSelected(t.dataset.doc, +t.dataset.index, t.dataset.entry) && (Sel.slides.idx.size > 0 || Sel.extra.size > 0)) || !!(block && Sel.mediaPicked.has(block.dataset.entry));
       const byEntry = !!(entryIds && block && entryIds.has(block.dataset.entry));
       t.classList.toggle('msel', bySlide || byEntry);
     });
@@ -258,6 +261,7 @@
       Sel.slides = null; Sel.clickEntry(entryId, ev); Sel.panel = 'grid'; Sel.paintSlides(); return true;
     }
     Sel.panel = 'grid';
+    if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey) || Sel.where.get(doc.id) !== entryId) { if (Sel.slides && Sel.slides.docId === doc.id && Sel.where.get(doc.id) !== entryId) Sel.slides = null; Sel.own(doc.id, entryId); }
     if (ev.ctrlKey || ev.metaKey) {
       if (!Sel.slides || Sel.slides.docId !== doc.id) Sel.slides = { docId: doc.id, idx: new Set(), anchor: i };
       Sel.slides.idx.has(i) ? Sel.slides.idx.delete(i) : Sel.slides.idx.add(i);
@@ -287,6 +291,7 @@
       const pick = new Map();
       for (const t of thumbs.slice(Math.min(a, b), Math.max(a, b) + 1)) {
         const d = S.docs[t.dataset.doc]; if (!d) continue;
+        if (d.type !== 'media' && !pick.has(d.id)) Sel.own(d.id, t.dataset.entry);
         if (d.type === 'media') { const b = t.closest('.doc-block'), en = b && b.dataset.entry; if (en) Sel.mediaPicked.add(en); continue; }
         if (!pick.has(d.id)) pick.set(d.id, new Set()); pick.get(d.id).add(+t.dataset.index);
       }
@@ -297,6 +302,7 @@
     }
     if (doc.type === 'media') { if (!entryId) return false; Sel.mediaPicked.has(entryId) ? Sel.mediaPicked.delete(entryId) : Sel.mediaPicked.add(entryId); Sel.paintSlides(); return true; }
     if (s.docId !== doc.id) {
+      if (Sel.where.get(doc.id) !== entryId) { Sel.extra.delete(doc.id); Sel.own(doc.id, entryId); }
       if (s.idx.size) Sel.extra.set(s.docId, new Set([...(Sel.extra.get(s.docId) || []), ...s.idx]));
       Sel.slides = { docId: doc.id, idx: Sel.extra.get(doc.id) || new Set(), anchor: i }; Sel.extra.delete(doc.id);
     }
@@ -355,13 +361,13 @@
     if (S.selEntryId) { S.selEntryId = null; S.emit('playlist'); }
     Sel.paintSlides(); Sel.paintEntries && Sel.paintEntries();
   };
-  function clearCross() { Sel.slides = null; Sel.extra.clear(); Sel.mediaPicked.clear(); }
+  function clearCross() { Sel.slides = null; Sel.extra.clear(); Sel.mediaPicked.clear(); Sel.where.clear(); }
   async function deleteCross(skipAsk) {
     const c = crossList(); if (!c.n) return false;
     const docs = c.list.length + c.media.length;
     if (!skipAsk && !(await confirmBox('Delete ' + c.n + ' slide' + (c.n === 1 ? '' : 's') + '?', 'From ' + docs + ' item' + (docs === 1 ? '' : 's') + '. Items left with no slides are removed from the playlist. You can undo with Ctrl+Z.', 'Delete ' + c.n, true))) return true;
     for (const g of c.list) {
-      if (g.idx.length >= g.doc.slides.length) { const p = pl(); const ents = p ? p.entries.filter(e => e.docId === g.doc.id) : []; if (ents.length) ents.forEach(e => S.removeEntry(e.id)); else if (g.doc.scope === 'library' && window.Library) Library.deleteDoc(g.doc); continue; }
+      if (g.idx.length >= g.doc.slides.length) { const ents = pickedEntries(g.doc); if (ents.length) ents.forEach(e => S.removeEntry(e.id)); else if (g.doc.scope === 'library' && window.Library) Library.deleteDoc(g.doc); continue; }
       for (const i of g.idx.slice().reverse()) g.doc.slides.splice(i, 1);
       S.saveDoc(g.doc);
     }
@@ -413,9 +419,9 @@
     Sel.paintSlides();
   }
   const selSlideList = () => { const s = Sel.slides; if (!s || !s.idx.size) return null; const doc = S.docs[s.docId]; if (!doc) return null; return { doc, idx: [...s.idx].sort((a, b) => a - b) }; };
+  const pickedEntries = doc => { const p = pl(); const all = p ? p.entries.filter(e => e.docId === doc.id) : []; const w = Sel.where.get(doc.id); return w && all.some(e => e.id === w) ? all.filter(e => e.id === w) : all; };
   function removeWholeDoc(doc) {
-    const p = pl(); Sel.slides = null;
-    const ents = p ? p.entries.filter(e => e.docId === doc.id) : [];
+    const ents = pickedEntries(doc); Sel.slides = null;
     if (ents.length) ents.forEach(e => S.removeEntry(e.id));
     else if (doc.scope !== 'library') S.deleteDoc(doc.id);
     S.emit('grid'); S.emit('playlist');
@@ -523,7 +529,7 @@
     else if (ctrl && k === 'v') { e.preventDefault(); pasteFromAnywhere(e.shiftKey); }
     else if (ctrl && k === 'd') { if (Sel.panel === 'grid' && Sel.slides && Sel.slides.idx.size) { const save = Sel.clip; copySlides(false); pasteSlides(); Sel.clip = save; } else duplicateEntries(); }
     else if (ctrl && k === 'a' && Sel.panel === 'playlist') { Sel.entries = new Set(order()); Sel.paintEntries(); }
-    else if (ctrl && k === 'a' && Sel.panel === 'grid') { const d = Sel.slides ? S.docs[Sel.slides.docId] : (S.live && S.docs[S.live.docId]); if (d && d.type !== 'media') { Sel.slides = { docId: d.id, idx: new Set(range(0, d.slides.length - 1)), anchor: 0 }; Sel.paintSlides(); } }
+    else if (ctrl && k === 'a' && Sel.panel === 'grid') { const d = Sel.slides ? S.docs[Sel.slides.docId] : (S.live && S.docs[S.live.docId]); if (d && d.type !== 'media') { if (!Sel.slides && S.live) Sel.own(d.id, S.live.entryId); Sel.slides = { docId: d.id, idx: new Set(range(0, d.slides.length - 1)), anchor: 0 }; Sel.paintSlides(); } }
     else if (e.key === 'Escape' && (Sel.entries.size > 1 || (Sel.slides && Sel.slides.idx.size) || Sel.cross())) { Sel.entries = new Set(S.selEntryId ? [S.selEntryId] : []); clearCross(); Sel.paintEntries(); Sel.paintSlides(); }
     else done = false;
     if (done) { e.preventDefault(); e.stopImmediatePropagation(); }

@@ -155,7 +155,7 @@
     card.addEventListener('click', ev => { if (Select.clickSlide(doc, i, ev, entryId)) return; Live.goLive(entryId, doc.id, i); });
     card.addEventListener('dblclick', () => Music.isPlaylist(doc) ? Music.open(doc.id) : Editor.open(doc.id, { slideIndex: i }));
     if (Music.isPlaylist(doc)) { card.title = 'Click to play · double-click to see the whole playlist'; card.appendChild(h('div.mp-now', { dataset: { mpNow: doc.id }, hidden: true })); }
-    card.addEventListener('contextmenu', e => { e.preventDefault(); if (Select.multiSlides() && (Select.slideSelected(doc.id, i) || (entryId && Select.mediaPicked.has(entryId)))) return Select.slideMenu(e.clientX, e.clientY); slideMenu(doc, entryId, slide, i, e.clientX, e.clientY); });
+    card.addEventListener('contextmenu', e => { e.preventDefault(); if (Select.multiSlides() && (Select.slideSelected(doc.id, i, entryId) || (entryId && Select.mediaPicked.has(entryId)))) return Select.slideMenu(e.clientX, e.clientY); slideMenu(doc, entryId, slide, i, e.clientX, e.clientY); });
     if (entryId && doc.type === 'media') {
       card.addEventListener('dragstart', e => { const b = Select.dragBundle(doc.id, i, entryId); if (b) { e.dataTransfer.setData('application/x-bp-slide', doc.id + ':0'); e.dataTransfer.effectAllowed = 'move'; Importer.drag = b; G.dragCount(e, b.n); return; } e.dataTransfer.setData('application/x-bp-entry', entryId); e.dataTransfer.effectAllowed = 'move'; Importer.drag = { kind: 'entry', docIds: [doc.id], entryIds: [entryId] }; });
     }
@@ -205,7 +205,7 @@
       if (rowMode && doc.type !== 'media') {
         if (L) { L.picked = new window.Set(); L.pickedF && L.pickedF.clear(); L.paintPicked(); }
         if (Select.clickSlide(doc, idx, ev, null)) return;
-        Select.slides = { docId: doc.id, idx: new window.Set([idx]), anchor: idx, focus: idx }; Select.panel = 'grid'; Select.paintSlides();
+        Select.own(doc.id, null); Select.slides = { docId: doc.id, idx: new window.Set([idx]), anchor: idx, focus: idx }; Select.panel = 'grid'; Select.paintSlides();
         if (L) { L.anchor = doc.id; L.sel = { kind: 'item', id: doc.id }; }
         Grid.selDoc = doc; return;
       }
@@ -592,7 +592,7 @@
     ];
     if (doc.type !== 'media') {
       const real = doc.slides.indexOf(slide);
-      const pickSlide = () => { Select.slides = { docId: doc.id, idx: new Set([i]), anchor: i }; Select.panel = 'grid'; Select.paintSlides(); };
+      const pickSlide = () => { Select.own(doc.id, entryId); Select.slides = { docId: doc.id, idx: new Set([i]), anchor: i }; Select.panel = 'grid'; Select.paintSlides(); };
       items.push({ sep: true });
       items.push({ label: 'Cut slide', hint: 'Ctrl X', onClick: () => { pickSlide(); Select.copySlides(true); } });
       items.push({ label: 'Copy slide', hint: 'Ctrl C', onClick: () => { pickSlide(); Select.copySlides(false); } });
@@ -747,10 +747,14 @@
           const groups = new Map(), media = new window.Set(add ? before.media : []);
           if (window.Library && Library.picked.size) { Library.picked = new window.Set(); Library.paintPicked(); }
           if (add) { if (before.slides) groups.set(before.slides.docId, new window.Set(before.slides.idx)); for (const [k, v] of before.extra) groups.set(k, new window.Set([...(groups.get(k) || []), ...v])); }
+          const owner = new Map();
           for (const t of hits) {
             if (!isSlide(t)) continue;
             const d = S.docs[t.dataset.doc]; if (!d) continue;
             if (d.type === 'media') { media.add(t.dataset.entry); continue; }
+            const en = t.dataset.entry || null;
+            if (!owner.has(d.id)) { owner.set(d.id, en); if (!(add && groups.has(d.id))) Select.own(d.id, en); }
+            if (owner.get(d.id) !== en) continue;
             if (!groups.has(d.id)) groups.set(d.id, new window.Set()); groups.get(d.id).add(+t.dataset.index);
           }
           const first = [...groups.keys()][0];
