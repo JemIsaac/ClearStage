@@ -1,6 +1,3 @@
-// "Editable" PowerPoint import: converts a .pptx into native ClearStage slides.
-// Handles positions, rotation, text (with per-run bold/italic/colour/size), shapes with fills,
-// pictures, embedded video, backgrounds, layout/master placeholders and decorations, notes and transitions.
 const { readZip } = require('./zip');
 const X = require('./xml');
 const { uid, W, H } = require('../shared/model');
@@ -30,7 +27,6 @@ function parsePptx(buf, saveMedia) {
   if (!pres) throw new Error('This file is not a PowerPoint (.pptx) presentation.');
   const sz = X.first(pres, 'p:sldSz');
   const cx = +(sz && sz.attrs.cx) || 12192000, cy = +(sz && sz.attrs.cy) || 6858000;
-  // Fit the slide into 1920x1080 keeping aspect (4:3 decks get pillarboxed).
   const scale = Math.min(W / cx, H / cy);
   const offX = (W - cx * scale) / 2, offY = (H - cy * scale) / 2;
   const ptToPx = 12700 * scale;
@@ -38,7 +34,6 @@ function parsePptx(buf, saveMedia) {
   const presRels = relsOf('ppt/presentation.xml');
   const slideParts = X.all(X.first(pres, 'p:sldIdLst'), 'p:sldId').map(s => presRels[s.attrs['r:id']]).filter(Boolean).map(r => r.target);
 
-  // Theme colours.
   const themeRel = Object.values(presRels).find(r => r.type.endsWith('/theme'));
   const scheme = {};
   const theme = themeRel ? xml(themeRel.target) : null;
@@ -83,7 +78,6 @@ function parsePptx(buf, saveMedia) {
     return (mediaCache[target] = saveMedia(data, ext));
   }
 
-  // Placeholder lookup from layout -> master.
   function phKey(sp) {
     const ph = X.first(X.kid(sp, '*:nvSpPr') || X.kid(sp, '*:nvPicPr') || sp, 'p:ph');
     if (!ph) return null;
@@ -121,7 +115,6 @@ function parsePptx(buf, saveMedia) {
   }
 
   function lvl1(tree, kind) {
-    // Default text props from master txStyles (titleStyle / bodyStyle / otherStyle) level 1.
     const st = X.first(tree, 'p:txStyles'); if (!st) return null;
     const s = X.kid(st, kind === 'title' ? 'p:titleStyle' : kind === 'body' ? 'p:bodyStyle' : 'p:otherStyle');
     return s ? X.first(s, 'a:defRPr') : null;
@@ -238,7 +231,6 @@ function parsePptx(buf, saveMedia) {
           continue;
         }
         if (name === 'graphicFrame') {
-          // Tables / charts: bring across table text as a simple text box.
           const rows = X.all(sp, 'a:tr').map(tr => X.all(tr, 'a:tc').map(tc => X.all(tc, 'a:t').map(t => t.text).join(' ')).join('   |   '));
           if (rows.length) out.push(Object.assign(box, { kind: 'text', text: rows.join('\n'), style: { font: themeFonts.minor || 'Segoe UI', size: Math.round(16 * ptToPx), color: scheme.dk1 || '#000', bold: false, italic: false, align: 'left', valign: 'top', shadow: false, lineHeight: 1.2 } }));
           continue;
@@ -278,7 +270,7 @@ function parsePptx(buf, saveMedia) {
   for (const part of slideParts) {
     const tree = xml(part); if (!tree) continue;
     const sld = X.kid(tree, 'p:sld');
-    if (sld && sld.attrs.show === '0') continue; // hidden slide
+    if (sld && sld.attrs.show === '0') continue;
     const rels = relsOf(part);
     const layoutRel = Object.values(rels).find(r => r.type.endsWith('/slideLayout'));
     const layoutPart = layoutRel && layoutRel.target;
@@ -307,7 +299,6 @@ function parsePptx(buf, saveMedia) {
     const tr = X.first(tree, 'p:transition');
     slides.push({ id: uid('s'), background, elements, notes, groupId: null, autoAdvance: tr && tr.attrs.advTm ? +tr.attrs.advTm / 1000 : 0, transition: tr ? 'dissolve' : null });
   }
-  if (offX > 1 || offY > 1) for (const s of slides) s.letterbox = true;
   return { slides, aspect: cx / cy };
 }
 

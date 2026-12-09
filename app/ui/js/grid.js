@@ -1,22 +1,17 @@
-// Centre grid: thumbnails for every item in the selected section. Click a slide to put it live.
 (function () {
   const { h, $, menu, toast } = UI;
   const G = window.Grid = { previewDoc: null };
   const stageCache = new Map(); let renderGen = 0;
   const io = new IntersectionObserver(entries => {
-    for (const en of entries) if (en.isIntersecting) { const el = en.target; io.unobserve(el); el.__draw && el.__draw(); }
+    const todo = entries.filter(en => en.isIntersecting).map(en => { io.unobserve(en.target); return [en.target, { w: en.target.clientWidth, h: en.target.clientHeight }]; });
+    for (const [el, sz] of todo) el.__draw && el.__draw(sz);
   }, { root: null, rootMargin: '300px' });
 
-  // Peek at a Library item in the slide area. Any other selection (playlist item, playlist switch,
-  // workspace change, Esc, adding it) goes straight back to the playlist.
   const selKey = () => (S.playlistId || '') + '|' + (S.selEntryId || '') + '|' + (S.campus || '');
   G.preview = (doc, fromFolder) => { G.backFolderId = fromFolder || null; G.previewFolderId = null; G.previewDoc = doc; G.previewKey = selKey(); G.render(); };
-  // A whole Library folder in the slide area: every item, ready to drag into the playlist or edit
-  // open: an item in it to open up (and scroll to)
   G.previewFolder = (fid, open) => { if (G.previewFolderId !== fid || open) G.openTiles = new Set(); G.previewDoc = null; G.previewFolderId = fid; G.previewKey = selKey(); if (open) { G.openTiles.add(open); G.scrollTo = open; } G.render(); };
   G.openTiles = new Set();
   G.peeking = () => !!(G.previewDoc || G.previewFolderId);
-  // Double-click the name above the slides: renames the section heading (or the playlist when there's no section)
   G.renameTitle = (el, header) => {
     const pl = S.playlist(); if (!pl) return;
     const was = header ? header.name : pl.name;
@@ -32,7 +27,6 @@
     input.addEventListener('keydown', ev => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); if (ev.key === 'Escape') finish(false); });
     input.addEventListener('blur', () => finish(true));
   };
-  // "Library › SONGS › CHRISTMAS" above the slide area; each part opens that folder
   G.crumbs = (f, docName) => {
     const chain = window.Library && Library.ancestors ? [...Library.ancestors(f).reverse(), f] : [f];
     const box = h('span.crumbs', null, h('button.crumb', { title: 'Close the Library view', onclick: G.closePreview }, 'Library'));
@@ -53,8 +47,6 @@
   }
   G.footerFor = footerFor;
 
-  // ---- Sound + length badges for videos and music ----
-  // Length and "has sound" are worked out once per file (by loading it silently) and remembered.
   const probeCache = (() => { try { return JSON.parse(localStorage.getItem('bp.mediaInfo') || '{}'); } catch (e) { return {}; } })();
   const probeQueue = []; let probing = false;
   const saveProbe = () => { try { localStorage.setItem('bp.mediaInfo', JSON.stringify(probeCache)); } catch (e) {} };
@@ -122,8 +114,6 @@
     return wrap;
   }
 
-  // Only what changes how slides look (themes, logo, CCLI number) - not every Library change - redraws thumbnails,
-  // so folders opening, locks, syncing etc. never make the pictures flash.
   let lookAt = -1, lookSig = '';
   function libLook() {
     if (lookAt === S.library.modified) return lookSig;
@@ -147,10 +137,8 @@
         (slide.autoAdvance || (doc.type === 'media' && doc.seconds)) ? h('span.tag.ic', { title: 'Auto-advance' }, UI.icon('autoplay', 12), ' ' + (slide.autoAdvance || doc.seconds) + 's') : null,
 
         slide.notes ? h('span.tag.ic', { title: slide.notes }, UI.icon('note', 12)) : null));
-    // Looping videos (and music) get a loop badge on the picture
     const loopSrc = doc.type === 'media' ? (doc.kind !== 'image' && !Music.isPlaylist(doc) && (doc.loop || doc.end === 'loop') ? doc : null) : (slide.elements || []).find(e => e.kind === 'video' && e.loop);
     if (loopSrc) card.appendChild(h('div.loop-badge', { title: loopSrc.loopMode === 'soft' ? 'Loops (soft: fades out and back in)' : 'Loops' }, UI.icon('loop', 13), loopSrc.loopMode === 'soft' ? h('span', null, 'soft') : null));
-    // Re-use the drawing from the last redraw when nothing about this slide changed: no blank flash.
     const footer = footerFor(doc, slides, i);
     const key = doc.id + '|' + (doc.modified || 0) + '|' + (slide.id || '') + '|' + i + '|' + (footer || '') + '|' + libLook() + '|' + (doc.file || '');
     const hit = stageCache.get(key);
@@ -158,8 +146,8 @@
       hit.gen = renderGen; stageCache.delete(key); stageCache.set(key, hit);
       BPRender.adopt(box, hit.stage);
     } else {
-      box.__draw = () => {
-        BPRender.render(box, { slide: doc.type === 'media' ? null : slide, doc: doc.type === 'media' ? doc : null, footer }, { mediaUrl: S.mediaUrl, thumbUrl: S.thumbUrl });
+      box.__draw = sz => {
+        BPRender.render(box, { slide: doc.type === 'media' ? null : slide, doc: doc.type === 'media' ? doc : null, footer }, { mediaUrl: S.mediaUrl, thumbUrl: S.thumbUrl, box: sz });
         if (box.__stage) { stageCache.set(key, { stage: box.__stage, gen: renderGen }); if (stageCache.size > 400) stageCache.delete(stageCache.keys().next().value); }
       };
       io.observe(box);
@@ -169,11 +157,9 @@
     if (Music.isPlaylist(doc)) { card.title = 'Click to play · double-click to see the whole playlist'; card.appendChild(h('div.mp-now', { dataset: { mpNow: doc.id }, hidden: true })); }
     card.addEventListener('contextmenu', e => { e.preventDefault(); if (Select.multiSlides() && (Select.slideSelected(doc.id, i) || (entryId && Select.mediaPicked.has(entryId)))) return Select.slideMenu(e.clientX, e.clientY); slideMenu(doc, entryId, slide, i, e.clientX, e.clientY); });
     if (entryId && doc.type === 'media') {
-      // A photo/video item: drag it onto a presentation to add it as a slide.
       card.addEventListener('dragstart', e => { const b = Select.dragBundle(doc.id, i, entryId); if (b) { e.dataTransfer.setData('application/x-bp-slide', doc.id + ':0'); e.dataTransfer.effectAllowed = 'move'; Importer.drag = b; G.dragCount(e, b.n); return; } e.dataTransfer.setData('application/x-bp-entry', entryId); e.dataTransfer.effectAllowed = 'move'; Importer.drag = { kind: 'entry', docIds: [doc.id], entryIds: [entryId] }; });
     }
     if (!entryId && doc.scope === 'library') {
-      // Looking at a Library item: drag any of its pictures/slides into the playlist to add the item
       card.draggable = true;
       card.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-doc', doc.id); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: [doc.id] }; });
       card.addEventListener('dragend', () => { Importer.drag = null; });
@@ -185,7 +171,6 @@
     return card;
   }
 
-  // ---- Transitions: per slide, per item, or the default from Settings ----
   G.TRANSITIONS = [
     ['Default', null], ['None', { type: 'cut' }],
     ['Quick dissolve', { type: 'dissolve', duration: 0.25 }], ['Dissolve', { type: 'dissolve', duration: 0.5 }],
@@ -195,7 +180,6 @@
   G.trSame = (a, b) => { a = trNorm(a); b = trNorm(b); if (!a || !b) return !a && !b; return a.type === b.type && (a.type === 'cut' || (a.duration || 0.5) === (b.duration || 0.5)); };
   G.trLabel = t => { const f = G.TRANSITIONS.find(x => G.trSame(x[1], t)); return f ? f[0] : 'Custom'; };
   G.trSub = (current, apply) => G.TRANSITIONS.map(([l, v]) => ({ label: (G.trSame(current, v) ? '✓ ' : '') + l, onClick: () => apply(v ? Object.assign({}, v) : null) }));
-  // Set an item's transition (clears per-slide overrides so the whole item matches).
   G.setItemTransition = (doc, t) => { doc.transition = t; if (doc.slides) doc.slides.forEach(s => { s.transition = null; }); S.saveDoc(doc); S.emit('grid'); UI.toast('Transition: ' + G.trLabel(t) + ' for “' + doc.name + '”'); };
   G.setSectionTransition = (entryId, t) => {
     const sec = S.sectionOf(entryId); if (!sec) return;
@@ -204,9 +188,6 @@
     S.emit('grid'); UI.toast('Transition: ' + G.trLabel(t) + ' for ' + docs.length + ' item(s)');
   };
 
-  // A Library item as one tile: its first slide (or the picture / video) with its name underneath.
-  // Presentations look like a little stack of slides; click to open it up right there and see every slide.
-  // idx: which slide this tile shows (items in a folder show every slide on their own line; each tile acts for the whole item)
   function itemTile(doc, folderId, idx) {
     const slides = S.slidesOf(doc), rowMode = idx != null; idx = idx || 0; const first = slides[idx];
     const multi = !rowMode && doc.type !== 'media' && slides.length > 1;
@@ -218,12 +199,9 @@
     if (rowMode) card.dataset.index = idx;
     if (first || doc.type === 'media') drawCached(box, doc, doc.type === 'media' ? null : first, idx, slides, 'tile');
     else box.append(h('div.lt-empty', null, 'Empty'));
-    // One thing open/selected at a time. Pictures and videos are just selected (no band); presentations open up.
     card.addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });
     card.addEventListener('click', ev => {
-      // Ctrl-click adds or removes one, Shift-click picks everything in between (same picks as the Library list)
       const L = window.Library;
-      // A slide in a folder's list acts like any other slide: Ctrl / Shift picks slides, not the whole item
       if (rowMode && doc.type !== 'media') {
         if (L) { L.picked = new window.Set(); L.pickedF && L.pickedF.clear(); L.paintPicked(); }
         if (Select.clickSlide(doc, idx, ev, null)) return;
@@ -240,22 +218,20 @@
       if (L) { L.picked = new window.Set([doc.id]); L.anchor = doc.id; L.sel = { kind: 'item', id: doc.id }; Select.panel = 'library'; L.paintPicked(); }
       const was = G.openTiles.has(doc.id);
       G.openTiles = new Set(was ? [] : [doc.id]);
-      // Pictures, videos and one-slide items are just selected: opening a band would only show the same picture again
       if (rowMode || doc.type === 'media' || S.slidesOf(doc).length <= 1) { G.openTiles = new Set(); document.querySelectorAll('#grid .lib-row.sel').forEach(r => r.classList.remove('sel')); const rw = card.closest('.lib-row'); if (rw && !was) rw.classList.add('sel'); document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open')); if (!was) card.classList.add('open'); Grid.selDoc = was ? null : doc; return; }
       G.render();
     });
     card.addEventListener('dblclick', ev => { ev.stopPropagation(); Editor.open(doc.id, rowMode ? { slideIndex: idx } : undefined); });
     card.addEventListener('dragstart', e => { const L = window.Library; const ids = L && L.picked.has(doc.id) && L.picked.size > 1 ? [...L.picked].filter(id => S.docs[id]) : [doc.id]; e.dataTransfer.setData('application/x-bp-doc', ids[0]); if (ids.length > 1) e.dataTransfer.setData('application/x-bp-docs', ids.join(',')); e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: ids }; card.classList.add('dragging'); });
     card.addEventListener('dragend', () => { Importer.drag = null; card.classList.remove('dragging'); });
-    // Drop Library items on this one, like in a playlist: middle merges (photos/videos), sides make one presentation
     const zoneAt = e => { const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; return x < 0.28 ? 'before' : x > 0.72 ? 'after' : 'merge'; };
     const clearZ = () => card.classList.remove('merge-x', 'drop-before-x', 'drop-after-x', 'no-drop');
     card.addEventListener('dragover', e => {
       let z = zoneAt(e);
-      if (z === 'merge' && !Importer.libDropOk(e, doc, 'merge')) z = 'after';   // can't layer: middle adds it as slides instead
+      if (z === 'merge' && !Importer.libDropOk(e, doc, 'merge')) z = 'after';
       if (!Importer.libDropOk(e, doc, z)) { clearZ(); if (Importer.drag && Importer.drag.kind === 'doc' && !(Importer.drag.docIds || []).includes(doc.id)) { card.classList.add('no-drop'); card.dataset.why = Importer.libDropWhy(doc); if (!card.__logged) { card.__logged = 1; bp.call('log', 'folder drop refused', doc.name, doc.type, doc.kind || '', doc.scope, card.dataset.why).catch(() => {}); } } return; }
       card.classList.remove('no-drop');
-      e.preventDefault(); e.stopPropagation();   // (no dropEffect: Library drags are 'copy', and a mismatch blocks the drop)
+      e.preventDefault(); e.stopPropagation();
       document.querySelectorAll('#grid .lib-tile.merge-x, #grid .lib-tile.drop-before-x, #grid .lib-tile.drop-after-x').forEach(t => t !== card && t.classList.remove('merge-x', 'drop-before-x', 'drop-after-x'));
       card.classList.toggle('merge-x', z === 'merge'); card.classList.toggle('drop-before-x', z === 'before'); card.classList.toggle('drop-after-x', z === 'after');
     });
@@ -270,21 +246,6 @@
     if (window.Library && Library.picked.size > 1 && Library.picked.has(doc.id)) card.classList.add('msel');
     return card;
   }
-  // An opened item: a full-width band right under its tile with every slide (double-click a slide to edit it)
-  function openBand(doc) {
-    const slides = S.slidesOf(doc);
-    const band = h('div.lib-open', { dataset: { doc: doc.id } },
-      h('div.lib-open-head', null, h('span.lt-ico', null, Playlist.iconFor(doc)), h('strong', null, doc.name), h('span.muted', null, doc.type === 'media' ? doc.kind : slides.length + ' slide' + (slides.length === 1 ? '' : 's')), h('span.flex'),
-        h('button.btn.small', { onclick: () => Editor.open(doc.id) }, UI.icon('pencil', 12), ' Edit'),
-        h('button.btn.small', { onclick: () => { S.insertDocs([doc]); UI.toast('Added “' + doc.name + '” to the playlist'); } }, '＋ Playlist'),
-        h('button.btn.small.ghost', { title: 'Close', 'aria-label': 'Close', onclick: () => { G.openTiles.delete(doc.id); G.render(); } }, UI.icon('x', 14))));
-    const grid = h('div.thumbs');
-    slides.forEach((sl, i) => { addMarkers(grid, doc, sl, i); grid.appendChild(thumb(doc, null, sl, i, slides)); });
-    if (doc.type !== 'media' && !slides.length) grid.appendChild(h('div.thumb.add', { onclick: () => Editor.open(doc.id, { addSlide: true }) }, '＋ Add slide'));
-    band.appendChild(grid);
-    return band;
-  }
-  // Headings and line breaks inside a presentation: they only organise the slides here (nothing shows on the screen)
   function addMarkers(grid, doc, slide, i) {
     if (!slide || doc.type === 'media') return;
     if (slide.heading) {
@@ -300,19 +261,26 @@
     if (kind === 'break') { real.breakBefore = !real.breakBefore; if (real.breakBefore) delete real.heading; S.saveDoc(doc); G.render(); return; }
     UI.ask(real.heading ? 'Rename heading' : 'Heading above this slide', real.heading || '').then(v => { if (v === null) return; if (v.trim()) { real.heading = v.trim(); delete real.breakBefore; } else delete real.heading; S.saveDoc(doc); G.render(); });
   };
-  // Draw a slide picture, re-using the last drawing when nothing about it changed (no flashing on refresh)
   function drawCached(box, doc, slide, i, slides, tag) {
     const footer = slide ? footerFor(doc, slides, i) : '';
     const key = tag + '|' + doc.id + '|' + (doc.modified || 0) + '|' + (slide ? slide.id : '') + '|' + i + '|' + (footer || '') + '|' + libLook() + '|' + (doc.file || '');
     const hit = stageCache.get(key);
     if (hit && hit.gen !== renderGen) { hit.gen = renderGen; stageCache.delete(key); stageCache.set(key, hit); BPRender.adopt(box, hit.stage); return; }
-    box.__draw = () => {
-      BPRender.render(box, { slide: doc.type === 'media' ? null : slide, doc: doc.type === 'media' ? doc : null, footer }, { mediaUrl: S.mediaUrl, thumbUrl: S.thumbUrl });
+    box.__draw = sz => {
+      BPRender.render(box, { slide: doc.type === 'media' ? null : slide, doc: doc.type === 'media' ? doc : null, footer }, { mediaUrl: S.mediaUrl, thumbUrl: S.thumbUrl, box: sz });
       if (box.__stage) { stageCache.set(key, { stage: box.__stage, gen: renderGen }); if (stageCache.size > 400) stageCache.delete(stageCache.keys().next().value); }
     };
     io.observe(box);
   }
 
+  const blockCache = new Map();
+  function cachedBlock(doc, entry, sig, used) {
+    const key = sig + '|' + JSON.stringify(entry) + '|' + JSON.stringify(doc);
+    used.add(entry.id);
+    const c = blockCache.get(entry.id);
+    if (c && c.doc === doc && c.key === key) return c.el;
+    const el = docBlock(doc, entry); blockCache.set(entry.id, { key, doc, el }); return el;
+  }
   function docBlock(doc, entry) {
     const slides = S.slidesOf(doc);
     const block = h('div.doc-block' + (entry && entry.id === S.selEntryId ? '.sel' : ''), { dataset: entry ? { entry: entry.id, kind: doc.kind || doc.type } : {} });
@@ -337,7 +305,6 @@
         { label: multi ? 'Remove ' + Select.entries.size + ' items' : 'Remove from playlist', danger: true, hint: 'Del', onClick: () => { if (!multi) { Select.entries = new Set([entry.id]); Select.anchor = entry.id; } Select.deleteKey(); } }
       ]);
     });
-    // Drag an item by its name: drop it on a presentation to put a copy of its slides there (or between items to move it)
     if (entry && (doc.type === 'presentation' || doc.type === 'media')) {
       head.draggable = true; head.classList.add('drag-out'); head.title = 'Drag onto a presentation to copy these slides into it · drag between items to move it';
       head.addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-bp-entry', entry.id); e.dataTransfer.setData('application/x-bp-itemcopy', doc.id); e.dataTransfer.effectAllowed = 'copyMove'; Importer.drag = { kind: 'itemcopy', docId: doc.id, entryIds: [entry.id] }; });
@@ -353,9 +320,7 @@
     slides.forEach((s, i) => { addMarkers(grid, doc, s, i); grid.appendChild(thumb(doc, entry && entry.id, s, i, slides)); });
     if (doc.type !== 'media' && !slides.length) grid.appendChild(h('div.thumb.add', { onclick: () => Editor.open(doc.id, { addSlide: true }) }, '＋ Add slide'));
     block.append(head, grid);
-    // Rearrange slides: drag a slide between others (in this or another presentation).
     if (doc.type !== 'media') {
-      // Middle of a slide = merge (what you drag goes behind it); left / right side = put it before / after
       grid.addEventListener('dragover', e => {
         const g = Importer.drag;
         const spot = slideSpot(grid, e);
@@ -369,7 +334,6 @@
           hideLine(); block.classList.remove('drop-target');
           clearSlideMarks(); spot.card.classList.add('merge-x'); return;
         }
-        // A photo / video (or files) beside a slide: goes in at that spot
         if (spot && !spot.merge && (!g || g.kind !== 'slide') && Importer.dragAddsSlides(e, doc)) {
           e.preventDefault(); e.stopPropagation(); hideLine(); block.classList.remove('drop-target');
           clearSlideMarks(); spot.card.classList.add(spot.after ? 'drop-after-x' : 'drop-before-x'); return;
@@ -415,8 +379,6 @@
         S.emit('playlist'); G.render();
       });
     }
-    // Drag onto a photo/video item: the middle merges (what you drag goes behind it as a layer),
-    // the left / right side puts it beside this one: both become slides of one presentation.
     if (entry && Importer.canMerge(doc)) {
       const tag = h('div.drop-tag');
       block.appendChild(tag); block.classList.add('media-drop');
@@ -446,7 +408,7 @@
         clear(); if (!z) return;
         e.preventDefault(); e.stopPropagation();
         if (z === 'merge') return Importer.mergeOnto(doc, entry.id, e);
-        if (Importer.dragMerges(e, doc)) return Importer.combineBeside(doc, entry.id, e, z);   // photos / videos: one presentation, side by side
+        if (Importer.dragMerges(e, doc)) return Importer.combineBeside(doc, entry.id, e, z);
         const pl = S.playlist(); let to = pl.entries.findIndex(x => x.id === entry.id) + (z === 'after' ? 1 : 0);
         const moving = (e.dataTransfer.getData('application/x-bp-entries') || e.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
         const libIds = (e.dataTransfer.getData('application/x-bp-docs') || e.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(id => S.docs[id]);
@@ -459,7 +421,6 @@
         if (docs.length) S.insertDocs(docs, { index: to });
       });
     }
-    // Drop photos, videos or slides on a presentation to add them to it (it lights up to show where they'll go).
     if (Importer.canTakeSlides(doc)) {
       const tag = h('div.drop-tag', null, UI.icon('plus', 14), ' Add to “' + doc.name + '”');
       block.appendChild(tag);
@@ -478,7 +439,6 @@
     }
     return block;
   }
-  // Double-click a presentation's name to rename it right there.
   G.renameDoc = (el, doc) => {
     const input = h('input.inline-rename.doc-rename', { value: doc.name });
     el.replaceWith(input); input.focus(); input.select();
@@ -489,7 +449,6 @@
   };
   function uniqueGroups(doc) { const seen = new Set(); return (doc.arrangement || doc.slides.map(s => s.groupId)).map(id => doc.groups.find(g => g.id === id)).filter(g => g && !seen.has(g.id) && seen.add(g.id)); }
 
-  // Pick an item or section in the playlist: highlight it here and scroll to it (no redraw - everything is already showing)
   G.selectEntry = id => {
     const grid = $('#grid'); if (!grid || G.peeking() || G.renderedSection !== 'all' || G.lastKeepKey !== (S.playlistId || '')) return false;
     let target = null;
@@ -501,31 +460,29 @@
   G.render = () => {
     const grid = $('#grid'); if (!grid) return;
     G.schedule.cancel(); renderGen++;
-    // Same section as last time: keep the scroll position (no jumping back to the top)
     let keepKey = '';
     try { keepKey = (G.previewFolderId ? 'f:' + G.previewFolderId : G.previewDoc ? 'p:' + G.previewDoc.id : (S.playlistId || '')); } catch (e) {}
-    const keep = keepKey === G.lastKeepKey ? grid.scrollTop : 0; G.lastKeepKey = keepKey;
-    G.renderInner(grid);
-    if (keep && !G.scrollToSelPending) grid.scrollTop = keep;
+    if (!grid.__scrollWatch) { grid.__scrollWatch = true; grid.__top = grid.scrollTop; grid.addEventListener('scroll', () => { grid.__top = grid.scrollTop; }, { passive: true }); }
+    const same = keepKey === G.lastKeepKey, keep = same ? grid.__top : 0; G.lastKeepKey = keepKey;
+    const patched = G.renderInner(grid) === 'patched';
+    G.markLive(false); if (window.Select) Select.paintSlides();
+    if (!G.scrollToSelPending && !(patched && same)) { grid.scrollTop = keep; grid.__top = keep; }
     if (window.Music) Music.paintNow();
   };
   G.renderInner = grid => {
-    grid.innerHTML = '';
     G.applyZoom();
     const title = $('#sectionTitle');
     if (G.previewDoc && (G.previewKey !== selKey() || !S.docs[G.previewDoc.id])) G.previewDoc = null;
     const pf = G.previewFolderId && S.library.folders.find(f => f.id === G.previewFolderId);
     if (G.previewFolderId && (!pf || G.previewKey !== selKey())) G.previewFolderId = null;
     if (G.previewFolderId) {
+      grid.innerHTML = '';
       const items = Object.values(S.docs).filter(d => d.scope === 'library' && d.folderId === pf.id && S.docVisible(d)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       const subs = S.library.folders.filter(f => !f.type && f.parentId === pf.id && S.folderVisible(f));
       title.innerHTML = '';
-      // Breadcrumbs: Library › SONGS › CHRISTMAS — click any part to go there
       title.append(G.crumbs(pf), h('span.muted', { style: { marginLeft: '8px' } }, [subs.length ? subs.length + ' folder' + (subs.length === 1 ? '' : 's') : '', items.length ? items.length + ' item' + (items.length === 1 ? '' : 's') : ''].filter(Boolean).join(' · ') || 'Empty'),
         items.length ? h('button.btn.small', { style: { marginLeft: '12px' }, onclick: () => { G.previewFolderId = null; S.insertDocs(items); G.render(); } }, 'Add all to playlist') : null,
         h('button.btn.small.ghost', { title: 'Or press Esc, or click anything in the playlist', onclick: G.closePreview }, '✕ Close'));
-      // Folders inside it, like File Explorer: click to open, drop things on them
-      // Folders and items share one grid and are the same size, like File Explorer
       const tiles = h('div.thumbs.lib-tiles');
       if (subs.length) {
         const ftiles = tiles;
@@ -554,7 +511,6 @@
         empty.addEventListener('drop', async e => { e.preventDefault(); e.stopPropagation(); const p = (await Importer.dropPaths(e)); if (p.length) { await Importer.importPaths(p, { scope: 'library', folderId: pf.id }); G.render(); } });
         grid.appendChild(empty);
       }
-      // Folders sit side by side; then each item gets its own line with all of its slides (no opening and closing)
       if (subs.length) grid.appendChild(tiles);
       for (const d of items) {
         const sl = d.type === 'media' ? [null] : S.slidesOf(d);
@@ -574,6 +530,7 @@
       return;
     }
     if (G.previewDoc) {
+      grid.innerHTML = '';
       const d = S.docs[G.previewDoc.id] || G.previewDoc;
       title.innerHTML = '';
       const back = (G.backFolderId && S.library.folders.find(f => f.id === G.backFolderId)) || (d.folderId && S.library.folders.find(f => f.id === d.folderId));
@@ -583,20 +540,21 @@
     }
     const pl = S.playlist();
     if (!pl || !pl.entries.length) {
+      grid.innerHTML = '';
       title.innerHTML = '';
       if (pl) { const t = h('span.title-name', { title: 'Double-click to rename this playlist' }, pl.name); t.addEventListener('dblclick', () => G.renameTitle(t, null)); title.append(t); }
       grid.appendChild(h('div.grid-empty', null, h('div.empty-big', null, 'Drop PowerPoints, PDFs, photos, videos or songs here'), h('div.muted', null, 'They\'re copied into ClearStage — no missing media. Ctrl F searches everything, including Bible references.')));
       return;
     }
-    // The whole playlist, every section, all the time. Section headers are labels in the list;
-    // clicking one in the playlist scrolls here instead of hiding everything else.
     G.renderedSection = 'all';
+    const nodes = [], put = n => nodes.push(n);
     title.innerHTML = '';
     const nameEl = h('span.title-name', { title: 'Double-click to rename this playlist' }, pl.name);
     nameEl.addEventListener('dblclick', ev => { ev.stopPropagation(); G.renameTitle(nameEl, null); });
     title.append(nameEl);
     let sec = null, inSec = 0;
-    const closeSec = () => { if (sec && !inSec) grid.appendChild(h('div.grid-sec-empty', { dataset: { header: sec.id } }, 'Empty — drop items here')); };
+    const sig = libLook() + '|' + (S.campus || '') + '|' + JSON.stringify(S.settings), used = new Set();
+    const closeSec = () => { if (sec && !inSec) put(h('div.grid-sec-empty', { dataset: { header: sec.id } }, 'Empty — drop items here')); };
     for (const e of pl.entries) {
       if (e.type === 'header') {
         closeSec(); sec = e; inSec = 0;
@@ -604,17 +562,27 @@
         chip.addEventListener('dblclick', ev => { ev.stopPropagation(); G.renameTitle(chip, e); });
         const row = h('div.grid-sec' + (e.id === S.selEntryId ? '.sel' : ''), { dataset: { header: e.id }, style: { '--hc': e.color || '#5b6b8c' } }, chip, e.note ? h('span.sec-note', { title: e.note }, e.note.split('\n')[0]) : null);
         row.addEventListener('click', () => Playlist.select(e.id));
-        grid.appendChild(row);
+        put(row);
         continue;
       }
-      if (e.type === 'separator') { closeSec(); sec = null; grid.appendChild(h('div.grid-sep')); continue; }
+      if (e.type === 'separator') { closeSec(); sec = null; put(h('div.grid-sep')); continue; }
       const d = S.docs[e.docId]; if (!d) continue;
-      grid.appendChild(docBlock(d, e)); inSec++;
+      put(cachedBlock(d, e, sig, used)); inSec++;
     }
+    for (const k of blockCache.keys()) if (!used.has(k)) blockCache.delete(k);
     closeSec();
+    const keepSet = new Set(nodes); let cur = grid.firstChild;
+    for (const n of nodes) {
+      while (cur && !keepSet.has(cur)) { const nx = cur.nextSibling; cur.remove(); cur = nx; }
+      if (cur === n) { cur = cur.nextSibling; continue; }
+      grid.insertBefore(n, cur);
+    }
+    while (cur) { const nx = cur.nextSibling; cur.remove(); cur = nx; }
+    for (const b of nodes) if (b.dataset.entry) b.classList.toggle('sel', b.dataset.entry === S.selEntryId);
     const sel = grid.querySelector('.doc-block.sel, .grid-sec.sel');
     G.scrollToSelPending = !!(sel && G.scrollToSel);
     if (sel && G.scrollToSel) { requestAnimationFrame(() => { sel.scrollIntoView({ block: sel.classList.contains('grid-sec') ? 'start' : 'nearest' }); G.scrollToSelPending = false; }); G.scrollToSel = false; }
+    return 'patched';
   };
 
   function slideMenu(doc, entryId, slide, i, x, y) {
@@ -671,7 +639,6 @@
     menu(x, y, items);
   }
 
-  // Drag image showing how many things are going
   G.dragCount = (e, n) => {
     const ghost = h('div.drag-count', null, n + ' slides'); document.body.appendChild(ghost);
     try { e.dataTransfer.setDragImage(ghost, 20, 14); } catch (x) {}
@@ -681,7 +648,6 @@
 
   G.deleteSlide = async (doc, entryId, slide) => {
     if (doc.slides.length <= 1) {
-      // Last slide: removing it removes the whole item.
       const e = entryId && S.entry(entryId);
       if (e) return Playlist.removeWithConfirm(e);
       return UI.toast('This is the only slide. Delete the item from the Library instead.');
@@ -692,7 +658,6 @@
     UI.toast('Slide deleted', '', { label: 'Undo', fn: () => History.doUndo() });
   };
 
-  // Slide size: − / + buttons and Ctrl − / Ctrl +.
   const SIZES = [130, 160, 190, 220, 260, 300, 350, 420];
   G.zoom = dir => {
     const cur = S.settings.gridSize || 220;
@@ -709,21 +674,19 @@
   };
 
   G.schedule = UI.coalesce(() => G.render());
-  S.on('grid', G.schedule); S.on('campus', G.schedule); S.on('reload', () => { stageCache.clear(); G.schedule(); });
-  // Only move the red outline — never rebuild the grid during a show.
-  G.markLive = () => {
+  S.on('grid', G.schedule); S.on('campus', G.schedule); S.on('reload', () => { stageCache.clear(); blockCache.clear(); G.schedule(); });
+  let liveScroll = null;
+  G.markLive = scroll => {
     document.querySelectorAll('#grid .thumb.live').forEach(t => t.classList.remove('live'));
     const L = S.live; if (!L) return;
-    for (const t of document.querySelectorAll('#grid .thumb')) {
-      if (t.dataset.doc === L.docId && +t.dataset.index === L.index && (!L.entryId || !t.dataset.entry || t.dataset.entry === L.entryId)) { t.classList.add('live'); if (!G.peeking()) t.scrollIntoView({ block: 'nearest' }); }
+    let hit = null;
+    for (const t of document.querySelectorAll('#grid .thumb[data-doc="' + L.docId + '"][data-index="' + L.index + '"]')) {
+      if (!L.entryId || !t.dataset.entry || t.dataset.entry === L.entryId) { t.classList.add('live'); hit = hit || t; }
     }
+    if (hit && scroll !== false && !G.peeking() && !liveScroll) liveScroll = requestAnimationFrame(() => { liveScroll = null; const t = document.querySelector('#grid .thumb.live'); if (t) t.scrollIntoView({ block: 'nearest' }); });
   };
-  S.on('live', () => {
-    G.markLive();
-  });
-  // ---- Drop position helpers ----
+  S.on('live', () => G.markLive());
   function clearSlideMarks() { document.querySelectorAll('.drop-before-x,.drop-after-x,.merge-x').forEach(c => c.classList.remove('drop-before-x', 'drop-after-x', 'merge-x')); }
-  // Nearest slide card to the pointer, and whether to drop after it.
   function slideSpot(thumbsEl, e) {
     let best = null, bestD = Infinity;
     for (const c of thumbsEl.querySelectorAll('.thumb[data-index]')) {
@@ -735,14 +698,10 @@
     }
     return best;
   }
-  // A line between presentations shows where something new will go.
   function lineEl() { let l = document.querySelector('#grid .drop-line'); if (!l) { l = h('div.drop-line'); $('#grid').appendChild(l); } return l; }
   function hideLine() { const l = document.querySelector('#grid .drop-line'); if (l) l.classList.remove('on'); }
-  G.hideDropLine = hideLine;
-  // Where between the presentations is the pointer? Returns { index (playlist position), y (px in grid) }.
   G.gapAt = (x, y) => {
     const grid = $('#grid'); const pl = S.playlist(); if (!pl) return null;
-    // Items, section headings and empty-section notes all mark places in the playlist
     const blocks = [...grid.querySelectorAll('.doc-block[data-entry], .grid-sec[data-header], .grid-sec-empty[data-header]')];
     const gr = grid.getBoundingClientRect();
     const toY = v => v - gr.top + grid.scrollTop;
@@ -760,19 +719,14 @@
     return { index: last.classList.contains('grid-sec-empty') ? idxOf(last) : idxOf(last) + 1, y: toY(r.bottom + 6) };
   };
 
-
   document.addEventListener('DOMContentLoaded', () => {
     $('#zoomIn').addEventListener('click', () => G.zoom(1));
     $('#zoomOut').addEventListener('click', () => G.zoom(-1));
     $('#zoomLabel').addEventListener('dblclick', () => G.zoom(0));
     setTimeout(G.applyZoom, 0);
     const grid = $('#grid');
-    // Library items are added by dropping them on the playlist (left) or onto a presentation here - never by
-    // letting go on empty space in this area.
-    // Clicking empty space (not a slide, heading or button) clears what's picked
     const area = grid.closest('.center') || grid.parentElement || grid;
     const BLANK_SKIP = '.thumb, .doc-head, .grid-sec, .lib-row-head, button, input, select, textarea, a, .ctx, .title-name, .crumbs, .crumb, [contenteditable], .center-head';
-    // Drag a box on empty space to pick everything it touches, like the Windows desktop (Ctrl / Shift adds to what's picked)
     let bandJustDone = false;
     area.addEventListener('mousedown', e => {
       if (e.button !== 0 || e.target.closest(BLANK_SKIP)) return;
@@ -808,7 +762,6 @@
         }
       };
       const tick = () => {
-        // Scroll when the box reaches the top or bottom edge
         const r = scroller.getBoundingClientRect();
         const sp = lastY < r.top + 40 ? -(r.top + 40 - lastY) / 3 : lastY > r.bottom - 40 ? (lastY - (r.bottom - 40)) / 3 : 0;
         if (sp) { scroller.scrollTop += sp; paint(); }
@@ -851,13 +804,13 @@
       const g = Importer.drag;
       const plugin = e.dataTransfer.getData('application/x-bp-plugin');
       if (plugin) return Plugins.addById(plugin, { where, x: e.clientX, y: e.clientY });
-      if (g && g.kind === 'slides') { // several picked slides dragged into a gap: one new presentation here
+      if (g && g.kind === 'slides') {
         const r = Select.takeBundle(g, null, null); if (!r.slides.length) return;
         const pres = BPModel.newPresentation('Combined slides', { scope: 'playlist' }); pres.slides = r.slides;
         S.saveDoc(pres); S.insertDocs([pres], where);
         UI.toast('Made a new presentation from ' + r.slides.length + ' slides', '', { label: 'Undo', fn: () => History.doUndo() }); return;
       }
-      if (g && g.kind === 'slide') { // a slide dragged out of its presentation becomes a new presentation here
+      if (g && g.kind === 'slide') {
         const src = S.docs[g.docId]; if (!src || !src.slides[g.index]) return;
         const [sl] = src.slides.splice(g.index, 1);
         const pres = BPModel.newPresentation(sl.label || (src.name + ' (slide)'), { scope: 'playlist', themeId: src.themeId });
@@ -870,7 +823,7 @@
         return;
       }
       const moving = e.dataTransfer.getData('application/x-bp-entry');
-      if (moving) { // move a playlist item to this spot
+      if (moving) {
         const pl = S.playlist(); const from = pl.entries.findIndex(x => x.id === moving); if (from < 0) return;
         const to = where.index !== undefined ? where.index : pl.entries.length;
         S.moveEntries(pl, [moving], to); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');

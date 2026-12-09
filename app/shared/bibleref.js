@@ -1,9 +1,7 @@
-// Bible reference parsing: "Deut 2:15-27", "Jn 3 16", "ps23", "1 Cor 13:4-7", "John 3:16-4:2".
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.BPBibleRef = factory();
 })(typeof self !== 'undefined' ? self : this, function () {
-  // [name, USFM code, aliases...]
   const BOOKS = [
     ['Genesis', 'GEN', 'gen', 'ge', 'gn'], ['Exodus', 'EXO', 'exo', 'ex', 'exod'], ['Leviticus', 'LEV', 'lev', 'le', 'lv'], ['Numbers', 'NUM', 'num', 'nu', 'nm', 'nb'],
     ['Deuteronomy', 'DEU', 'deut', 'de', 'dt', 'deu'], ['Joshua', 'JOS', 'josh', 'jos', 'jsh'], ['Judges', 'JDG', 'judg', 'jdg', 'jg', 'jdgs'], ['Ruth', 'RUT', 'ruth', 'rth', 'ru'],
@@ -32,7 +30,6 @@
       const b = BOOKS[i];
       if (norm(b[0]) === n || b.slice(2).includes(n)) return i;
     }
-    // Unique-enough prefix match on full name (e.g. "deuter", "philipp").
     for (let i = 0; i < BOOKS.length; i++) if (n.length >= 3 && norm(BOOKS[i][0]).startsWith(n)) return i;
     return -1;
   }

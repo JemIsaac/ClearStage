@@ -1,12 +1,3 @@
-// Finding ClearStage PCs on the school network, so a phone doesn't need an IP address.
-//
-// 1. Every PC with the phone remote on says "I'm here" on the local network every few seconds
-//    (UDP broadcast, port 8766) and listens for the others. The phone remote asks its PC for that
-//    list (/api/peers) and can jump straight to any of them.
-// 2. Each PC also answers the name "clearstage.local" (and "clearstage-<pc name>.local") the way
-//    printers and AirPlay speakers do (mDNS), so a phone can open http://clearstage.local:8765.
-//    iPhones and iPads understand .local names; most Android phones do too (Android 12 and later).
-// Pure Node, no Electron. Everything is best-effort: if a port is blocked, the remote still works by IP.
 const dgram = require('dgram');
 const os = require('os');
 
@@ -25,7 +16,6 @@ function broadcastAddrs(list) {
   return [...out];
 }
 
-// ---- tiny DNS helpers (just enough to answer an A question) ----
 function readName(buf, off) {
   const labels = []; let jumped = false, end = off, guard = 0;
   while (guard++ < 64) {
@@ -58,7 +48,7 @@ class Discovery {
       u.on('message', (msg, rinfo) => {
         let m; try { m = JSON.parse(msg.toString('utf8')); } catch (e) { return; }
         if (!m || m.app !== 'ClearStage' || m.id === this.id) return;
-        if (m.ask) this.say();                                  // someone just started: answer straight away
+        if (m.ask) this.say();
         if (!m.port) return;
         this.peers.set(m.id, { id: m.id, name: String(m.name || 'ClearStage PC').slice(0, 60), port: +m.port, ip: rinfo.address, ips: (m.ips || []).slice(0, 6), version: String(m.version || ''), pin: !!m.pin, seen: Date.now() });
       });
@@ -80,13 +70,12 @@ class Discovery {
       const s = this.mdns = dgram.createSocket({ type: 'udp4', reuseAddr: true });
       s.on('error', e => { this.log('mdns', e.message); this.mdnsState = 'error: ' + e.message; try { s.close(); } catch (x) {} this.mdns = null; });
       s.on('message', (msg, rinfo) => {
-        if (msg.length < 12 || (msg.readUInt16BE(2) & 0x8000)) return;   // questions only
+        if (msg.length < 12 || (msg.readUInt16BE(2) & 0x8000)) return;
         const qd = msg.readUInt16BE(4); let off = 12; const mine = this.names();
         for (let q = 0; q < qd; q++) {
           const n = readName(msg, off); if (!n) return; off = n.end;
           const type = msg.readUInt16BE(off), cls = msg.readUInt16BE(off + 2); off += 4;
           if ((type === 1 || type === 255) && mine.includes(n.name)) {
-            // Answer with the address on the same network as whoever asked
             const list = this.lanList(); if (!list.length) return;
             const same = list.find(a => a.address.split('.').slice(0, 3).join('.') === rinfo.address.split('.').slice(0, 3).join('.')) || list[0];
             const pkt = answerA(n.name, same.address, rinfo.port !== MDNS.port ? msg.readUInt16BE(0) : 0);

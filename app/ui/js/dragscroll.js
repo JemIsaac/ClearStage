@@ -1,5 +1,3 @@
-// While dragging something (an item, a slide, a file), hold it near the top or bottom of a list or the slide
-// area and it scrolls, faster the closer you get to the edge. (The mouse wheel doesn't work during a drag.)
 (function () {
   const EDGE = 70, MAX = 22;
   let box = null, speed = 0, raf = 0, lastMove = 0;
@@ -13,7 +11,7 @@
   };
   function tick() {
     raf = 0;
-    if (!box || !speed || Date.now() - lastMove > 400) { speed = 0; return; } // no dragover for a bit: the drag ended
+    if (!box || !speed || Date.now() - lastMove > 400) { speed = 0; return; }
     box.scrollTop += speed;
     raf = requestAnimationFrame(tick);
   }

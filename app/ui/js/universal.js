@@ -1,10 +1,7 @@
-// Universal output: drive another PC's screens from this window (full controls, like the phone
-// remote but the normal ClearStage), or let another PC use this PC's screens.
 (function () {
   const { h, toast, menu, ask, confirmBox } = UI;
   const UO = window.Universal = { state: { connected: false }, controlled: null };
 
-  // ---- Output button: shows where the output goes; its menu picks the screens ----
   UO.paint = () => {
     if (window.Live && Live.paintOff) setTimeout(Live.paintOff, 0);
     const b = document.getElementById('outputBtn'); if (!b) return;
@@ -37,7 +34,6 @@
       on && st.connected ? { sep: true } : null,
       { label: 'Output on…', disabled: true },
       { label: 'This PC only', checked: !on, onClick: async () => { if (on) await UO.disconnect(); else App.toggleOutput(); } },
-      // Each other PC: show on both screens at once, or only on that PC
       ...list.flatMap(s => {
         const cur = on && st.url && s.url && st.url.includes(String(s.url).replace(/^https?:\/\//, '').replace(/\/$/, ''));
         const nm = s.name + (s.found ? '' : ' (saved)');
@@ -51,7 +47,6 @@
     ].filter(Boolean));
   };
 
-  // Use another PC's screens - together with this PC's (both) or instead of them
   UO.setBoth = async both => {
     await S.saveSettings({ uoAlsoHere: !!both });
     if (both) { await bp.call('output:open'); S.outputOpen = true; } else { await bp.call('output:close'); S.outputOpen = false; }
@@ -102,28 +97,21 @@
     setTimeout(() => url.focus(), 30);
   });
 
-  // ---- This PC's screens are being used by another PC ----
-  // The bar shows for a few seconds, then shrinks to a small dot (click it for the bar again).
-  // Disconnecting is also in the Output menu and in Settings → Universal output.
   UO.disconnectController = async () => {
     const c = UO.controlled; if (!c) return;
     if (!(await confirmBox('Stop ' + c.name + ' sharing these screens?', c.name + ' goes back to its own screens. It can connect again from its Output button.', 'Stop sharing', true))) return;
     await bp.call('uo:takeBack'); UO.controlled = null; UO.paintControlled(); toast(c.name + ' disconnected');
   };
-  // Host side: a short message when another PC connects, then a clear "AV-OFFICE" chip in the top bar.
-  // Clicking the chip opens a small menu to disconnect it (also in the Output menu and in Settings).
   let bannerTimer;
   UO.paintControlled = () => {
     const c = UO.controlled;
     let bar = document.getElementById('uoBanner'), chip = document.getElementById('uoChip');
     if (!c) { if (bar) bar.remove(); if (chip) chip.remove(); clearTimeout(bannerTimer); return; }
     const isNew = !chip || chip.dataset.who !== c.name;
-    // the chip, next to the Output button
     if (!chip) { chip = h('button#uoChip.uo-chip', { onclick: e => UO.chipMenu(e.currentTarget) }); const grp = document.querySelector('.out-group') || document.getElementById('outputBtn'); grp.before(chip); }
     chip.dataset.who = c.name;
     chip.title = c.name + ' is also controlling these screens — click to disconnect it';
     chip.innerHTML = ''; chip.append(h('span.uo-dot'), UI.icon('users', 13), h('span.uo-chip-name', null, c.name));
-    // the message: shows for a few seconds, then goes away
     if (isNew) {
       if (bar) bar.remove();
       bar = h('div#uoBanner.uo-banner', null, h('span.uo-dot'), h('span.grow', null, h('strong', null, c.name), ' is also controlling these screens. You can both use them — the latest change shows.'));
@@ -150,12 +138,10 @@
     setTimeout(() => document.addEventListener('mousedown', close, true), 0);
   };
 
-  // ---- Settings → Universal output ----
   UO.panel = async (p, repaint, { card, chk, field }) => {
     let info = {}; try { info = await bp.call('remote:info'); } catch (e) {}
     let st = {}; try { st = await bp.call('uo:state'); } catch (e) {}
     const u = Object.assign({ allow: false, pin: '' }, S.settings.uo);
-    // Controlling another PC
     const ctl = card('control', 'Control another PC’s screens', 'Run another PC’s screens from this window.');
     if (!st.ended && (st.connected || st.problem)) {
       const sc = st.screen;
@@ -177,7 +163,6 @@
     ctl.append(h('p.hint', null, 'Shortcut: the arrow on the Output button.'));
     p.appendChild(ctl);
 
-    // Letting others use this PC's screens
     const allow = card('allow', 'Let other PCs use this PC’s screens', 'Another PC can show on this PC’s output. Both stay in control.');
     allow.append(chk('Allow', u.allow, async v => { await bp.call('uo:setAllow', { allow: v }); await S.saveSettings({ uo: Object.assign({}, u, { allow: v }) }); repaint(); }));
     if (u.allow && UO.controlled) allow.append(h('div.sh-status.ok', null, h('span.sdot'), h('div.grow', null, h('strong', null, UO.controlled.name + ' is using these screens'), h('small', null, 'Both PCs can control them right now.'))),
@@ -199,23 +184,18 @@
       h('li', null, 'If the network drops, the screens keep showing the last slide and this PC reconnects by itself.'))));
   };
 
-  // ---- wiring ----
   document.addEventListener('DOMContentLoaded', () => {
     const b = document.getElementById('outputBtn');
-    // Small arrow on the Output button opens the "show on…" menu; right-click does too
-    // Output + its arrow are one split button
     const caret = h('button#outputMenuBtn.out-caret', { title: 'Choose where the output shows (this PC or another PC)', 'aria-label': 'Choose where the output shows' }, UI.icon('chev', 13));
     const group = h('span.out-group'); b.replaceWith(group); group.append(b, caret);
     caret.addEventListener('click', e => { const r = b.getBoundingClientRect(); UO.menu(r.left, r.bottom + 4); });
     b.addEventListener('contextmenu', e => { e.preventDefault(); UO.menu(e.clientX, e.clientY); });
-    // While driving another PC, the Output button opens the menu instead of opening this PC's output
     b.addEventListener('click', e => { if (!UO.state.ended && (UO.state.connected || UO.state.problem)) { e.stopImmediatePropagation(); if (UO.state.connected) UO.toggleRemote(); else { const r = b.getBoundingClientRect(); UO.menu(r.left, r.bottom + 4); } } }, true);
     if (window.App && App.paintOutputBtn && !App.paintOutputBtn.orig) { const orig = App.paintOutputBtn; App.paintOutputBtn = () => { if (!UO.state.ended && (UO.state.connected || UO.state.problem)) UO.paint(); else { b.classList.remove('remote', 'problem'); orig(); } }; App.paintOutputBtn.orig = orig; }
   });
   bp.on('uo:state', st => {
     const was = UO.state; UO.state = st || { connected: false };
     if (st && st.ended && st.ended !== was.ended) {
-      // The other PC disconnected us / closed / went away: carry on on this PC's own screens
       toast((st.problem || 'The other PC is gone') + ' — back to this PC’s screens.', 'warn');
       S.saveSettings({ uoTarget: null }).catch(() => {});
       bp.call('output:open').then(() => { S.outputOpen = true; App.paintOutputBtn(); Live.push(); }).catch(() => {});

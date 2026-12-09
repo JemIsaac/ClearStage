@@ -1,23 +1,24 @@
-// Slide renderer shared by the operator (thumbnails, editor, preview), output window and phone remote.
-// Draws a 1920x1080 stage and scales it to whatever box it sits in.
 (function (root) {
   const W = 1920, H = 1080;
   const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(entries => {
     for (const en of entries) { const st = en.target.__stage; if (st) scaleStage(en.target, st); }
   }) : null;
 
-  function scaleStage(box, stage) {
-    const bw = box.clientWidth, bh = box.clientHeight;
+  function scaleStage(box, stage, sz) {
+    const bw = sz ? sz.w : box.clientWidth, bh = sz ? sz.h : box.clientHeight;
     if (!bw || !bh) return;
     const s = Math.min(bw / W, bh / H);
     stage.style.transform = `translate(${(bw - W * s) / 2}px, ${(bh - H * s) / 2}px) scale(${s})`;
-    if (stage.__fit) stage.__fit();
+    if (stage.__fit) { if (stage.__fitNow) stage.__fit(); else queueFit(stage); }
+  }
+  const fitting = new Set(); let fitFrame = 0;
+  function queueFit(stage) {
+    fitting.add(stage);
+    if (!fitFrame) fitFrame = requestAnimationFrame(() => { fitFrame = 0; const all = [...fitting]; fitting.clear(); for (const st of all) if (st.__fit && st.isConnected) st.__fit(); });
   }
 
   function css(el, o) { for (const k in o) el.style[k] = o[k]; return el; }
   function mk(tag, cls, parent) { const e = document.createElement(tag); if (cls) e.className = cls; if (parent) parent.appendChild(e); return e; }
-  // Thumbnails of videos: grab one still frame per video and show it as a picture.
-  // A <video> in a thumbnail blanks for a moment every time the grid redraws or moves it; a picture doesn't.
   const stills = new Map();
   function stillVideo(parent, url, t, style) {
     const key = url + '#' + t;
@@ -33,7 +34,7 @@
         const src = c.toDataURL('image/jpeg', .82);
         stills.set(key, src); if (stills.size > 300) stills.delete(stills.keys().next().value);
         const i = asImg(src); if (v.__look) css(i, v.__look); i.onload = () => { if (v.parentNode) v.replaceWith(i); v.removeAttribute('src'); v.load(); };
-      } catch (e) { /* can't read this video's pixels: keep the video */ }
+      } catch (e) {  }
     };
     v.addEventListener('seeked', grab, { once: true });
     v.addEventListener('loadeddata', () => { if (Math.abs(v.currentTime - t) < .25 || v.duration < t) grab(); }, { once: true });
@@ -60,7 +61,6 @@
   }
 
   const WHEEL_COLORS = ['#2a4fd6', '#e0457b', '#f5a623', '#1d8a4f', '#9b5de5', '#20b2aa', '#e05d2a', '#3d7bfd', '#c4322b', '#6c7a89'];
-  // ---- Wheel spinner: drawn on a canvas at the real screen resolution (crisp on any display) ----
   function hexRgb(c) { const m = /^#?([0-9a-f]{6})$/i.exec(c || ''); if (!m) return [80, 100, 200]; const n = parseInt(m[1], 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
   function mix(c, t, k) { const a = hexRgb(c), b = t === 'w' ? [255, 255, 255] : [0, 0, 0]; return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',')})`; }
   function lum(c) { const [r, g, b] = hexRgb(c).map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
@@ -71,7 +71,6 @@
   }
   const faceCache = new WeakMap(), layerCache = new WeakMap();
   const newCanvas = (w, h) => typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
-  // The spinning part: segments, labels, rim and pegs (drawn once, then just rotated each frame).
   function wheelFace(el, r, entries, highlight) {
     const key = [Math.round(r), entries.join('\u0001'), (el.colors || []).join(), JSON.stringify(el.segColors || {}), highlight === undefined ? '' : highlight].join('|');
     const c0 = faceCache.get(el);
@@ -84,7 +83,7 @@
     const n = entries.length, seg = Math.PI * 2 / n;
     const colors = el.colors && el.colors.length ? el.colors : WHEEL_COLORS;
     for (let i = 0; i < n; i++) {
-      const a0 = i * seg - Math.PI / 2, col = (el.segColors && el.segColors[entries[i]]) || colors[i % colors.length];   // a colour picked for this name wins
+      const a0 = i * seg - Math.PI / 2, col = (el.segColors && el.segColors[entries[i]]) || colors[i % colors.length];
       ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r, a0, a0 + seg); ctx.closePath();
       const g = ctx.createRadialGradient(cx, cy, r * 0.1, cx, cy, r);
       g.addColorStop(0, mix(col, 'w', 0.18)); g.addColorStop(0.75, col); g.addColorStop(1, mix(col, 'k', 0.18));
@@ -111,7 +110,6 @@
       ctx.save(); ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, r - r * 0.01, a0, a0 + seg); ctx.closePath();
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = r * 0.02; ctx.shadowColor = 'rgba(255,255,255,.8)'; ctx.shadowBlur = r * 0.05; ctx.stroke(); ctx.restore();
     }
-    // rim (even all the way round, so it looks the same however it's turned) + pegs
     ctx.beginPath(); ctx.arc(cx, cy, r + rimW / 2, 0, Math.PI * 2); ctx.strokeStyle = '#e9edf5'; ctx.lineWidth = rimW; ctx.stroke();
     ctx.beginPath(); ctx.arc(cx, cy, r + rimW, 0, Math.PI * 2); ctx.strokeStyle = 'rgba(0,0,0,.18)'; ctx.lineWidth = Math.max(1, r * 0.004); ctx.stroke();
     if (n <= 60) for (let i = 0; i < n; i++) {
@@ -122,7 +120,6 @@
     faceCache.set(el, { key, canvas: cv });
     return cv;
   }
-  // Still parts: shadow + title underneath, hub on top, and the pointer (drawn once per size).
   function wheelLayers(el, w, h) {
     const key = [w, h, el.title || ''].join('|');
     const c0 = layerCache.get(el);
@@ -151,8 +148,6 @@
     layerCache.set(el, out);
     return out;
   }
-  // Live wheel built from layers: only the face turns (a GPU transform), so spinning stays smooth
-  // at any resolution. Returns a small controller the output window uses to spin it.
   function mountWheel(box, el, q) {
     const W0 = el.w, H0 = el.h;
     const entries = wheelEntries(el);
@@ -166,7 +161,6 @@
     bg.getContext('2d').drawImage(L.bg, 0, 0);
     const rS = lay.r, rimS = rS * 0.045;
     const place = (cv, cssW, cssH, left, top) => css(cv, { position: 'absolute', left: left + 'px', top: top + 'px', width: cssW + 'px', height: cssH + 'px', willChange: 'transform' });
-    // face
     const faceC = mk('canvas', 'bp-wheel-face', box);
     const paintFace = () => {
       const f = wheelFace(el, L.r, entries, ctl.highlight);
@@ -176,7 +170,6 @@
     paintFace();
     const faceS = faceC.width / q;
     place(faceC, faceS, faceS, lay.cx - faceS / 2, lay.cy - faceS / 2);
-    // hub + pointer
     const hubC = mk('canvas', null, box); hubC.width = L.hub.width; hubC.height = L.hub.height; hubC.getContext('2d').drawImage(L.hub, 0, 0);
     const hubS = hubC.width / q; place(hubC, hubS, hubS, lay.cx - hubS / 2, lay.cy - hubS / 2);
     const ptrC = mk('canvas', null, box); ptrC.width = L.ptr.width; ptrC.height = L.ptr.height; ptrC.getContext('2d').drawImage(L.ptr, 0, 0);
@@ -189,7 +182,6 @@
     ctl.setAngle(ctl.angle);
     return ctl;
   }
-  // angle: rotation of the wheel. highlight: winning segment index. flick: pointer wobble (radians).
   function drawWheel(canvas, el, angle, highlight, flick) {
     const entries = wheelEntries(el);
     const ctx = canvas.getContext('2d');
@@ -250,11 +242,13 @@
 
   function autoFit(box, inner, el) {
     const base = (el.style && el.style.size) || 72;
-    let size = base;
-    inner.style.fontSize = size + 'px';
-    for (let i = 0; i < 14 && (inner.scrollHeight > box.clientHeight + 2 || inner.scrollWidth > box.clientWidth + 2) && size > 12; i++) {
-      size = Math.floor(size * 0.9); inner.style.fontSize = size + 'px';
-    }
+    const seq = [base]; while (seq.length < 15 && seq[seq.length - 1] > 12) seq.push(Math.floor(seq[seq.length - 1] * 0.9));
+    const bh = box.clientHeight + 2, bw = box.clientWidth + 2;
+    const fits = k => { inner.style.fontSize = seq[k] + 'px'; return inner.scrollHeight <= bh && inner.scrollWidth <= bw; };
+    if (fits(0)) return;
+    let lo = 1, hi = seq.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (fits(mid)) hi = mid; else lo = mid + 1; }
+    inner.style.fontSize = seq[lo] + 'px';
   }
 
   function renderElement(stage, el, opts) {
@@ -297,7 +291,6 @@
         break;
       }
       case 'web': {
-        // An imported page (HTML, React or Mermaid artifact) is stored with the media, so it works offline and on every PC
         if (el.file) el = Object.assign({}, el, { url: opts.mediaUrl ? opts.mediaUrl(el.file) : el.file });
         if (opts.live && opts.webview) {
           const wv = document.createElement('webview');
@@ -322,7 +315,6 @@
           opts.getStream(el).then(s => { if (s) { v.srcObject = s; v.play().catch(() => {}); } }).catch(() => placeholder(box, '⚠', 'Source not available'));
           if (el.hideCursor) box.style.cursor = 'none';
         } else if (el.kind === 'capture' && el.snapshot) {
-          // A recent picture of the window, with a small "live" label (the real window shows on the output).
           const img = mk('img', 'bp-snap', box); img.src = (opts.mediaUrl || (f => f))(el.snapshot); img.draggable = false; img.dataset.source = el.sourceId || '';
           css(img, { width: '100%', height: '100%', objectFit: fitMap[el.fit] || 'contain', display: 'block', background: '#000' });
           const tag = mk('div', null, box); tag.textContent = '● LIVE  ' + (el.sourceName || 'Window');
@@ -331,7 +323,6 @@
         break;
       }
       case 'game': {
-        // Game plugins (shared/games.js): scoreboard, dice, quiz…
         const GM = (typeof window !== 'undefined' && window.BPGames) || null;
         if (!GM) { placeholder(box, '▦', 'Game'); break; }
         const ctl = GM.render(box, el, opts);
@@ -339,13 +330,11 @@
         break;
       }
       case 'backdrop': {
-        // A plugin's default background, as a layer you can delete
         const GM = (typeof window !== 'undefined' && window.BPGames) || null;
         if (GM && GM.drawBackdrop) GM.drawBackdrop(box, el, opts); else css(box, { background: el.fill || 'transparent' });
         break;
       }
       case 'picker': {
-        // Random name picker: a big card that shuffles through names, then lands on one.
         css(box, { display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: (el.h * 0.05) + 'px', fontFamily: '"Segoe UI", system-ui, sans-serif', color: '#fff' });
         if (el.title) { const t = mk('div', 'bp-picker-title', box); t.textContent = el.title; css(t, { fontSize: Math.round(el.h * 0.075) + 'px', fontWeight: '700', textShadow: '0 4px 18px rgba(0,0,0,.45)' }); }
         const card = mk('div', 'bp-picker-card', box);
@@ -359,7 +348,6 @@
         break;
       }
       case 'ticker': {
-        // Scrolling ticker: a bar with text moving right to left.
         const st = el.style || {};
         css(box, { overflow: 'hidden', background: el.fill || 'rgba(10,16,32,.88)', display: 'flex', alignItems: 'center', borderRadius: (el.radius || 0) + 'px' });
         let lab = null;
@@ -372,11 +360,10 @@
         css(track, { position: 'absolute', top: '0', bottom: '0', left: '0', display: 'flex', alignItems: 'center', whiteSpace: 'pre', fontFamily: `"${st.font || 'Segoe UI'}", "Segoe UI", sans-serif`, fontWeight: st.bold === false ? '400' : '600', fontSize: Math.round(el.h * (st.scale || 0.5)) + 'px', color: st.color || '#ffffff' });
         track.textContent = line + sep;
         if (opts.live) {
-          // Repeat the text so the loop is seamless, then scroll at a steady speed.
           track.textContent = (line + sep).repeat(2);
           requestAnimationFrame(() => {
             const half = track.scrollWidth / 2 || 1;
-            const speed = el.speed || 140; // stage px per second
+            const speed = el.speed || 140;
             track.animate([{ transform: 'translateX(0)' }, { transform: `translateX(${-half}px)` }], { duration: half / speed * 1000, iterations: Infinity });
           });
         } else css(track, { left: '2%' });
@@ -439,18 +426,17 @@
     }
   }
 
-  // Media item (single image/video/audio file) as a slide.
   function renderMediaDoc(stage, doc, opts) {
     stage.style.background = '#000';
     const mediaUrl = opts.mediaUrl || (f => f);
     if (doc.kind === 'playlist') {
-      if (opts.live) return; // music has no picture on the output
+      if (opts.live) return;
       css(stage, { background: 'linear-gradient(135deg,#1c2540,#2b1c40)' });
       placeholderPlaylist(stage, doc);
       return;
     }
     if (doc.kind === 'audio') {
-      if (opts.live) return; // audio has no picture on the output
+      if (opts.live) return;
       css(stage, { background: 'linear-gradient(135deg,#1c2540,#2b1c40)' });
       placeholderMusic(stage, doc.name);
       return;
@@ -477,7 +463,6 @@
     const l = mk('div', null, wrap); l.textContent = name; css(l, { fontSize: '90px', fontWeight: '700', maxWidth: '85%', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
   }
 
-  // A music playlist: its name and the first few songs
   function placeholderPlaylist(stage, doc) {
     const tracks = (doc.tracks || []).filter(t => !t.off);
     const wrap = mk('div', null, stage);
@@ -494,19 +479,21 @@
     if (tracks.length > 5) { const r = mk('div', null, list); r.textContent = '+ ' + (tracks.length - 5) + ' more'; css(r, { fontSize: '50px', opacity: '.55' }); }
   }
 
-  // Main entry: render(container, { slide, doc, ... }, opts)
+  function prep(container, sz) {
+    container.style.overflow = 'hidden';
+    if (!sz && !container.__prepped && container.isConnected) { container.__prepped = true; if (getComputedStyle(container).position === 'static') container.style.position = 'relative'; }
+    return sz || (container.isConnected ? { w: container.clientWidth, h: container.clientHeight } : { w: 0, h: 0 });
+  }
   function render(container, what, opts) {
     opts = opts || {};
+    const sz = prep(container, opts.box);
     container.innerHTML = '';
-    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
-    container.style.overflow = 'hidden';
     const stage = mk('div', 'bp-stage', container);
-    css(stage, { position: 'absolute', left: '0', top: '0', width: W + 'px', height: H + 'px', transformOrigin: '0 0', overflow: 'hidden' });
+    css(stage, { position: 'absolute', left: '0', top: '0', width: W + 'px', height: H + 'px', transformOrigin: '0 0', overflow: 'hidden', contain: 'strict' });
     const fitQueue = [];
     opts.fitQueue = fitQueue;
-    // How many real pixels one stage pixel covers (used to draw canvases sharply).
     if (!opts.pxScale) {
-      const cw = container.clientWidth, ch = container.clientHeight;
+      const cw = sz.w, ch = sz.h;
       const sc = cw && ch ? Math.min(cw / W, ch / H) : 1;
       const dpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
       opts.pxScale = Math.max(0.2, Math.min(opts.live ? 3 : 1, sc * dpr));
@@ -524,19 +511,18 @@
     }
     container.__stage = stage;
     stage.__fit = fitQueue.length ? () => { for (const f of fitQueue) f(); stage.__fit = null; } : null;
-    scaleStage(container, stage);
+    stage.__fitNow = !!opts.live;
+    scaleStage(container, stage, sz);
     if (ro) ro.observe(container);
-    if (stage.__fit && container.clientWidth) { /* fit after layout */ requestAnimationFrame(() => stage.__fit && stage.__fit()); }
+    if (stage.__fit && sz.w) queueFit(stage);
     return stage;
   }
 
-  // Put an already-drawn stage into a (new) box: no redraw, just re-scale. Used by the slide-grid cache.
-  function adopt(container, stage) {
+  function adopt(container, stage, box) {
+    const sz = prep(container, box);
     container.innerHTML = '';
-    if (getComputedStyle(container).position === 'static') container.style.position = 'relative';
-    container.style.overflow = 'hidden';
     container.appendChild(stage); container.__stage = stage;
-    scaleStage(container, stage);
+    scaleStage(container, stage, sz);
     if (ro) ro.observe(container);
     return stage;
   }

@@ -1,5 +1,3 @@
-// The "Share with…" invite email. Built with tables and inline styles so it looks right in Outlook,
-// which draws email with Word (the button has a VML version for that).
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const DOWNLOAD = 'https://github.com/JemIsaac/ClearStage/releases/latest';
 

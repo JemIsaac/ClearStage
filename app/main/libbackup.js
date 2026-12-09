@@ -1,11 +1,3 @@
-// Library backups that live OFF this PC: in the shared ClearStage folder (usually OneDrive),
-//
-//   <ClearStage folder>\Library backups\<PC name>\
-//       Library 2026-11-24.json      one snapshot per day (folders, themes, every Library item), kept 30 days
-//       media\                       the pictures, videos and files those items use (copied once, never changed)
-//
-// If this PC dies, another PC can restore the Library from here (Settings > Backups & data).
-// Restoring only ADDS what is missing - nothing you have now is removed or overwritten.
 const fs = require('fs');
 const fsp = fs.promises;
 const os = require('os');
@@ -19,9 +11,7 @@ const readJSON = f => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } c
 class LibraryBackup {
   constructor({ store, log, sourceDir }) { this.store = store; this.log = log || (() => {}); this.sourceDir = sourceDir; this.lastSig = ''; this.busy = false; }
   pcName() { return safe((this.store.settings.shared || {}).pcName || os.hostname()); }
-  // Root holding every PC's Library backups
   root() {
-    // Each PC keeps its own, with the rest of its ClearStage data (not in a shared folder)
     return this.store.settings.libraryBackupDir || path.join(this.store.userDataDir, 'Library backups');
   }
   dir() { const r = this.root(); return r ? path.join(r, this.pcName()) : null; }
@@ -32,7 +22,6 @@ class LibraryBackup {
     const lib = all.library;
     return { library: { folders: lib.folders || [], themes: lib.themes || [], defaultThemeId: lib.defaultThemeId, campuses: (lib.campuses || []).map(c => ({ id: c.id, name: c.name })) }, docs };
   }
-  // Every stored media file a piece of content mentions (pictures, videos, PowerPoint originals, thumbnails…)
   mediaUsed(json) {
     let names = []; try { names = fs.readdirSync(this.store.p('media')); } catch (e) {}
     return names.filter(n => n.length > 6 && json.includes(n));
@@ -49,7 +38,6 @@ class LibraryBackup {
       const snap = path.join(dir, 'Library ' + day() + '.json');
       if (!force && sig === this.lastSig && fs.existsSync(snap)) return this.status();
       fs.mkdirSync(path.join(dir, 'media'), { recursive: true });
-      // media first, so a snapshot never points at something not yet copied
       let copied = 0;
       for (const n of this.mediaUsed(json)) {
         const dst = path.join(dir, 'media', n);
@@ -75,7 +63,6 @@ class LibraryBackup {
     let names = []; try { names = fs.readdirSync(dir); } catch (e) {}
     return names.filter(n => /^Library \d{4}-\d\d-\d\d\.json$/.test(n)).map(n => { const f = path.join(dir, n); let m = 0; try { m = fs.statSync(f).mtimeMs; } catch (e) {} return { file: f, name: n, day: n.slice(8, 18), mtime: m }; }).sort((a, b) => b.day.localeCompare(a.day));
   }
-  // All snapshots from every PC (newest first), so a new PC can restore another PC's Library
   list() {
     const root = this.root(); if (!root) return [];
     let pcs = []; try { pcs = fs.readdirSync(root, { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name); } catch (e) {}
@@ -88,7 +75,6 @@ class LibraryBackup {
   }
   status() { return { dir: this.dir(), root: this.root(), lastAt: this.lastAt || 0, error: this.lastError || null, busy: this.busy }; }
 
-  // Bring back what's missing. Returns a patch for the open window.
   async restore(file) {
     const root = this.root();
     if (!root || !path.resolve(file).startsWith(path.resolve(root))) throw new Error('That backup is not in the Library backups folder');
@@ -102,7 +88,7 @@ class LibraryBackup {
     for (const f of snap.library.folders || []) {
       if (lib.folders.some(x => x.id === f.id)) continue;
       const nf = Object.assign({}, f);
-      if (Array.isArray(nf.workspaces) && !nf.workspaces.some(w => csIds.has(w))) delete nf.workspaces;   // workspace not on this PC: show everywhere
+      if (Array.isArray(nf.workspaces) && !nf.workspaces.some(w => csIds.has(w))) delete nf.workspaces;
       lib.folders.push(nf); patch.folders.push(nf);
     }
     for (const t of snap.library.themes || []) if (!lib.themes.some(x => x.id === t.id)) { lib.themes.push(t); patch.themes.push(t); }

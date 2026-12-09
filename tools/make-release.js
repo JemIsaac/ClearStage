@@ -1,7 +1,3 @@
-// Builds a release for GitHub: dist/ClearStage-<version>.zip and dist/latest.json.
-//   node tools/make-release.js "What's new in this version"
-// Then make a GitHub release tagged v<version> and attach BOTH files. Every copy of ClearStage
-// reads latest.json from the newest release, downloads the zip and updates itself.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -14,10 +10,6 @@ const stage = path.join(dist, 'stage');
 const zipName = 'ClearStage-' + version + '.zip';
 const skip = new Set(['node_modules', 'dist', 'docs', '.git']);
 
-// The zip is kept simple for people downloading it:
-//   Install ClearStage.bat      <- the only thing to double-click
-//   How to use ClearStage.md
-//   source code\               <- the app's code (GPL); ClearStage never stores anything here
 fs.rmSync(stage, { recursive: true, force: true });
 fs.mkdirSync(path.join(stage, 'source code'), { recursive: true });
 const copy = (from, to) => {

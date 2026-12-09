@@ -1,5 +1,3 @@
-// Importing: every file is COPIED into the data folder (named by content hash, so the
-// same file dropped twice is stored once). Nothing ever links to an outside path.
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
@@ -8,9 +6,7 @@ const { parsePptx } = require('./pptx');
 const office = require('./office');
 const T = require('./importers');
 
-// ---- Claude artifact downloads ----
 const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
-// A React component (.jsx / .tsx) as a full-screen page. Libraries load from the internet the first time it shows.
 function reactPage(src, name) {
   const map = { imports: { react: 'https://esm.sh/react@18', 'react/': 'https://esm.sh/react@18/', 'react-dom': 'https://esm.sh/react-dom@18', 'react-dom/client': 'https://esm.sh/react-dom@18/client',
     'lucide-react': 'https://esm.sh/lucide-react?external=react', recharts: 'https://esm.sh/recharts?external=react,react-dom', lodash: 'https://esm.sh/lodash', d3: 'https://esm.sh/d3', 'framer-motion': 'https://esm.sh/framer-motion?external=react,react-dom', mathjs: 'https://esm.sh/mathjs', papaparse: 'https://esm.sh/papaparse', three: 'https://esm.sh/three' } };
@@ -39,7 +35,6 @@ function mermaidPage(src, name) {
 <body><pre class="mermaid">${esc(src)}</pre>
 <script type="module">import mermaid from 'https://esm.sh/mermaid@11'; mermaid.initialize({ startOnLoad: true, theme: 'default' });</script></body></html>`;
 }
-// Markdown to plain slide text: headings and paragraphs become blocks, formatting is dropped.
 function markdownToText(md) {
   return String(md).replace(/\r/g, '')
     .replace(/```[\s\S]*?```/g, '')
@@ -63,7 +58,6 @@ function hashFile(file, onBytes) {
 class Importer {
   constructor(store) { this.store = store; }
 
-  // onFrac(0..1) reports progress for big files (reading for the fingerprint is the first half, copying the second).
   async copyIn(file, onFrac) {
     const ext = path.extname(file).slice(1).toLowerCase() || 'bin';
     let size = 0; try { size = fs.statSync(file).size; } catch (e) {}
@@ -95,8 +89,6 @@ class Importer {
     return lib.themes.find(t => t.id === id) || lib.themes[0];
   }
 
-  // Returns { docs: [...], pdfs: [paths needing renderer-side rendering], errors: [...] }
-  // onProgress({ i, total, name, frac, stage }) is called as each file goes (for the progress bar).
   async importFiles(paths, opts = {}, onProgress) {
     const lib = opts.library;
     let last = 0;
@@ -209,7 +201,6 @@ class Importer {
     return doc;
   }
 
-  // Re-import a PowerPoint item in the other mode (keeps the same doc id).
   async reimport(doc, mode, onFrac) {
     if (!doc.sourceFile) throw new Error('The original file for this item is not available.');
     const src = this.store.p('media', doc.sourceFile);

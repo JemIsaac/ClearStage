@@ -1,5 +1,3 @@
-// Shared workspaces (the operator side). A workspace is either only on this PC, or shared through a
-// folder every PC can see. Shared workspaces keep themselves up to date on every PC that has added them.
 (function () {
   const { h, $, toast, confirmBox, ask } = UI;
   const SharedUI = window.SharedUI = { status: {}, available: [], update: null };
@@ -11,7 +9,6 @@
   SharedUI.ago = ago;
   SharedUI.othersText = id => { const sp = (SharedUI.status.spaces || {})[id]; const pcs = sp && sp.pcs || []; return pcs.length ? 'Also on ' + pcs.slice(0, 3).map(p => p.name).join(', ') : 'Not on any other PC yet'; };
 
-  // ---- Share a workspace from this PC ----
   SharedUI.share = async (c, opts = {}) => {
     const st = SharedUI.status;
     if (!opts.base && !(S.settings.shared || {}).root && !st.root) {
@@ -29,7 +26,6 @@
         buttons: [{ label: 'Cancel', onClick: c2 => { res(false); c2(); } }, { label: 'Share', primary: true, onClick: c2 => { res(true); c2(); } }], onClose: () => res(false) });
     });
     if (!ok) return false;
-    // Older playlists without a workspace belong to the first one; give them this workspace so they're shared too.
     for (const p of Object.values(S.playlists)) if (S.wsOf(p) === c.id && p.campus !== c.id) { p.campus = c.id; S.savePlaylist(p); }
     await S.flush();
     const r = await bp.call('shared:share', c, pin.value.trim(), opts.base || null);
@@ -39,7 +35,6 @@
     return true;
   };
 
-  // ---- Add a shared workspace to this PC ----
   SharedUI.join = async (item, inviteId, dir) => {
     let pin = '';
     if (item.hasPin && !inviteId) { pin = await ask('PIN for “' + item.name + '”', '', { placeholder: 'PIN', ok: 'Add' }); if (pin === null) return false; }
@@ -55,7 +50,6 @@
     toast('“' + item.name + '” added — it fills in as it syncs');
     return true;
   };
-  // Move everything from a local workspace into a shared one (same name on both PCs).
   SharedUI.merge = (fromId, toId) => {
     const swap = w => Array.isArray(w) && w.includes(fromId) ? Array.from(new Set(w.map(x => x === fromId ? toId : x))) : w;
     for (const p of Object.values(S.playlists)) if (S.wsOf(p) === fromId) { p.campus = toId; S.savePlaylist(p); }
@@ -88,10 +82,7 @@
     return true;
   };
 
-  // ---- Changes arriving from other PCs: update what's open without saving again ----
   SharedUI.apply = patch => {
-    // Never let an older copy arriving from sync replace something newer here (e.g. an item you've just
-    // dropped into a playlist whose save hasn't reached the disk yet): that made new items vanish.
     const newer = (cur, inc) => cur && (cur.modified || 0) > (inc.modified || 0);
     for (const d of patch.docs || []) { if (newer(S.docs[d.id], d) || (S.pendingSave && S.pendingSave('d' + d.id))) continue; S.docs[d.id] = d; }
     for (const p of patch.playlists || []) { if (S.deletedPl && S.deletedPl.has(p.id)) { bp.call('log', 'ignored a synced copy of a playlist deleted here', p.name); continue; } if (newer(S.playlists[p.id], p) || (S.pendingSave && S.pendingSave('p' + p.id))) { bp.call('log', 'kept newer playlist here', p.name); continue; } const was = S.playlists[p.id]; if (was && was.entries.length > p.entries.length) bp.call('log', 'synced playlist has fewer items', p.name, was.entries.length, '->', p.entries.length); S.playlists[p.id] = p; }
@@ -109,7 +100,6 @@
     if ((patch.campuses || []).length) { S.emit('campus'); if (!document.getElementById('home').hidden) Home.show(); }
   };
 
-  // ---- App updates ----
   SharedUI.onUpdate = info => {
     SharedUI.update = info;
     let b = document.getElementById('updateBtn');
@@ -120,8 +110,6 @@
     const home = document.getElementById('home'); if (home && !home.hidden && window.Home) Home.paintSide();
     SharedUI.askToUpdate(info);
   };
-  // A new version is ready: ask once per version whether to install now or later.
-  // Never while something is on the audience screens; the green Update button is still there.
   SharedUI.askToUpdate = info => {
     if (SharedUI.asked === info.version) return;
     if ((window.Home && Home.showing()) || UI.modalOpen()) { setTimeout(() => SharedUI.update === info && SharedUI.askToUpdate(info), 60000); return; }
@@ -144,11 +132,6 @@
     ]);
   };
 
-  // =====================================================================================
-  // Easy sharing setup — the same box is used in Setup, the New workspace window and Settings.
-  //   Not set up:  "Start sharing" (first PC)  or  "Join" (someone already shares)
-  //   Set up:      where it is, how to share it with someone, open / change
-  // =====================================================================================
   const short = p => { if (!p) return ''; const parts = String(p).split(/[\\/]/).filter(Boolean); return parts.length > 3 ? '…\\' + parts.slice(-3).join('\\') : p; };
   const KIND_TEXT = {
     onedrive: 'In OneDrive. Share this folder with the other PCs’ accounts.',
@@ -164,7 +147,6 @@
     if (onChange) onChange(root);
   };
 
-  // The box itself. opts: { compact, onChange(root) }
   SharedUI.box = (opts = {}) => {
     const box = h('div.sh-box' + (opts.compact ? '.compact' : ''), null, h('div.sh-loading', null, h('span.spin'), 'Checking…'));
     const paint = async () => {
@@ -194,7 +176,6 @@
     box.repaint = paint; paint();
     return box;
   };
-  // Team folder: everyone using the folder gets every shared workspace, no invites.
   const teamPanel = (inf, repaint) => {
     if (!inf.team) return h('div.sh-team', null,
       h('div.grow', null, h('strong', null, 'Sharing with a team?'), h('small', null, 'Make this a team folder and every PC that uses it gets every shared workspace automatically. No invites needed. Best when your whole team can already open this folder.')),
@@ -212,7 +193,6 @@
     if (r && r.error) { toast(r.error, 'error'); return false; }
     await SharedUI.refresh(); toast('This is now a team folder'); return true;
   };
-  // Found a team folder on this PC and sharing isn't set up: offer to join it in one click.
   SharedUI.offerTeam = async () => {
     if ((S.settings.shared || {}).root || (S.settings.ui || {}).teamOffered) return;
     const sug = await bp.call('shared:suggest').catch(() => null);
@@ -226,8 +206,6 @@
     toast('Joined ' + t.team + '. Workspaces appear as they download.');
   };
 
-  // ---- Guided setup: what sharing is, first PC or joining, then naming this PC ----
-  // Resolves with the shared folder, or null if closed.
   SharedUI.setup = () => new Promise(resolve => {
     let settled = false;
     const finish = r => { if (!settled) { settled = true; resolve(r || null); } };
@@ -257,7 +235,6 @@
     }, { width: 620, buttons: [{ label: 'Cancel', onClick: c => { c(); finish(null); } }], onClose: () => {} });
   });
 
-  // ---- First PC: pick where the shared folder goes ----
   SharedUI.start = async done => {
     let res = null;
     const list = h('div.sh-list', null, h('div.sh-loading', null, h('span.spin'), 'Looking at this PC…'));
@@ -297,7 +274,6 @@
     return res;
   };
 
-  // ---- Other PCs: find the folder someone shared ----
   SharedUI.find = async (done, changing) => {
     const list = h('div.sh-list');
     const look = async () => {
@@ -330,7 +306,6 @@
     look();
   };
 
-  // ---- Tell someone how to get the shared folder ----
   SharedUI.invite = async (justMade) => {
     const inf = await SharedUI.info(); if (!inf.root) return;
     const folder = inf.root.split(/[\\/]/).pop();
@@ -364,7 +339,6 @@
       { label: 'Done', primary: true, onClick: c => c() }].filter(Boolean) });
   };
 
-  // ---- Updating ----
   SharedUI.updateNow = async () => {
     const info = SharedUI.update || {};
     if (window.Home && Home.showing() && !(await confirmBox('Update now?', 'Something is showing on the screens. Updating closes ClearStage for about half a minute, then it opens again by itself.', 'Update now', true))) return false;
@@ -385,8 +359,6 @@
     else if (!quietIfNone) toast('You have the newest version (' + (r.current || S.version) + ')');
     return r;
   };
-  // A card used in Settings (About and Shared workspaces)
-  // Shows straight away with what's already known; checking GitHub happens in the background and fills in when done.
   SharedUI.updatesCard = (card, chk, repaint) => {
     const text = up => up && up.available && up.ready ? 'Version ' + up.version + ' is ready (you have ' + up.current + ').' : up && up.downloading ? 'Downloading version ' + up.version + '…' : up && up.error ? 'Couldn’t check for updates: ' + up.error : up && up.reason === 'no-repo' ? 'Updates aren’t set up for this copy.' : up && up.checkedAt ? 'You have the newest version (' + ((up && up.current) || S.version || '') + ').' : 'Checking for updates…';
     const status = h('p.hint', null, text(SharedUI.update));
@@ -399,7 +371,6 @@
     paintBtns(SharedUI.update);
     bp.call('update:info').catch(() => null).then(up => {
       if (up) { SharedUI.onUpdate(up); status.textContent = text(up); paintBtns(up); }
-      // Only ask GitHub if it hasn't been asked in the last few minutes
       if (!up || !up.checkedAt || Date.now() - up.checkedAt > 5 * 60 * 1000) bp.call('update:check').then(u => { if (!u) return; SharedUI.onUpdate(u); if (status.isConnected) { status.textContent = text(u); paintBtns(u); } }).catch(() => {});
     });
     return card('updates', 'App updates', 'Checks GitHub for new versions.',
@@ -407,7 +378,6 @@
       status, btns);
   };
 
-  // ---- Settings → Shared workspaces ----
   SharedUI.panel = async (p, repaint, { card, chk, field }) => {
     try { SharedUI.status = await bp.call('shared:status'); } catch (e) {}
     await SharedUI.refresh();
@@ -415,10 +385,8 @@
     const name = h('input.input', { value: st.pcName || '', maxlength: 40, placeholder: 'e.g. Studio PC' }); name.addEventListener('change', () => bp.call('shared:setName', name.value));
     p.appendChild(card('pc', 'This PC', 'Other PCs see this name.', field('PC name', name)));
     p.appendChild(card('folder', 'Sharing between PCs', 'Use OneDrive, SharePoint or a network drive.', SharedUI.box({ onChange: () => repaint() })));
-    // The shared Library: folders set to every workspace (and BACKGROUNDS) are the same on every PC
     if (st.root || (S.settings.shared || {}).root) p.appendChild(card('library', 'Shared Library', null,
       chk('Share the Library with other PCs', (S.settings.shared || {}).library !== false, async v => { await S.saveSettings({ shared: Object.assign({}, S.settings.shared, { library: v }) }); bp.call('shared:now'); toast(v ? 'The Library is shared with your other PCs' : 'The Library stays on this PC'); }, 'Folders for one workspace only are shared with that workspace.')));
-    // Your workspaces: local or shared
     const rows = h('div.share-list');
     for (const c of S.library.campuses) {
       const sh = SharedUI.isShared(c.id);
@@ -431,7 +399,6 @@
     }
     if (!S.library.campuses.length) rows.appendChild(h('p.muted', null, 'No workspaces yet.'));
     p.appendChild(card('mine', 'Your workspaces', null, rows));
-    // Shared workspaces this PC hasn't added
     const add = SharedUI.available.filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id && SharedUI.isShared(c.id)));
     if (add.length) {
       const list = h('div.share-list');
@@ -443,14 +410,9 @@
     p.appendChild(card('status', 'Keeping up to date', 'Newest change wins; the other goes to the Recycle bin.',
       h('div.row-flex', null, h('button.btn', { onclick: async () => { const r = await bp.call('shared:now'); SharedUI.status = r; App.paintSync(); repaint(); } }, 'Sync now'),
         h('span.muted', null, st.state === 'error' ? 'Problem: ' + st.message : st.state === 'off' ? 'Nothing is shared yet' : st.last ? 'Checked ' + new Date(st.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (st.message ? ' · ' + st.message : '') : ''))));
-    // App updates
     p.appendChild(SharedUI.updatesCard(card, chk, repaint));
   };
 
-  // =====================================================================================
-  // Moving where things are stored. Everything is copied and checked before ClearStage
-  // switches over, and the old folder is left in place so nothing can be lost.
-  // =====================================================================================
   const moving = async (title, call) => {
     const bar = UI.progress(title); bar.set(0.1, '', 'Copying… keep ClearStage open');
     let r; try { r = await call(); } catch (e) { r = { error: e.message || String(e) }; }
@@ -474,10 +436,6 @@
     return r;
   };
 
-  // =====================================================================================
-  // Share with…  Type an email, Outlook opens with the invite written, press Send.
-  // The other person clicks the link, ClearStage opens and offers to add the workspace.
-  // =====================================================================================
   const roleSeg = (value, onPick) => {
     const seg = h('div.seg.ma-role');
     const opt = (v, label, tip) => { const b = h('button' + (v === value ? '.on' : ''), { type: 'button', title: tip, onclick: () => { value = v; seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); onPick && onPick(v); } }, label); return b; };
@@ -488,8 +446,6 @@
   SharedUI.roleSeg = roleSeg;
   const emailsOf = v => String(v || '').split(/[,;\s]+/).map(x => x.trim()).filter(Boolean);
   const validEmail = e => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e);
-  // Share with…  Type an email, Outlook opens with the invite written, press Send.
-  // `preset` ({ to, role }) skips the question, e.g. from the New workspace window.
   SharedUI.shareWith = async (c, preset) => {
     let to = preset && preset.to, role = (preset && preset.role) || 'edit';
     if (!to) {
@@ -514,8 +470,6 @@
     await SharedUI.giveFolder(c, to);
     return true;
   };
-  // ClearStage can't press OneDrive's Share button itself, so show the workspace's folder and say what to click.
-  // Only this workspace's folder is shared, not the whole shared folder.
   SharedUI.giveFolder = async (c, to) => {
     const show = () => bp.call('access:folder', c.id);
     const f = await show(); if (!f || f.error) { toast('Your email is ready. Press Send in Outlook.'); return; }
@@ -530,7 +484,6 @@
       width: 520, buttons: [{ label: 'Show folder', onClick: () => show() }, { label: 'Done', primary: true, onClick: c2 => { c2(); } }], onClose: () => res() }));
   };
 
-  // Manage access: every PC that has the workspace, what it may do, and invites still waiting.
   SharedUI.manage = async c => {
     const wrap = h('div.ma');
     const roleName = { owner: 'Owner', edit: 'Can edit', view: 'View only' };
@@ -581,7 +534,7 @@
     bp.call('invite:taken').catch(() => {});
     if (S.library.campuses.some(c => c.id === inv.w)) { dropInvite(inv.w); toast('“' + inv.n + '” is already on this PC'); return true; }
     if (SharedUI.isHidden(inv.w)) { const c0 = S.settings.shared || {}; S.saveSettings({ shared: Object.assign({}, c0, { hidden: (c0.hidden || []).filter(x => x !== inv.w) }) }); }
-    keepInvite(inv);   // until it's added, it waits under "Shared with you" on Home
+    keepInvite(inv);
     const pick = await new Promise(res => UI.modal('Add “' + inv.n + '”?', h('p', null, (inv.f ? inv.f + ' shared' : 'Someone shared') + ' this workspace with you' + (inv.v ? ' to view' : '') + '. Its playlists and library stay the same on both PCs.'), {
       width: 480, buttons: [{ label: 'Decline', danger: true, onClick: c2 => { res('no'); c2(); } }, { label: 'Not now', onClick: c2 => { res('later'); c2(); } }, { label: 'Add workspace', primary: true, onClick: c2 => { res('yes'); c2(); } }], onClose: () => res('later') }));
     if (pick === 'no') { await SharedUI.decline({ id: inv.w, name: inv.n, invite: inv }); return false; }
@@ -598,9 +551,6 @@
     return done;
   };
 
-  // ---- Delete a workspace ----
-  // The PC that shared it deletes it for everyone (gone from the shared folder too). Anyone else deletes it
-  // from their own PC only; it stays shared for everyone else.
   SharedUI.deleteWorkspace = async c => {
     const pls = Object.values(S.playlists).filter(p => S.wsOf(p) === c.id);
     const plText = pls.length ? 'Its ' + pls.length + ' playlist' + (pls.length === 1 ? '' : 's') + ' go to the Recycle bin too. ' : '';
@@ -611,7 +561,7 @@
       : plText + 'You can restore it from Settings → Recycle bin for 30 days.';
     if (!(await confirmBox(title, body, owner ? 'Delete for everyone' : 'Move to Recycle bin', true))) return false;
     if (shared) {
-      const r = await bp.call(owner ? 'shared:unshare' : 'shared:leave', c.id, 'delete');   // stop syncing first, so deleting here isn't sent to others
+      const r = await bp.call(owner ? 'shared:unshare' : 'shared:leave', c.id, 'delete');
       if (r && r.__error) { toast(r.__error, 'error'); return false; }
       const w = Object.assign({}, (S.settings.shared || {}).workspaces); delete w[c.id];
       S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: w });
@@ -624,7 +574,6 @@
     return true;
   };
 
-  // ---- Say no to a workspace shared with you ----
   SharedUI.decline = async item => {
     if (item.invite) { await bp.call('invite:decline', item.invite); dropInvite(item.invite.w); }
     const c = S.settings.shared || {};
@@ -634,7 +583,6 @@
   };
   SharedUI.isHidden = id => ((S.settings.shared || {}).hidden || []).includes(id);
 
-  // ---- Move location: where one workspace lives ----
   SharedUI.moveLocation = async c => {
     const w = await bp.call('ws:where', c.id);
     const here = !w.shared ? 'pc' : w.inRoot ? 'root' : 'own';

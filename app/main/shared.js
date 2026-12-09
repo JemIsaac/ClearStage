@@ -1,34 +1,12 @@
-// Shared workspaces: a workspace can be shared through a folder every PC can reach (OneDrive,
-// SharePoint or a network drive). Each PC keeps its own full copy and always plays from it,
-// so a network drop never affects what's on screen.
-//
-// Folder layout (one folder per shared workspace):
-//   (each folder is named after the workspace, e.g. "Main hall"; it's found by the id inside workspace.json,
-//    and renamed automatically when the workspace is renamed)
-//   <root>/<workspaceId>/workspace.json        the workspace itself (name, colour, logo, PIN)
-//   <root>/<workspaceId>/docs/<id>.json        presentations and songs
-//   <root>/<workspaceId>/playlists/<id>.json
-//   <root>/<workspaceId>/folders/<id>.json     library folders
-//   <root>/<workspaceId>/themes/<id>.json
-//   <root>/<workspaceId>/media/<file>          pictures, videos, PowerPoints (content-named)
-//   <root>/<workspaceId>/deleted.json          what was deleted, so it doesn't come back
-//   <root>/<workspaceId>/pcs/<pcId>.json       which PCs use it and when they were last seen
-//   <root>/<workspaceId>/access.json           who may edit or only view, invites sent, PCs removed
-//
-// Changes are found by comparing content (not file times, which OneDrive can change), against what
-// was last synced. If both PCs changed the same item, the newer one wins and the other version goes
-// into the recycle bin, so nothing is ever lost.
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 
 const ROOT_NAME = 'Shared workspaces';
-// The shared Library: folders and items set to "every workspace" (including the Backgrounds folder) are
-// kept the same on every PC that uses the shared folder. It lives next to the workspaces as "Library".
 const LIB = '__library', LIB_DIR = 'Library';
 const KINDS = ['docs', 'playlists', 'folders', 'themes'];
-const ID_RE = /^[A-Za-z0-9_-]+\.json$/;                    // skips OneDrive conflict copies like "x-PCNAME.json"
+const ID_RE = /^[A-Za-z0-9_-]+\.json$/;
 
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
 const hashOf = o => { if (!o) return ''; const c = Object.assign({}, o); delete c.modified; return crypto.createHash('sha1').update(JSON.stringify(c)).digest('hex'); };
@@ -55,33 +33,25 @@ class Shared {
   pcName() { return this.cfg().pcName || require('os').hostname(); }
   stateFile() { return this.store.p('shared-state.json'); }
 
-  // ---------- where the shared folder is ----------
-  // Given any folder someone picks, work out the real root so folders never get nested.
   static resolveRoot(picked) {
     if (!picked) return null;
     const isSpace = d => fs.existsSync(path.join(d, 'workspace.json'));
-    if (/shared workspaces$/i.test(path.basename(picked))) return picked;            // "Shared workspaces" or "ClearStage Shared workspaces"
-    if (isSpace(picked)) return path.dirname(picked);                                      // picked a workspace folder
+    if (/shared workspaces$/i.test(path.basename(picked))) return picked;
+    if (isSpace(picked)) return path.dirname(picked);
     try { if (fs.readdirSync(picked).some(n => isSpace(path.join(picked, n)))) return picked; } catch (e) {}
     const child = path.join(picked, ROOT_NAME);
     return child;
   }
-  // The ClearStage folder the app was installed from (written by the installer).
   static installSource(execDir, appDir) {
     const f = path.join(execDir, 'install-source.txt');
     try { const p = fs.readFileSync(f, 'utf8').trim(); if (p && fs.existsSync(p)) return p; } catch (e) {}
     const dev = path.dirname(appDir); return fs.existsSync(path.join(dev, 'Install ClearStage.bat')) ? dev : null;
   }
 
-  // ---------- folder names ----------
-  // A workspace's folder is named after it ("Main hall"), so people can tell them apart in Explorer.
   static safeName(name, id) {
     const n = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/[. ]+$/, '').trim().slice(0, 60);
     return n && !/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? n : id;
   }
-  // Find the folder holding a workspace (by the id inside it, whatever the folder is called).
-  // A workspace added from an invite can live in its own folder (just that folder shared in OneDrive),
-  // outside this PC's shared folder.
   ownDir(id) { const w = (this.cfg().workspaces || {})[id]; return (w && w.dir) || null; }
   ownDirs() { return Object.values(this.cfg().workspaces || {}).map(w => w && w.dir).filter(Boolean); }
   dirOf(id) {
@@ -98,7 +68,6 @@ class Shared {
     if (!this._dirs[id] && this.joined().includes(id)) for (const d of moved) { const f = this.followWsMove(id, d); if (f) return f; }
     return this._dirs[id] || null;
   }
-  // A workspace folder that was moved somewhere else leaves a note behind: follow it.
   followWsMove(id, oldDir) {
     const m = readJSON(path.join(oldDir, MOVED), null); if (!m || m.id !== id) return null;
     const to = [m.rel && path.resolve(oldDir, m.rel), m.movedTo].filter(Boolean).find(d => readJSON(path.join(d, 'workspace.json'), {}).id === id);
@@ -110,7 +79,6 @@ class Shared {
     this.log('workspace folder moved', oldDir, '->', to);
     return to;
   }
-  // Move one shared workspace's folder: into `dest` (a folder you pick) or back into the shared folder (dest = null).
   async moveWs(id, dest) {
     const from = this.dirOf(id); if (!from) throw new Error('That workspace isn’t shared');
     if (!this.canManage(id)) throw new Error('Only people who can edit can move it');
@@ -119,7 +87,7 @@ class Shared {
     if (path.resolve(path.dirname(from)) === path.resolve(base)) throw new Error('It’s already there');
     if (isInside(base, from)) throw new Error('Choose a folder outside the workspace’s own folder');
     const wsName = readJSON(path.join(from, 'workspace.json'), {}).name || 'Workspace';
-    const prev = path.join(base, Shared.safeName(wsName, id));         // moving back to where it was: reuse that folder
+    const prev = path.join(base, Shared.safeName(wsName, id));
     try { if (fs.readdirSync(prev).every(n => n === MOVED) && (readJSON(path.join(prev, MOVED), {}).id === id)) fs.rmSync(prev, { recursive: true, force: true }); } catch (e) {}
     const to = this.freeName(wsName, id, null, base);
     this.stop();
@@ -127,7 +95,6 @@ class Shared {
       await fsp.cp(from, to, { recursive: true, filter: s => path.basename(s) !== MOVED });
       if (countFiles(to) < countFiles(from)) throw new Error('Not everything copied, so it hasn’t moved');
     } catch (e) { try { fs.rmSync(to, { recursive: true, force: true }); } catch (x) {} this.start(); throw e; }
-    // Empty the old folder, leaving only a note saying where it went (so other PCs follow it)
     this.ownWriteAt = Date.now();
     for (const n of fs.readdirSync(from)) try { fs.rmSync(path.join(from, n), { recursive: true, force: true }); } catch (e) {}
     writeAtomic(path.join(from, MOVED), JSON.stringify({ id, movedTo: to, rel: path.relative(from, to), at: Date.now(), by: this.pcName() }, null, 1));
@@ -146,16 +113,14 @@ class Shared {
     }
     return path.join(root, id);
   }
-  // Keep the folder name in step with the workspace name (best effort: skipped if a file is in use).
   renameDir(id, name) {
-    const cur = this.dirOf(id); if (!cur || cur === this.ownDir(id)) return cur;   // never rename a folder someone else shared
+    const cur = this.dirOf(id); if (!cur || cur === this.ownDir(id)) return cur;
     if (path.basename(cur) === Shared.safeName(name, id)) return cur;
     const want = this.freeName(name, id, cur);
     if (want === cur) return cur;
     try { this.ownWriteAt = Date.now(); fs.renameSync(cur, want); this._dirs[id] = want; return want; } catch (e) { return cur; }
   }
 
-  // ---------- what's available / sharing / joining ----------
   available() {
     const root = this.root(), out = [];
     const dirs = [];
@@ -170,9 +135,6 @@ class Shared {
     }
     return out.sort((a, b) => a.name.localeCompare(b.name));
   }
-  // ---- Team folder ----
-  // A shared folder can be a team folder: every PC that uses it gets every workspace shared in it,
-  // with no invites. Good for one school or church team that shares one OneDrive/SharePoint folder.
   team(root = this.root()) { const t = root ? readJSON(path.join(root, TEAM), null) : null; return t && t.team ? t : null; }
   setTeam(on, name) {
     const root = this.root(); if (!root) throw new Error('Set up sharing first');
@@ -188,15 +150,12 @@ class Shared {
     for (const a of this.available()) {
       if (a.joined || hidden.includes(a.id) || this.roleOf(a.id) === 'removed') continue;
       const ws = readJSON(path.join(this.dirOf(a.id), 'workspace.json'), {});
-      if (ws.pinHash) continue;                                   // PIN-protected ones still need the PIN
+      if (ws.pinHash) continue;
       this.markJoined(a.id); n++; this.log('team: added', a.name);
     }
     return n;
   }
 
-  // ---- Who has access ----
-  // ClearStage keeps this list in the shared folder and every PC follows it: removed PCs stop syncing,
-  // view-only PCs receive changes but never send them. (Who can open the folder itself is up to OneDrive.)
   accessOf(id, dir) { const d = dir || this.dirOf(id); const a = d ? readJSON(path.join(d, 'access.json'), {}) : {}; return { people: a.people || {}, invites: a.invites || [], removed: a.removed || {} }; }
   saveAccess(id, a, dir) { const d = dir || this.dirOf(id); if (!d) throw new Error('That shared workspace can’t be found'); this.ownWriteAt = Date.now(); writeAtomic(path.join(d, 'access.json'), JSON.stringify(a, null, 1)); }
   roleOf(id, pc = this.pcId()) {
@@ -205,7 +164,7 @@ class Shared {
     const a = this.accessOf(id), ws = readJSON(path.join(d, 'workspace.json'), {});
     if (a.removed[pc]) return 'removed';
     if (ws.ownerPc === pc) return 'owner';
-    if (!ws.ownerPc && pc === this.pcId() && ws.sharedBy && ws.sharedBy === this.pcName()) return 'owner';   // shared before owners were recorded
+    if (!ws.ownerPc && pc === this.pcId() && ws.sharedBy && ws.sharedBy === this.pcName()) return 'owner';
     return (a.people[pc] && a.people[pc].role) || 'edit';
   }
   canManage(id) { const r = this.roleOf(id); return r === 'owner' || r === 'edit'; }
@@ -232,7 +191,6 @@ class Shared {
     try { fs.unlinkSync(path.join(this.dirOf(id), 'pcs', pc + '.json')); } catch (e) {}
     this.kick(300);
   }
-  // Hand the workspace to another PC (only the owner can), or claim it when no owner was ever recorded.
   setOwner(id, pc) {
     const d = this.dirOf(id); if (!d) throw new Error('That shared workspace can’t be found');
     const f = path.join(d, 'workspace.json'), ws = readJSON(f, null); if (!ws) throw new Error('That shared workspace can’t be read right now');
@@ -257,7 +215,6 @@ class Shared {
     const a = this.accessOf(id); a.invites = a.invites.filter(i => i.id !== inviteId); this.saveAccess(id, a);
   }
 
-  // `base`: put it in a folder of your choosing instead of the shared folder
   share(campus, pin, base) {
     const root = this.root(); if (!root && !base) throw new Error('Choose the shared folder first.');
     if (this.dirOf(campus.id)) throw new Error('This workspace is already shared.');
@@ -273,7 +230,7 @@ class Shared {
     return { ok: true };
   }
   join(id, pin, inviteId, ownDir) {
-    if (ownDir && this.root() && path.resolve(path.dirname(ownDir)).toLowerCase() === path.resolve(this.root()).toLowerCase()) ownDir = null;   // it's in this PC's shared folder anyway
+    if (ownDir && this.root() && path.resolve(path.dirname(ownDir)).toLowerCase() === path.resolve(this.root()).toLowerCase()) ownDir = null;
     const dir = ownDir || this.dirOf(id);
     const ws = dir && readJSON(path.join(dir, 'workspace.json'), null);
     if (!ws) throw new Error('That shared workspace can’t be found any more.');
@@ -290,14 +247,12 @@ class Shared {
   }
   leave(id) {
     const c = this.cfg(), w = Object.assign({}, c.workspaces); delete w[id];
-    const hidden = this.team() ? [...new Set([...(c.hidden || []), id])] : c.hidden;   // a team folder would add it straight back
+    const hidden = this.team() ? [...new Set([...(c.hidden || []), id])] : c.hidden;
     this.store.saveSettings({ shared: Object.assign({}, c, { workspaces: w }, hidden ? { hidden } : {}) });
     const st = readJSON(this.stateFile(), {}); delete st[id]; writeAtomic(this.stateFile(), JSON.stringify(st));
     const d = this.dirOf(id); if (d) { try { fs.unlinkSync(path.join(d, 'pcs', this.pcId() + '.json')); } catch (e) {} try { const a = this.accessOf(id, d); if (a.people[this.pcId()]) { delete a.people[this.pcId()]; this.saveAccess(id, a, d); } } catch (e) {} }
     this.publishStatus();
   }
-  // Stop sharing everywhere: removes the shared copy (each PC keeps its own copy as a local workspace).
-  // mode 'delete': other PCs delete it too; 'stop': they keep their own copy
   unshare(id, mode) {
     const d0 = this.dirOf(id), ws0 = d0 ? readJSON(path.join(d0, 'workspace.json'), {}) : {};
     if (ws0.ownerPc && ws0.ownerPc !== this.pcId()) throw new Error('Only the PC that shared it can remove it for everyone');
@@ -309,14 +264,10 @@ class Shared {
   }
   markJoined(id, dir) { const c = this.cfg(); this.store.saveSettings({ shared: Object.assign({}, c, { hidden: (c.hidden || []).filter(x => x !== id) }, { workspaces: Object.assign({}, c.workspaces, { [id]: Object.assign({ at: Date.now() }, dir ? { dir } : {}) }) }) }); }
   campusOf(ws) { const c = Object.assign({}, ws); for (const k of ['sharedBy', 'ownerPc', 'created', 'pinSalt', 'pinHash']) delete c[k]; return c; }
-  // Ask OneDrive to keep the shared files on this PC (so videos are never "cloud only" at showtime).
-  // OneDrive / SharePoint: "Always keep on this device" for the folder itself (so anything added later is
-  // downloaded straight away too) and everything already in it. Never left as online-only placeholders.
   pin(dir) { if (process.platform !== 'win32' || !dir) return; try { const cp = require('child_process'); cp.spawn('attrib.exe', ['+P', '-U', dir], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); cp.spawn('attrib.exe', ['+P', '-U', dir + '\\*', '/S', '/D'], { windowsHide: true, detached: true, stdio: 'ignore' }).unref(); } catch (e) {} }
 
   pinAll() { for (const d of new Set([this.root(), ...this.ownDirs()].filter(Boolean))) if (fs.existsSync(d)) this.pin(d); }
 
-  // ---------- scheduling ----------
   start() {
     clearInterval(this.timer); this.stopWatch();
     if (!this.active()) { this.status.state = 'off'; this.publishStatus(); return; }
@@ -327,7 +278,7 @@ class Shared {
       try {
         const w = fs.watch(d, { recursive: true }, (ev, name) => {
           if (!name || /\.tmp$|[\\/]?pcs[\\/]/.test(name)) return;
-          if (Date.now() - this.ownWriteAt < 2500) return;                  // our own writes
+          if (Date.now() - this.ownWriteAt < 2500) return;
           this.kick(600);
         });
         w.on('error', () => { try { w.close(); } catch (e) {} });
@@ -344,7 +295,6 @@ class Shared {
     clearTimeout(this.kickT);
     this.kickT = setTimeout(() => this.run(), delay === undefined ? 700 : delay);
   }
-  // Another PC moved the shared folder: it leaves moved.json behind, so follow it here too.
   followMove() {
     const root = this.root(); if (!root) return false;
     let m; try { m = JSON.parse(fs.readFileSync(path.join(root, MOVED), 'utf8')); } catch (e) { return false; }
@@ -354,7 +304,6 @@ class Shared {
     this.log('shared folder moved', root, '->', to);
     return true;
   }
-  // Copy the whole shared folder into `dest` and point every PC at the new place.
   async moveTo(dest) {
     const root = this.root(); if (!root || !fs.existsSync(root)) throw new Error('Can’t reach the shared folder');
     const to = path.join(dest, path.basename(root));
@@ -404,7 +353,7 @@ class Shared {
     return this.status;
   }
   publishStatus(light) {
-    if (light && this.status.spaces) { if (this.onStatus) this.onStatus(this.status); return; }   // progress ticks: skip re-reading the folders
+    if (light && this.status.spaces) { if (this.onStatus) this.onStatus(this.status); return; }
     const spaces = {};
     try { for (const a of this.available()) if (a.joined) spaces[a.id] = { name: a.name, pcs: a.pcs, role: this.roleOf(a.id) }; } catch (e) {}
     this.status.spaces = spaces; this.status.pcName = this.pcName(); this.status.root = this.root();
@@ -412,9 +361,6 @@ class Shared {
     if (this.onStatus) this.onStatus(this.status);
   }
 
-  // ---------- the actual sync for one workspace ----------
-  // Only things that clearly belong to this workspace are shared. Content from local workspaces, and
-  // items set to "every workspace on this PC", never leave the PC.
   localItems(wsId, all) {
     const { library, docs, playlists } = all;
     const items = {};
@@ -449,7 +395,7 @@ class Shared {
     const items = {};
     for (const k of KINDS) {
       let names = []; try { names = fs.readdirSync(path.join(dir, k)); } catch (e) {}
-      for (const n of names) { if (!ID_RE.test(n)) continue; const o = readJSON(path.join(dir, k, n), undefined); if (o === undefined) { items[k + '/' + n.slice(0, -5)] = { __unreadable: true }; continue; } if (o && o.id && o.id !== n.slice(0, -5)) continue;   // a OneDrive conflict copy ("id-PCNAME.json"): never treat it as a real item
+      for (const n of names) { if (!ID_RE.test(n)) continue; const o = readJSON(path.join(dir, k, n), undefined); if (o === undefined) { items[k + '/' + n.slice(0, -5)] = { __unreadable: true }; continue; } if (o && o.id && o.id !== n.slice(0, -5)) continue;
         items[k + '/' + n.slice(0, -5)] = o; }
     }
     const ws = readJSON(path.join(dir, 'workspace.json'), null); if (ws) items['workspace'] = ws;
@@ -460,8 +406,6 @@ class Shared {
   async syncSpace(wsId) {
     const dir = this.dirOf(wsId);
     if (!dir) {
-      // Only act when the PC that shared it left a note saying it ended it. A folder that's just missing
-      // (OneDrive busy, a drive not connected, a shortcut removed) never deletes anything here.
       const ended = wsId !== LIB && this.root() ? readJSON(path.join(this.root(), ENDED), {})[wsId] : null;
       if (ended && (ended.mode === 'delete' || ended.mode === 'stop') && this.joined().includes(wsId)) {
         this.leave(wsId); this.log('shared workspace ended by its owner', wsId, ended.mode);
@@ -471,7 +415,7 @@ class Shared {
     }
     if (this.unreachable) delete this.unreachable[wsId];
     const role = this.roleOf(wsId), canEdit = role !== 'view';
-    if (role === 'removed') {               // removed by someone who manages it: keep this PC's copy, stop syncing
+    if (role === 'removed') {
       const name = readJSON(path.join(dir, 'workspace.json'), {}).name;
       this.leave(wsId); this.log('removed from shared workspace', wsId);
       if (this.onRemoved) this.onRemoved({ id: wsId, name });
@@ -488,27 +432,21 @@ class Shared {
     const localTomb = key => { const [k, id] = key.split('/'); return tombL[k + '/' + id + '.json'] || (k === 'folders' || k === 'themes' ? tombL[key] : 0); };
 
     for (const key of keys) {
-      if (R[key] && R[key].__unreadable) continue;                       // half-downloaded: try again next time
+      if (R[key] && R[key].__unreadable) continue;
       const kind = key === 'workspace' ? 'workspace' : key.split('/')[0];
       let lo = L[key], ro = R[key];
-      // Already on this PC but not counted for this workspace (e.g. an item used by another workspace's playlist): compare with it, don't copy it again every round
       if (!lo && ro && (kind === 'docs' || kind === 'playlists')) { const own = (kind === 'docs' ? all.docs : all.playlists)[key.split('/')[1]]; if (own) lo = own; }
       if (kind === 'workspace' && ro) ro = this.campusOf(ro);
       const lh = hashOf(lo), rh = hashOf(ro), last = st.items[key] || {};
       if (lh === rh) { if (lh) st.items[key] = { l: lh, r: rh }; else delete st.items[key]; continue; }
       const lChanged = lh !== (last.l || ''), rChanged = rh !== (last.r || '');
-      // Deleted on this PC? (A deletion always wins: it's only undone by restoring from the Recycle bin,
-      // which clears the mark. Edits another PC made to a deleted playlist go to the bin there, not back here.)
-      // ...unless someone restored it from their Recycle bin after it was deleted here: then it comes back everywhere
       if (!lo && localTomb(key) && ro && (ro.restoredAt || 0) > localTomb(key)) { this.store.untombstone(key.split('/')[0] + '/' + key.split('/')[1] + '.json'); this.applyLocal(kind, ro, patch); got++; st.items[key] = { l: rh, r: rh }; continue; }
       if (!lo && localTomb(key) && kind !== 'workspace' && (last.l || kind === 'playlists' || (ro && (ro.modified || 0) <= localTomb(key)))) {
-        if (!canEdit) { if (ro) { this.applyLocal(kind, ro, patch); got++; st.items[key] = { l: rh, r: rh }; } else delete st.items[key]; continue; }   // view only: put it back
-        // Remove it from the shared folder too, unless another PC changed it after it was deleted here
+        if (!canEdit) { if (ro) { this.applyLocal(kind, ro, patch); got++; st.items[key] = { l: rh, r: rh }; } else delete st.items[key]; continue; }
         if (ro && (kind === 'playlists' || !rChanged || (ro.modified || 0) <= localTomb(key))) { this.log('sync: deleted here, removing from the shared folder', wsId, key, ro.name); this.ownWriteAt = Date.now(); try { fs.unlinkSync(this.remoteFile(dir, key)); } catch (e) {} tombR[key] = Date.now(); tombChanged = true; sent++; }
         delete st.items[key]; continue;
       }
-      // Deleted on another PC?
-      const restoredHere = lo && kind === 'playlists' && (lo.restoredAt || 0) > (tombR[key] || 0);   // restored after it was deleted elsewhere: send it back
+      const restoredHere = lo && kind === 'playlists' && (lo.restoredAt || 0) > (tombR[key] || 0);
       if (!ro && tombR[key] && kind !== 'workspace' && !restoredHere && (last.r || kind === 'playlists')) {
         if (lo && (!lChanged || kind === 'playlists')) { this.log('sync: removed here (deleted on another PC)', wsId, key, lo.name); this.removeLocal(kind, lo, patch); got++; }
         delete st.items[key]; continue;
@@ -518,18 +456,17 @@ class Shared {
       else if (ro && !lo) push = false;
       else if (lChanged && !rChanged) push = true;
       else if (rChanged && !lChanged) {
-        // OneDrive / SharePoint sometimes put back an older copy of a file. Never let an older copy replace newer work here.
         const older = lo && (kind === 'playlists' || kind === 'docs') && (ro.modified || 0) < (lo.modified || 0);
         if (older) this.log('sync: shared copy is older than this PC’s, keeping mine', wsId, key, lo.name, 'theirs', ro.modified, 'mine', lo.modified);
         push = !!older;
       }
-      else {                                                               // both changed: newer wins, the other goes to the bin
+      else {
         push = (lo.modified || 0) >= (ro.modified || 0);
         this.log('sync: both PCs changed', wsId, key, push ? 'keeping mine' : 'keeping theirs');
         const loser = push ? ro : lo;
         if (kind === 'docs' || kind === 'playlists') this.store.binPut(kind === 'docs' ? 'item' : 'playlist', loser, (loser.name || 'Item') + ' (the other version)');
       }
-      if (push && !canEdit) { if (!ro) continue; push = false; }        // view only: never send, take theirs
+      if (push && !canEdit) { if (!ro) continue; push = false; }
       if (push && lo) {
         this.ownWriteAt = Date.now();
         if (kind === 'workspace') { const cur = readJSON(path.join(dir, 'workspace.json'), {}); writeAtomic(path.join(dir, 'workspace.json'), JSON.stringify(Object.assign({}, cur, lo), null, 1)); }
@@ -544,7 +481,6 @@ class Shared {
       if (push) st.items[key] = { l: lh, r: lh };
     }
 
-    // Library records (folders, themes, the workspace) are merged into library.json in one go.
     if (patch.folders.length || patch.themes.length || patch.campuses.length || patch.removeFolders.length) {
       const libFile = this.store.p('library.json'), lib = readJSON(libFile, all.library);
       const upsert = (arr, o) => { const i = arr.findIndex(x => x.id === o.id); if (i >= 0) arr[i] = Object.assign({}, arr[i], o); else arr.push(o); };
@@ -553,7 +489,6 @@ class Shared {
       lib.folders = lib.folders.filter(f => !patch.removeFolders.includes(f.id));
       this.store.saveLibrary(lib);
     }
-    // Media: anything referenced on one side and missing on the other.
     const mediaDir = this.store.p('media'), rMedia = path.join(dir, 'media');
     fs.mkdirSync(rMedia, { recursive: true });
     const haveL = new Set(fs.readdirSync(mediaDir)), haveR = new Set(fs.readdirSync(rMedia));
@@ -561,24 +496,19 @@ class Shared {
     const wsName = wsId === LIB ? 'Library' : (readJSON(path.join(dir, 'workspace.json'), {}).name || 'Workspace');
     const up = canEdit ? [...refs(Object.values(L))].filter(f => haveL.has(f) && !haveR.has(f)) : [];
     const down = [...refs(Object.values(R))].filter(f => haveR.has(f) && !haveL.has(f));
-    // Copying pictures and videos happens in the background, so a big video never holds up
-    // playlists and slides syncing.
     this.queueMedia('up', wsId, wsName, up.map(f => [path.join(mediaDir, f), path.join(rMedia, f)]));
     this.queueMedia('down', wsId, wsName, down.map(f => [path.join(rMedia, f), path.join(mediaDir, f)]));
     const newMedia = false;
 
     if (tombChanged) { this.ownWriteAt = Date.now(); writeAtomic(path.join(dir, 'deleted.json'), JSON.stringify(tombR)); }
     stAll[wsId] = st; writeAtomic(this.stateFile(), JSON.stringify(stAll));
-    // Say hello (at most once a minute, so the folder isn't constantly changing)
     if (!this.seenAt[wsId] || Date.now() - this.seenAt[wsId] > 60000) { try { this.seenAt[wsId] = Date.now(); this.ownWriteAt = Date.now(); writeAtomic(path.join(dir, 'pcs', this.pcId() + '.json'), JSON.stringify({ name: this.pcName(), seen: Date.now(), version: this.version })); } catch (e) {} }
-    // Name the folder after the workspace (uses the agreed name, after this sync)
     if (wsId !== LIB && canEdit) this.renameDir(wsId, readJSON(path.join(dir, 'workspace.json'), {}).name);
     if (newMedia) patch.media = true;
     if (Object.values(patch).some(v => v === true || (Array.isArray(v) && v.length))) this.onApply && this.onApply(patch);
     return { sent, got };
   }
   applyLocal(kind, o, patch) {
-    // A change saved on this PC while this sync was running is newer: keep it (it's sent next round)
     if (kind === 'docs' || kind === 'playlists') { const cur = readJSON(this.store.p(kind, o.id + '.json'), null); if (cur && (cur.modified || 0) > (o.modified || 0)) return; }
     if (kind === 'docs') { writeAtomic(this.store.p('docs', o.id + '.json'), JSON.stringify(o)); patch.docs.push(o); }
     else if (kind === 'playlists') { writeAtomic(this.store.p('playlists', o.id + '.json'), JSON.stringify(o)); patch.playlists.push(o); }
@@ -621,7 +551,6 @@ class Shared {
       }
     } finally { this.mqBusy = false; }
   }
-  // Copy media files, telling the app how far along it is (so a big download isn't a mystery).
   async transfer(dir, wsId, name, pairs, onDone) {
     if (!pairs.length) return;
     const size = f => { try { return fs.statSync(f).size; } catch (e) { return 0; } };
@@ -642,9 +571,7 @@ class Shared {
   }
 }
 
-// ---------- Finding a shared folder, for people who don't know where theirs is ----------
 const NEW_ROOT = 'ClearStage Shared workspaces';
-// Where synced cloud folders live on this PC: OneDrive (work/school and personal) and SharePoint libraries.
 function cloudBases() {
   const os = require('os'), env = process.env, out = [];
   const add = (p, label, kind) => { if (p && fs.existsSync(p) && !out.some(o => o.path.toLowerCase() === p.toLowerCase())) out.push({ path: p, label, kind }); };
@@ -652,12 +579,11 @@ function cloudBases() {
     const p = env[k]; if (!p) continue;
     const b = path.basename(p), org = b.replace(/^OneDrive\s*-\s*/i, '');
     add(p, org && org !== b ? 'OneDrive – ' + org : 'OneDrive', 'onedrive');
-    if (org && org !== b) add(path.join(os.homedir(), org), org + ' (SharePoint and Teams)', 'sharepoint');   // synced SharePoint/Teams libraries
+    if (org && org !== b) add(path.join(os.homedir(), org), org + ' (SharePoint and Teams)', 'sharepoint');
   }
   return out;
 }
 const sameOrInside = (p, base) => { const a = path.resolve(p).toLowerCase(), b = path.resolve(base).toLowerCase(); return a === b || a.startsWith(b + path.sep); };
-// What kind of place a folder is, so the app can say how to share it.
 function kindOf(root, installSource) {
   if (!root) return { kind: 'none' };
   if (installSource && sameOrInside(root, installSource)) {
@@ -671,7 +597,6 @@ function kindOf(root, installSource) {
   if (drive && sys && drive.toUpperCase() !== sys.toUpperCase()) return { kind: 'network', label: 'Drive ' + drive.toUpperCase() + ':' };
   return { kind: 'local', label: 'Only on this PC' };
 }
-// Look through OneDrive / SharePoint / the install folder for shared-workspace folders (quick, limited search).
 async function findRoots(extraDirs, budgetMs = 2500) {
   const t0 = Date.now(), found = new Map(), seen = new Set();
   const SKIP = /^(\.|~|node_modules$|\$recycle|appdata$|windows$|program files|library backups$|user backups$)/i;

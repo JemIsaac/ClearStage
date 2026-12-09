@@ -1,15 +1,3 @@
-// Persistent storage: everything lives as small JSON files inside one data folder,
-// so a crash can never corrupt more than one item and syncing is file-by-file.
-//
-//   <data>/library.json        folders, themes, logo, CCLI licence (shared between PCs)
-//   <data>/docs/<id>.json      presentations, songs, media items, wheels...
-//   <data>/playlists/<id>.json playlists
-//   <data>/media/<hash>.<ext>  every imported file (copied in, never linked)
-//   <data>/thumbs/<id>.png     generated thumbnails
-//   <data>/backups/            older versions kept when sync overwrites
-//
-// Machine-only settings (output display, keys, remote port) live in the app's
-// userData folder so the two PCs can sync content without fighting over screens.
 const fs = require('fs');
 const path = require('path');
 
@@ -23,13 +11,11 @@ function readJSON(file, fallback) {
   try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; }
 }
 
-// The Backgrounds folder that comes with ClearStage: made once, then it's a normal folder
-// (rename it, lock it or delete it - it isn't forced back).
 const BG_FOLDER = 'folder-backgrounds', BG_NAME = 'Backgrounds', BG_STOCK = 'folder-bg-stock', BG_STOCK_NAME = 'STOCK', BG_PHOTOS = 'folder-bg-stock-photos', BG_VIDEOS = 'folder-bg-stock-videos';
 
 const DEFAULT_LIBRARY = () => ({
-  folders: [],   // a fresh install starts with an empty library
-  templates: [], // and no playlist templates
+  folders: [],
+  templates: [],
   themes: [
     {
       id: 'theme-arden', name: 'Standard',
@@ -38,7 +24,6 @@ const DEFAULT_LIBRARY = () => ({
       box: { x: 120, y: 140, w: 1680, h: 800 }
     },
     {
-      // Song lyrics: big, bold, centred in the middle of the screen, easy to read from the back
       id: 'theme-lyrics', name: 'Lyrics',
       background: { color: '#000000' },
       text: { font: 'Segoe UI', size: 80, color: '#ffffff', bold: true, align: 'center', valign: 'middle', shadow: true, lineHeight: 1.3 },
@@ -60,29 +45,27 @@ const DEFAULT_LIBRARY = () => ({
   defaultThemeId: 'theme-arden',
   songThemeId: 'theme-lyrics',
   scriptureThemeId: 'theme-scripture',
-  // "Workspaces" in the app (stored as campuses for compatibility). Each has its own playlists, logo and screen.
-  campuses: [], // a fresh install starts with no workspaces; the home screen asks you to make one
-  // Plugins installed / turned off (see ui/js/plugins.js).
+  campuses: [],
   plugins: { installed: ['wheel'], disabled: [] },
-  logo: null,              // media file name inside media/ (null = built-in crest placeholder)
+  logo: null,
   ccliLicence: '',
   modified: 0
 });
 
 const DEFAULT_SETTINGS = () => ({
-  dataDir: null,           // null = <userData>/Data
+  dataDir: null,
   outputDisplayId: null,
   outputWindowed: false,
-  transition: { type: 'cut' }, // instant by default; choose a dissolve in Settings or per item
+  transition: { type: 'cut' },
   importDefaults: { pptxMode: 'exact', imageSeconds: 0, videoLoop: false, scale: 'fit', audioEnd: 'stop' },
-  keymap: null,            // null = defaults (see shared/keys.js)
+  keymap: null,
   remote: { enabled: true, port: 8765, pin: '' },
   bible: { translation: 'KJV', esvKey: '', apiBibleKey: '', apiBibleIds: {} },
   mask: { top: 0, right: 0, bottom: 0, left: 0, radius: 0 },
   advanced: false,
   uiScale: 1,
-  campus: null,            // last campus chosen on the home screen
-  campusSettings: {},      // per campus: { outputDisplayId }
+  campus: null,
+  campusSettings: {},
   gridSize: 220
 });
 
@@ -90,7 +73,7 @@ class Store {
   constructor(userDataDir) {
     this.userDataDir = userDataDir;
     this.settingsFile = path.join(userDataDir, 'settings.json');
-    this.fresh = !fs.existsSync(this.settingsFile);      // first time ClearStage has run on this PC (for this user)
+    this.fresh = !fs.existsSync(this.settingsFile);
     this.settings = Object.assign(DEFAULT_SETTINGS(), readJSON(this.settingsFile, {}));
     this.dataDir = this.settings.dataDir || path.join(userDataDir, 'Data');
     this.ensureDirs();
@@ -102,8 +85,6 @@ class Store {
 
   loadAll() {
     const library = Object.assign(DEFAULT_LIBRARY(), readJSON(this.p('library.json'), {}));
-    // Older installs: the song theme used to sit at the bottom. If it's still that untouched default,
-    // switch it to centred lyrics and keep the old look as its own "Lower third" theme.
     const ly = (library.themes || []).find(t => t.id === 'theme-lyrics');
     if (ly && ly.name === 'Lyrics – Lower' && ly.text && ly.text.valign === 'bottom' && ly.box && ly.box.y === 560 && ly.box.h === 440) {
       const d = DEFAULT_LIBRARY().themes;
@@ -129,8 +110,6 @@ class Store {
     return { library, docs, playlists, settings: this.settings, dataDir: this.dataDir };
   }
   saveLibrary(lib) {
-    // Folders and themes that were removed get a tombstone, so Shared workspaces delete them on the
-    // other PCs too (instead of copying them back here as if they were new).
     const old = readJSON(this.p('library.json'), null);
     if (old) {
       const gone = [];
@@ -148,8 +127,6 @@ class Store {
     if (d && !noBin) this.binPut('item', d, d.name);
     this.tombstone('docs/' + id + '.json'); try { fs.unlinkSync(this.p('docs', id + '.json')); } catch (e) {}
   }
-  // A deleted playlist stays deleted: a late save (from another window, a sync, a stale copy) can't bring it back.
-  // Restoring it from the Recycle bin clears the mark first.
   savePlaylist(pl, opts) {
     const rel = 'playlists/' + pl.id + '.json';
     if (opts && opts.restore) this.untombstone(rel);
@@ -176,7 +153,6 @@ class Store {
     const t = readJSON(f, {}); t[rel] = Date.now();
     writeAtomic(f, JSON.stringify(t));
   }
-  // ---- Recycle bin: anything deleted is kept for 30 days and can be restored ----
   binDir() { const d = path.join(this.dataDir, 'bin'); fs.mkdirSync(d, { recursive: true }); return d; }
   binPut(kind, data, label) {
     const id = kind + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
@@ -204,11 +180,10 @@ class Store {
     for (const it of this.binList()) if (!olderThanDays || it.deletedAt < cutoff) this.binDelete(it.id);
   }
 
-  // ---- Automatic backups (content only; media files are never deleted so don't need copying) ----
   backup(label) {
     const stamp = new Date().toISOString().slice(0, 10);
     const dir = path.join(this.dataDir, 'backups', (label || 'auto') + '-' + stamp + (label ? '-' + Date.now().toString(36) : ''));
-    if (!label && fs.existsSync(dir)) return dir; // one automatic backup per day
+    if (!label && fs.existsSync(dir)) return dir;
     fs.mkdirSync(path.join(dir, 'docs'), { recursive: true });
     fs.mkdirSync(path.join(dir, 'playlists'), { recursive: true });
     const cp = rel => { try { fs.copyFileSync(this.p(rel), path.join(dir, rel)); } catch (e) {} };
@@ -216,13 +191,11 @@ class Store {
     for (const f of fs.readdirSync(this.p('docs'))) cp('docs/' + f);
     for (const f of fs.readdirSync(this.p('playlists'))) cp('playlists/' + f);
     try { fs.copyFileSync(this.settingsFile, path.join(dir, 'settings.json')); } catch (e) {}
-    // keep the 14 most recent automatic backups
     const autos = fs.readdirSync(path.join(this.dataDir, 'backups')).filter(n => n.startsWith('auto-')).sort();
     for (const old of autos.slice(0, Math.max(0, autos.length - 14))) { try { fs.rmSync(path.join(this.dataDir, 'backups', old), { recursive: true, force: true }); } catch (e) {} }
     return dir;
   }
 
-  // Session file for crash recovery.
   saveSession(s) { try { writeAtomic(path.join(this.userDataDir, 'session.json'), JSON.stringify(s)); } catch (e) {} }
   loadSession() { return readJSON(path.join(this.userDataDir, 'session.json'), null); }
 }

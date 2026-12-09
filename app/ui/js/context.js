@@ -1,15 +1,10 @@
-// Right-click menus for empty space: the Library, the playlist and the slide area.
-// The same actions are also on the ＋ Add / ⋯ buttons, keyboard shortcuts and drag and drop,
-// so there's always more than one way to do something.
 (function () {
   const { h, menu, ask, toast } = UI;
   const M = BPModel;
   const C = window.ContextMenus = {};
   const clipText = () => Select.clip ? ' (' + Select.clipLabel() + ')' : '';
 
-  // ---------- Library ----------
   C.newFolder = async () => {
-    // Made straight away as "NEW FOLDER", then named right there in the list (no pop-up)
     let n = 1, name; do { name = 'NEW FOLDER' + (n > 1 ? ' ' + n : ''); n++; } while (S.library.folders.some(x => x.name === name));
     const f = { id: M.uid('f'), name };
     S.library.folders.push(f); S.saveLibrary(); Library.open[f.id] = true; Library.render();
@@ -49,18 +44,16 @@
     { label: 'Collapse all', onClick: () => { Library.open = {}; Library.render(); } }
   ]);
 
-  // ---------- Playlist (the list of presentations) ----------
   const ensurePl = () => S.playlist() || Playlist.create(S.defaultPlaylistName(), []);
   C.addToEnd = async (type, rename) => {
     const pl = ensurePl();
     let e;
-    // One kind of marker: type a name for a section heading, leave it blank for a divider line
     const v = await ask('Heading', '', { placeholder: 'e.g. Welcome, Worship, Notices · leave blank for a divider line', ok: 'Add' }); if (v === null) return;
     e = v.trim() ? S.newEntry('header', { name: v.trim() }) : S.newEntry('separator');
     const sel = S.selEntryId && pl.entries.findIndex(x => x.id === S.selEntryId);
     const at = rename === 'here' && sel >= 0 ? sel + 1 : pl.entries.length;
     pl.entries.splice(at, 0, e); S.savePlaylist(pl); S.emit('playlist'); S.emit('grid');
-    if (e.type === 'header') Playlist.setMark(e, e.name);   // auto-correct typos
+    if (e.type === 'header') Playlist.setMark(e, e.name);
   };
   C.importToPlaylist = async () => {
     const p = await bp.call('dialog:open'); if (!p.length) return;
@@ -81,7 +74,6 @@
     ]);
   };
 
-  // ---------- Slide area ----------
   const isVisual = d => d && d.type === 'media' && (d.kind === 'image' || d.kind === 'video');
   C.addFilesAsSlides = async doc => {
     const p = await bp.call('dialog:open', { filters: [{ name: 'Photos and videos', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p.length) return;

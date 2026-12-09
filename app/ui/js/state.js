@@ -1,4 +1,3 @@
-// App state + persistence. Everything the operator shows comes from S.
 (function () {
   const M = window.BPModel;
   const listeners = {};
@@ -6,13 +5,11 @@
   const S = window.S = {
     library: null, docs: {}, playlists: {}, settings: {}, dataDir: '', mediaBase: '', thumbsBase: '',
     campus: null, playlistId: null, selEntryId: null,
-    live: null,                // { entryId, docId, slideIndex }
+    live: null,
     layers: { slide: null, media: null, audio: null, logo: false, black: false, test: null },
-    status: {},                // playback info from the output
+    status: {},
     outputOpen: false, displays: [], remote: {},
     on(ev, fn) { (listeners[ev] = listeners[ev] || []).push(fn); },
-    // While something is being dragged, list re-draws wait until the drop - redrawing the list a drag
-    // started from cancels the drag in Chromium (sync, remote and media status can all trigger redraws).
     emit(ev, d) {
       if (S.dragging && DEFER.includes(ev)) { if (!S.pending.includes(ev)) S.pending.push(ev); return; }
       for (const fn of listeners[ev] || []) try { fn(d); } catch (e) { console.error(e); if (window.bp) bp.call('log:renderer', 'emit ' + ev + ': ' + (e.stack || e.message)).catch(() => {}); }
@@ -20,7 +17,6 @@
     dragging: false, pending: [],
   };
 
-  // ---- Persistence (debounced per object) ----
   const timers = {};
   const pendingFns = {};
   S.pendingSave = key => !!timers[key];
@@ -36,22 +32,16 @@
     if (r && r.moved && r.data) { S.load(r.data); S.emit('reload'); }
     return r;
   };
-  // Save anything still waiting (used before the app closes).
   S.flush = async () => { const jobs = []; for (const k in timers) { clearTimeout(timers[k]); delete timers[k]; const fn = pendingFns[k]; delete pendingFns[k]; if (fn) jobs.push(Promise.resolve().then(fn).catch(() => {})); } await Promise.all(jobs); return true; };
-  S.goneDocs = new Set();     // items deleted on this PC or by sync: playlist rows pointing at them get tidied away
+  S.goneDocs = new Set();
   S.deleteDoc = (id, noBin) => { History.track('d', id, null); delete S.docs[id]; S.goneDocs.add(id); bp.call('delete:doc', id, !!noBin); };
-  // Drop playlist rows whose item was deleted (they'd otherwise show as a crossed-out "Missing item").
   S.pruneGone = () => {
     for (const pl of Object.values(S.playlists)) {
       const keep = pl.entries.filter(e => e.type !== 'doc' || S.docs[e.docId] || !S.goneDocs.has(e.docId));
       if (keep.length !== pl.entries.length) { bp.call('log', 'tidied deleted items from playlist', pl.name, pl.entries.length - keep.length); pl.entries = keep; bp.call('save:playlist', pl); }
     }
   };
-  // ---- Each workspace has its own library; items and folders can be shared with others ----
-  // workspaces: undefined (older content: everywhere) | '*' (every workspace, incl. new ones) | [ids]
-  // For now every Library item and folder shows in every workspace (Settings › Workspaces can turn this off)
   S.inWs = (w, ws = S.campus) => (S.settings && S.settings.libraryEverywhere !== false) || w === undefined || w === null || w === '*' || (Array.isArray(w) && w.includes(ws));
-  // Real folders only (not headings / dividers); a folder inside a hidden one is hidden too
   const folderShown = (f, depth) => { if (f.type || !S.inWs(f.workspaces)) return false; const p = f.parentId && depth < 20 && S.library.folders.find(x => x.id === f.parentId); return p ? folderShown(p, depth + 1) : true; };
   S.folderVisible = f => folderShown(f, 0);
   S.realFolders = () => S.library.folders.filter(f => !f.type);
@@ -60,7 +50,6 @@
     const f = d.folderId && S.library.folders.find(x => x.id === d.folderId);
     return f ? S.folderVisible(f) : true;
   };
-  // New library things belong to the workspace you're in (items in a folder follow the folder).
   S.stampWorkspace = obj => {
     if (!S.campus || obj.workspaces !== undefined) return;
     if (obj.scope === 'library' && !obj.folderId) obj.workspaces = [S.campus];
@@ -68,9 +57,8 @@
   S.binPut = (kind, data, label) => bp.call('bin:put', kind, data, label);
   S.deletePlaylist = id => {
     const pl = S.playlists[id]; if (!pl) return;
-    S.cancelSave('p' + id);            // a save still waiting to happen must not write it back
-    (S.deletedPl = S.deletedPl || new Set()).add(id);   // and a copy arriving from sync mid-delete mustn't bring it back
-    // Items that only live in this playlist go into the recycle bin together with it.
+    S.cancelSave('p' + id);
+    (S.deletedPl = S.deletedPl || new Set()).add(id);
     const own = pl.entries.filter(e => e.type === 'doc').map(e => S.docs[e.docId]).filter(d => d && d.scope !== 'library' && !Object.values(S.playlists).some(p => p.id !== id && p.entries.some(x => x.docId === d.id)));
     bp.call('delete:playlistWithDocs', id, own);
     for (const d of own) S.deleteDoc(d.id, true);
@@ -83,20 +71,16 @@
     S.settings = data.settings || S.settings; S.dataDir = data.dataDir || S.dataDir;
     if (data.mediaBase) S.mediaBase = data.mediaBase;
     if (data.thumbsBase) S.thumbsBase = data.thumbsBase;
-    // Defaults added in later versions
     if (!S.library.templates) S.library.templates = [];
     if (!S.library.campuses) S.library.campuses = [];
-    // Games made before 0.60 drew their glow themselves; give them a Background layer instead so it can be removed
     for (const d of Object.values(S.docs)) for (const sl of (d && d.type === 'presentation' && d.slides) || []) {
       const els = sl.elements || [], g = els.find(e => e.kind === 'game' && e.backdrop !== false && !e.x && !e.y && e.w === M.W && e.h === M.H);
       if (!g || els.some(e => e.kind === 'backdrop')) continue;
       const bg = sl.background || {}, T = (window.BPGames && BPGames.TYPES[g.game]) || {};
       g.backdrop = false;
-      // Same look as before: over a photo or video the layer is just the glow (see-through)
       els.unshift(M.backdropLayer(bg.media ? null : (bg.color || T.bg || '#0b1f3a'), T.accent, true));
       if (!bg.media) sl.background = Object.assign({}, bg, { color: '#000000' });
     }
-    // Timers, clocks, pickers and wheels made before this also get their look as a separate, removable Background layer
     for (const d of Object.values(S.docs)) {
       if (!d || d.type !== 'presentation' || !['countdown', 'clock', 'stopwatch', 'picker', 'wheel'].includes(d.subtype)) continue;
       for (const sl of d.slides || []) {
@@ -110,7 +94,6 @@
     History.reset();
   };
 
-  // ---- Lookups ----
   S.mediaUrl = f => !f ? '' : /^(https?|file|data|blob):/.test(f) ? f : S.mediaBase + encodeURIComponent(f);
   S.thumbUrl = f => S.thumbsBase + encodeURIComponent(f);
   S.playlist = () => S.playlists[S.playlistId] || null;
@@ -119,10 +102,9 @@
   S.defaultTheme = which => S.theme(S.library[which || 'defaultThemeId']) || S.library.themes[0];
   S.entry = id => { const pl = S.playlist(); return pl ? pl.entries.find(e => e.id === id) : null; };
   S.slidesOf = doc => M.orderedSlides(doc);
-  S.wsOf = p => { const cs = S.library.campuses || []; return cs.some(c => c.id === p.campus) ? p.campus : (cs[0] && cs[0].id); }; // unknown workspace -> first one
+  S.wsOf = p => { const cs = S.library.campuses || []; return cs.some(c => c.id === p.campus) ? p.campus : (cs[0] && cs[0].id); };
   S.campusPlaylists = () => Object.values(S.playlists).filter(p => S.wsOf(p) === S.campus).sort((a, b) => (b.modified || 0) - (a.modified || 0));
 
-  // Flattened cue list for the current playlist: every slide of every item, in order.
   S.cues = () => {
     const pl = S.playlist(); if (!pl) return [];
     const out = [];
@@ -133,8 +115,6 @@
     }
     return out;
   };
-  // Entries in the same section (between headers) as the given entry.
-  // Headings and dividers both end the section above them; a divider is never inside a section.
   S.isBound = e => !!e && (e.type === 'header' || e.type === 'separator');
   S.sectionOf = entryId => {
     const pl = S.playlist(); if (!pl) return { header: null, entries: [] };
@@ -147,8 +127,6 @@
     for (let i = from; i < pl.entries.length; i++) { const e = pl.entries[i]; if (e.type === 'header' || e.type === 'separator') break; entries.push(e); }
     return { header, entries, startIndex: header ? start : -1 };
   };
-  // Move playlist rows so they sit before index `to` (counted before the move). A section header is
-  // treated like a folder: everything under it moves with it, and it lands between sections, never inside one.
   S.moveEntries = (pl, ids, to) => {
     const E = pl.entries, pick = new window.Set(); let header = false;
     for (const id of ids) {
@@ -159,7 +137,7 @@
     }
     if (!pick.size) return false;
     to = Math.max(0, Math.min(to, E.length));
-    if (header) while (to < E.length && !S.isBound(E[to])) to++;   // to the end of the section it was dropped in
+    if (header) while (to < E.length && !S.isBound(E[to])) to++;
     const ms = E.filter(x => pick.has(x));
     let before = 0; for (let k = 0; k < to; k++) if (pick.has(E[k])) before++;
     const rest = E.filter(x => !pick.has(x));
@@ -173,11 +151,9 @@
     S.savePlaylist(pl); return pl;
   };
 
-  // Insert docs into the current playlist. where: { afterEntryId } | { intoHeaderId } | { index }
   S.insertDocs = (docs, where) => {
     let pl = S.playlist();
     if (!pl) { pl = S.newPlaylist(defaultPlaylistName()); S.playlistId = pl.id; }
-    // Library items go in as independent copies (so changing one never changes the other), unless linked on purpose.
     if (!(where && where.linked)) docs = docs.map(d => d.scope === 'library' ? S.cloneDoc(d, { scope: 'playlist', folderId: null, fromLibrary: d.id }) : d);
     for (const d of docs) if (!S.docs[d.id] || d.scope !== 'library') S.saveDoc(d);
     const entries = docs.map(d => S.newEntry('doc', { docId: d.id }));
@@ -200,13 +176,11 @@
     S.emit('playlist'); S.emit('grid');
     return entries;
   };
-  // New playlists are just "New playlist" (then "New playlist 2" …), no date
   function defaultPlaylistName() {
     const taken = new Set(Object.values(S.playlists).filter(p => !S.campus || S.wsOf(p) === S.campus).map(p => p.name));
     let n = 'New playlist', k = 2; while (taken.has(n)) n = 'New playlist ' + k++;
     return n;
   }
-  // Tidy names ClearStage made earlier with a date in them ("Thu 3 Dec – Main hall", "Assembly – 3 Dec")
   S.tidyPlaylistNames = () => {
     if (S.settings.plNamesTidied) return;
     const D = '(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun)', M = '(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)';
@@ -225,12 +199,10 @@
     return n;
   };
   S.defaultPlaylistName = defaultPlaylistName;
-  // Collapsed headings (this PC only): their items are tucked away in the playlist list (the main area always shows everything)
   S.collapsed = (() => { try { return new window.Set(JSON.parse(localStorage.getItem('cs.collapsed') || '[]')); } catch (e) { return new window.Set(); } })();
   S.setCollapsed = (ids, on) => { for (const id of [].concat(ids)) on ? S.collapsed.add(id) : S.collapsed.delete(id); try { localStorage.setItem('cs.collapsed', JSON.stringify([...S.collapsed].slice(-500))); } catch (e) {} S.emit('playlist'); };
   S.toggleCollapsed = id => S.setCollapsed(id, !S.collapsed.has(id));
 
-  // ---- Linked wheels: copies of a wheel (or name picker) on different slides that share one set of names and results ----
   const WHEEL_SHARED = ['entries', 'removed', 'pending', 'removeAfterPick', 'colors', 'spinSeconds', 'sound', 'title', 'resultText', 'perName', 'style', 'font', 'textColor', 'lastWinner'];
   S.linkedWheels = link => { const out = []; if (!link) return out; for (const d of Object.values(S.docs)) for (const sl of d.slides || []) for (const e of sl.elements || []) if ((e.kind === 'wheel' || e.kind === 'picker') && e.link === link) out.push({ doc: d, el: e }); return out; };
   S.syncWheel = el => {
@@ -245,7 +217,6 @@
     return n;
   };
 
-  // Docs that only live in a playlist get deleted with it (library items never do).
   S.removeEntry = id => {
     try { const e0 = (S.playlist() || { entries: [] }).entries.find(e => e.id === id); bp.call('log', 'remove entry', id, e0 && e0.docId, new Error().stack.split('\n').slice(2, 5).join(' < ')); } catch (x) {}
     const pl = S.playlist(); if (!pl) return;
@@ -268,7 +239,6 @@
   };
 })();
 
-// Track drags across the whole window so redraws can wait (see S.emit).
 (function () {
 document.addEventListener('dragstart', () => { S.dragging = true; }, true);
 const endDrag = () => { if (!S.dragging) return; S.dragging = false; const evs = S.pending.splice(0); setTimeout(() => evs.forEach(ev => S.emit(ev)), 0); };
@@ -276,8 +246,6 @@ document.addEventListener('dragend', endDrag, true);
 document.addEventListener('drop', () => setTimeout(endDrag, 0), true);
 })();
 
-// ---- Undo / redo (Ctrl+Z / Ctrl+Shift+Z) for edits: anything saved or deleted. Not slide changes on screen. ----
-// Every save is compared with the last saved copy; changes made close together become one step.
 window.History = (function () {
   const H = { undo: [], redo: [], step: null, timer: null, quiet: 0, shadow: { d: {}, p: {}, lib: {} } };
   const MAX = 100;
@@ -347,14 +315,12 @@ window.History = (function () {
     const o = ops[0]; const v = o.before || o.after;
     try { const obj = JSON.parse(v); return obj && obj.name ? ' — ' + obj.name + (ops.length > 1 ? ' and ' + (ops.length - 1) + ' more' : '') : ''; } catch (e) { return ''; }
   }
-  // Each click or key press starts a new undo step (so separate actions undo separately).
   document.addEventListener('mousedown', close, true);
   document.addEventListener('keydown', e => { if (!(e.ctrlKey && (e.key === 'z' || e.key === 'Z' || e.key === 'y'))) close(); }, true);
   H.close = close;
   return H;
 })();
 
-// Remember the open playlist for each workspace, and save waiting changes whenever the window loses focus or closes.
 (function () {
   let lastSaved = null;
   S.on('playlist', () => {

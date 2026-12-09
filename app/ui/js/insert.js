@@ -1,4 +1,3 @@
-// ＋ Add menu, add-ons, and pickers for cameras and app windows.
 (function () {
   const { h, $, toast, ask, menu } = UI;
   const M = BPModel;
@@ -15,7 +14,6 @@
     return d;
   }
 
-  // Take a still of the chosen window for thumbnails (the output always shows it live).
   I.snapshot = async (sourceId, elId) => { try { return await bp.call('capture:snapshot', sourceId, elId || M.uid('e')); } catch (e) { return null; } };
   I.pickCapture = () => new Promise(async resolve => {
     let done = false;

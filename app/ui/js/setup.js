@@ -1,6 +1,3 @@
-// First-run setup: a short guided tour of the settings that make ClearStage yours.
-// Shown the first time it opens on a PC. "Set up later" (or ✕) closes it; a banner on the home
-// screen and Settings → General bring it back. Nothing is pointed at anyone's folders until you choose.
 (function () {
   const { h, $, toast } = UI;
   const Setup = window.Setup = {};
@@ -23,7 +20,7 @@
     back.classList.remove('show'); const b = back; back = null; setTimeout(() => b.remove(), 200);
     document.removeEventListener('keydown', onKey, true);
     if (later) { toast('No problem — finish setting up any time from the home screen or Settings → General'); }
-    if (window.Home && document.getElementById('app') && document.getElementById('app').hidden) Home.show();   // refresh the home screen if it's the one open
+    if (window.Home && document.getElementById('app') && document.getElementById('app').hidden) Home.show();
   };
   const onKey = e => {
     if (!back) return;
@@ -63,10 +60,9 @@
     await save({ setupNeeded: false, setupDone: Date.now() });
     Setup.close(false);
     toast('All set up');
-    if (!S.library.campuses.length && window.Home) Home.show();   // no workspace yet: the home screen makes the first one
+    if (!S.library.campuses.length && window.Home) Home.show();
   }
 
-  // ---------- small building blocks ----------
   const head = (title, sub) => [h('h2.setup-h', null, title), sub ? h('p.setup-sub', null, sub) : null];
   const row = (label, hint, ...ctrl) => h('div.setup-row', null, h('div.setup-label', null, h('strong', null, label), hint ? h('small', null, hint) : null), h('div.setup-ctrl', null, ...ctrl));
   const choice = (opts, cur, onPick) => {
@@ -174,7 +170,6 @@
     }
   };
 
-  // Home screen reminder while setup isn't finished
   Setup.banner = () => {
     if (!Setup.needed() || S.settings.setupBannerHidden) return null;
     const bar = h('div.setup-banner', null, h('span', null, UI.icon('sliders', 14)), h('span.grow', null, h('strong', null, 'Finish setting up'), ' — choose screens, sharing, backups and more for this PC.'),

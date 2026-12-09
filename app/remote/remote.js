@@ -1,15 +1,7 @@
-// ClearStage Remote: control the show from a phone, an iPad or another computer on the same network.
-// One app, three layouts:
-//   phone    one thing at a time: Live + Next always at the top, big Back / Next at the bottom, tabs to switch
-//   tablet   playlist / library / tools on the left, Live + Next and the slides on the right
-//   computer playlist and library | slides | Live, Next, notes and tools, with keyboard shortcuts
-// Every feature is in every layout; only where it sits changes.
 (function () {
   const $ = id => document.getElementById(id);
   const store = { get: k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch (e) {} } };
 
-  // ---------- which PC ----------
-  // One link, every PC: the page stays where it was opened and talks to the PC you pick (BASE). Each PC keeps its own PIN.
   let target = (() => { try { return JSON.parse(store.get('cs-target') || 'null'); } catch (e) { return null; } })();
   let BASE = target && target.url ? target.url.replace(/\/$/, '') : '';
   const pinKey = () => 'bp-pin' + (BASE ? ':' + BASE : '');
@@ -17,7 +9,6 @@
   let state = null, status = {}, es = null, pcName = '', online = false;
   const mediaUrl = f => /^(https?|data|blob):/.test(f) ? f : BASE + '/media/' + encodeURIComponent(f) + (pin ? '?pin=' + encodeURIComponent(pin) : '');
 
-  // ---------- helpers ----------
   function h(tag, attrs, ...kids) {
     let id = null; tag = tag.replace(/#([\w-]+)/, (m, x) => { id = x; return ''; });
     const [t, ...cls] = tag.split('.'); const el = document.createElement(t || 'div'); if (cls.length) el.className = cls.join(' '); if (id) el.id = id;
@@ -74,7 +65,6 @@
     });
   }
 
-  // ---------- snapshot helpers ----------
   const slidesOf = d => d && d.slides ? BPModel.orderedSlides(d) : [];
   const liveDoc = () => state && state.liveRef && state.docs[state.liveRef.docId];
   const liveSlide = () => { const d = liveDoc(); return d && d.type !== 'media' ? slidesOf(d)[state.liveRef.index] : null; };
@@ -92,7 +82,6 @@
   const renderThumb = (box, d, i) => BPRender.render(box, { slide: d.type === 'media' ? null : slidesOf(d)[i], doc: d.type === 'media' ? d : null }, { mediaUrl });
   const hasTools = () => !!(state && (liveGame() || state.wheel || (state.layers && (state.layers.audio || (state.layers.media && state.layers.media.kind === 'video'))) || state.hasTimer));
 
-  // ---------- layout ----------
   const MODES = {
     phone: { tabs: ['slides', 'playlist', 'library', 'tools', 'more'] },
     tablet: { tabs: ['playlist', 'library', 'tools', 'more'] },
@@ -106,7 +95,6 @@
     return w < 700 ? 'phone' : (w >= 1180 && !coarse) || w >= 1500 ? 'desktop' : 'tablet';
   }
 
-  // Parts that are built once and moved between places when the layout changes
   const panes = {};
   for (const k of ['slides', 'playlist', 'library', 'tools', 'more']) panes[k] = h('section.pane.pane-' + k, { 'data-pane': k });
   const stage = buildStage();
@@ -168,7 +156,6 @@
   }
   window.addEventListener('resize', () => layout());
 
-  // ---------- top bar ----------
   function buildTop() {
     const pcBtn = h('button.pcbtn', { onclick: showPCs, title: 'Change computer' }, h('span.dot#dot'), h('span.pcname#pcname', null, 'Connecting…'), ic('down', 14));
     const sel = h('select.plsel#plSel', { 'aria-label': 'Playlist', onchange: e => cmd('playlist', { id: e.target.value }) });
@@ -188,11 +175,9 @@
     }
   }
 
-  // ---------- stage: Live, Next, notes, quick buttons ----------
   function buildStage() {
     const live = h('div.scr.scr-live', null, h('div.pv#pv'), h('span.tag.live', null, 'LIVE'), h('div.badges#pvBadges'), h('div.pvprog#pvProg', { hidden: true }, h('i')));
     const next = h('div.scr.scr-next', null, h('div.pv#nx'), h('span.tag', null, 'NEXT'), h('div.nxname#nxName'));
-    // Swipe the live picture: left = next, right = back
     let sx = null, sy = 0;
     live.addEventListener('touchstart', e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; }, { passive: true });
     live.addEventListener('touchend', e => { if (sx == null) return; const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy; sx = null; if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) cmd(dx < 0 ? 'next' : 'prev'); }, { passive: true });
@@ -222,11 +207,9 @@
     if (L.overlay) b.append(h('span', null, 'OVERLAY'));
     if (L.audio) b.append(h('span', null, '♪ ' + L.audio.doc.name));
     paintProgress();
-    // Notes for this slide (and its section), so the person at the back knows what's coming
     const n = $('notes'), s = liveSlide(), sec = state.liveRef && state.liveRef.entryId ? sectionOf(state.liveRef.entryId) : null;
     const txt = [sec && sec.note ? sec.name + ': ' + sec.note : '', s && s.notes ? s.notes : ''].filter(Boolean).join('\n');
     n.hidden = !txt; n.innerHTML = ''; if (txt) n.append(ic('note', 15), h('span', null, txt));
-    // Quick buttons
     const Ly = state.layers || {}, q = $('quick'); q.innerHTML = '';
     q.append(
       h('button.qb' + (Ly.logo ? '.on' : ''), { onclick: () => cmd('logo'), title: 'Logo (L)' }, ic('logo', 17), h('span', null, 'Logo')),
@@ -243,7 +226,6 @@
       { label: 'Stop the music', icon: 'music', disabled: !L.audio, onClick: () => cmd('clear', { layer: 'audio' }) }
     ]);
   }
-  // What's playing (video or song) and how far through
   function playing() {
     const L = state && state.layers || {};
     if (L.media && L.media.kind === 'video' && status.media) return { layer: 'media', info: status.media, name: L.media.name };
@@ -263,7 +245,6 @@
     });
   }
 
-  // ---------- slides ----------
   const thumbCache = new Map();
   let lastSlidesKey = '', jumpTo = null;
   function renderSlides() {
@@ -304,7 +285,6 @@
     if (jumpTo) { const el = body.querySelector('[data-doc="' + jumpTo + '"]'); jumpTo = null; if (el) setTimeout(() => el.scrollIntoView({ block: 'start', behavior: 'smooth' }), 30); }
     else { const live = body.querySelector('.th.live'); if (live) setTimeout(() => live.scrollIntoView({ block: 'center' }), 60); }
   }
-  // Draw thumbnails only when they come into view (long playlists stay quick)
   const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => { for (const en of es) if (en.isIntersecting && en.target.__draw) { const f = en.target.__draw; en.target.__draw = null; io.unobserve(en.target); f(); } }, { rootMargin: '300px' }) : null;
   function lazyDraw(el, f) { if (!io) return requestAnimationFrame(f); el.__draw = f; io.observe(el); }
   let lastLiveKey = '';
@@ -322,7 +302,6 @@
   }
   const empty = (icon, title, sub) => h('div.empty', null, ic(icon, 30), h('b', null, title), sub ? h('span', null, sub) : null);
 
-  // ---------- playlist ----------
   function renderPlaylist() {
     const body = panes.playlist; body.innerHTML = '';
     const pl = state.playlist; if (!pl) return body.append(empty('playlist', 'No playlist open', 'Pick one at the top.'));
@@ -343,11 +322,10 @@
     body.append(list);
   }
 
-  // ---------- library ----------
   let libQ = '', openFolder = null;
   function renderLibrary() {
     const body = panes.library;
-    if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;   // typing: leave it be
+    if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     body.innerHTML = '';
     const lib = state.library || { folders: [], items: [] };
     const q = h('input.in.search', { placeholder: 'Search songs and presentations', value: libQ, type: 'search', enterkeyhint: 'search' });
@@ -374,7 +352,6 @@
     paint();
   }
 
-  // ---------- live tools: games, wheel, video, music, timer ----------
   function renderTools() {
     const body = panes.tools;
     if (body.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
@@ -444,7 +421,6 @@
         layer === 'audio' ? h('button.btn', { onclick: () => send('fadeOut', { seconds: 3 }) }, 'Fade') : h('button.btn', { onclick: () => cmd('clear', { layer: 'media' }) }, 'Stop')));
   }
 
-  // ---------- more ----------
   function renderMore() {
     const body = panes.more;
     if (body.contains(document.activeElement) && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
@@ -475,7 +451,6 @@
     cmd('campus', { id: c.id });
   }
 
-  // ---------- render ----------
   function renderPanes() {
     if (!state) return;
     const vis = new Set(visiblePanes());
@@ -493,7 +468,6 @@
     renderPanes();
   }
 
-  // ---------- other ClearStage PCs ----------
   const remember = list => store.set('cs-peers', JSON.stringify(list));
   const remembered = () => { try { return JSON.parse(store.get('cs-peers') || '[]'); } catch (e) { return []; } };
   async function showPCs() {
@@ -527,7 +501,6 @@
     start();
   }
 
-  // ---------- connection ----------
   const setDot = c => { const d = $('dot'); if (d) d.className = 'dot' + (c ? ' ' + c : ''); online = c === 'on'; document.body.classList.toggle('offline', c === 'off'); };
   async function start() {
     const hello = await fetch(BASE + '/api/hello' + (pin ? '?pin=' + encodeURIComponent(pin) : '')).then(r => r.json()).catch(() => null);
@@ -564,7 +537,6 @@
       setDot('on'); render();
     } catch (e) { console.error(e); setDot('off'); }
   }
-  // While a video or song plays, ask for just its time every second (keeps the bars moving)
   setInterval(async () => {
     if (!state || document.hidden) return;
     const L = state.layers || {};
@@ -573,7 +545,6 @@
   }, 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state) load(); });
 
-  // ---------- keys (computer, iPad keyboard, Bluetooth clickers) ----------
   document.addEventListener('keydown', e => {
     if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!$('sheet').hidden) { if (e.key === 'Escape') closeSheet(); return; }

@@ -1,4 +1,3 @@
-// Playlist panel: the running order for an event. Headers group items; separators just break a line.
 (function () {
   const { h, $, menu, ask, confirmBox, toast } = UI;
   const P = window.Playlist = {};
@@ -14,14 +13,12 @@
   P.iconFor = d => UI.icon(P.iconName(d), 14);
   P.kindLabel = d => !d ? '' : d.type === 'media' ? d.kind : d.isSong ? 'song' : d.subtype || d.sourceKind || 'slides';
 
-  // The playlist name at the top: click to switch, double-click to rename.
   function renderSelect() {
     const b = $('#playlistPick'); if (!b || b.querySelector('input')) return;
     const pl = S.playlist();
     b.querySelector('.pl-name').textContent = pl ? pl.name : 'No playlist yet';
     b.classList.toggle('none', !pl);
   }
-  // ---- Switch playlist: a list you can type into to search, with right-click options on each one ----
   P.duplicate = pl => { const c = JSON.parse(JSON.stringify(pl)); c.id = BPModel.uid('pl'); c.name = pl.name + ' copy'; c.entries.forEach(e => e.id = BPModel.uid('pe')); S.savePlaylist(c); S.playlistId = c.id; S.selEntryId = null; S.emit('playlist'); S.emit('grid'); toast('Made “' + c.name + '”'); return c; };
   P.remove = async pl => {
     if (window.SharedUI && SharedUI.isShared(S.wsOf ? S.wsOf(pl) : S.campus) && SharedUI.roleOf(S.wsOf ? S.wsOf(pl) : S.campus) === 'view') { UI.toast('You can only view this shared workspace, so its playlists can’t be deleted here. Ask the owner for edit access.', 'warn'); return false; }
@@ -113,14 +110,13 @@
     for (const e of pl.entries) { if (e.type === 'header') lastHeader = e.id; else if (e.type === 'separator') lastHeader = null; else if (e.type === 'doc' && lastHeader && S.docs[e.docId]) counts[lastHeader] = (counts[lastHeader] || 0) + 1; }
     const liveEntry = S.live && S.live.entryId;
     const selSection = S.selEntryId ? (S.sectionOf(S.selEntryId).header || {}).id : null;
-    // Which collapsed sections hold the live item, so their heading can show it
     const liveIn = new window.Set(); { let hd = null; for (const e of pl.entries) { if (e.type === 'header') hd = e.id; else if (e.type === 'separator') hd = null; else if (e.id === liveEntry && hd) liveIn.add(hd); } }
     let hiding = false;
     for (const e of pl.entries) {
       if (e.type === 'header') hiding = S.collapsed.has(e.id);
       else if (e.type === 'separator') hiding = false;
-      else if (hiding) continue;                               // tucked away under a collapsed heading
-      if (e.type === 'doc' && !S.docs[e.docId]) continue;   // its item was deleted, or hasn't synced to this PC yet
+      else if (hiding) continue;
+      if (e.type === 'doc' && !S.docs[e.docId]) continue;
       let row;
       if (e.type === 'header') {
         sectionCount++;
@@ -156,7 +152,6 @@
       dropTarget(row, e);
       box.appendChild(row);
     }
-    // Space below the list accepts drops (append to end).
     const tail = h('div.tail');
     dropTarget(tail, null);
     box.appendChild(tail);
@@ -164,17 +159,14 @@
 
   function dropPos(row, ev) { const r = row.getBoundingClientRect(); return ev.clientY < r.top + r.height / 2 ? 'before' : 'after'; }
   function clearMarks() { document.querySelectorAll('.drop-before,.drop-after,.drop-into,.drop-into-doc').forEach(x => x.classList.remove('drop-before', 'drop-after', 'drop-into', 'drop-into-doc')); }
-  // Middle of a presentation row = add into it; top/bottom edge = place before/after.
   function intoDoc(row, entry, ev) {
     const d = entry && entry.type === 'doc' && S.docs[entry.docId];
-    if (!d || !Importer.dragAddsSlides(ev, d)) return null;   // no layering from the playlist list: that's done in the main area
+    if (!d || !Importer.dragAddsSlides(ev, d)) return null;
     const r = row.getBoundingClientRect(), y = ev.clientY - r.top;
     return y > r.height * 0.22 && y < r.height * 0.78 ? d : null;
   }
 
   function dropTarget(row, entry) {
-    // The list box itself stays between redraws: only ever give it one set of handlers
-    // (adding them on every redraw made one drop import the same file dozens of times).
     if (row.__dropBound) return; row.__dropBound = true;
     row.addEventListener('dragover', ev => {
       ev.preventDefault(); ev.stopPropagation();
@@ -213,7 +205,7 @@
       const libDocs = (ev.dataTransfer.getData('application/x-bp-docs') || '').split(',').map(id => S.docs[id]).filter(Boolean);
       if (libDocs.length > 1) { S.insertDocs(libDocs, where); return; }
       if (libDoc && S.docs[libDoc]) { S.insertDocs([S.docs[libDoc]], where); return; }
-      if (Importer.drag && Importer.drag.kind === 'slides') {   // several picked slides: one new presentation here
+      if (Importer.drag && Importer.drag.kind === 'slides') {
         const r = Select.takeBundle(Importer.drag, null, null); if (!r.slides.length) return;
         const pres = BPModel.newPresentation('Combined slides', { scope: 'playlist' }); pres.slides = r.slides; S.saveDoc(pres); S.insertDocs([pres], where);
         toast('Made a new presentation from ' + r.slides.length + ' slides', '', { label: 'Undo', fn: () => History.doUndo() }); return;
@@ -226,11 +218,9 @@
     });
   }
 
-  // Double-click a name to rename it right there in the list.
-  // Headings and dividers are one thing: with text it's a section heading, without text it's a divider line
   P.setMark = (e, v, raw) => {
     v = String(v || '').trim();
-    if (v && !raw) return UI.corrected(v, t => P.setMark(e, t, true));   // auto-correct typos in heading names
+    if (v && !raw) return UI.corrected(v, t => P.setMark(e, t, true));
     if (v) { e.type = 'header'; e.name = v; } else { e.type = 'separator'; delete e.name; }
     S.savePlaylist(S.playlist()); S.emit('playlist'); S.emit('grid');
   };
@@ -256,7 +246,6 @@
     input.addEventListener('dblclick', ev => ev.stopPropagation());
   };
 
-  // ---- Templates ----
   P.saveTemplate = async () => {
     const pl = S.playlist(); if (!pl) return;
     const name = await ask('Template name', pl.name.replace(/\s+–\s+.*$/, ''), { ok: 'Next' });
@@ -284,12 +273,11 @@
     }
     const tpl = { id: BPModel.uid('tpl'), name: name.trim(), withMedia, entries, created: Date.now() };
     const at = existing ? S.library.templates.indexOf(existing) : -1;
-    if (at >= 0) { await binTemplate(existing); S.library.templates.splice(at, 0, tpl); } // keeps its place in the list
+    if (at >= 0) { await binTemplate(existing); S.library.templates.splice(at, 0, tpl); }
     else S.library.templates.push(tpl);
     S.saveLibrary();
     toast((at >= 0 ? 'Template replaced' : 'Template saved') + (withMedia ? ' with media' : ''));
   };
-  // Moves a template (and its own copies of media) to the Recycle bin and takes it out of the list.
   const binTemplate = async t => {
     const docs = t.entries.filter(e => e.type === 'doc' && S.docs[e.docId] && S.docs[e.docId].scope === 'template').map(e => S.docs[e.docId]);
     await S.binPut('template', Object.assign({}, t, { __docs: docs }), t.name);
@@ -326,9 +314,7 @@
     toast('Removed “' + (d ? d.name : e.name || 'item') + '”', '', { label: 'Undo', fn: () => History.doUndo() });
   };
 
-  // Selecting only updates highlights (no rebuild), so double-click and dragging keep working.
   P.select = id => {
-    // Clicking anything in the playlist always leaves a Library preview
     if (Grid.peeking()) { Grid.previewDoc = null; Grid.previewFolderId = null; if (S.selEntryId === id) { S.emit('grid'); return; } }
     if (S.selEntryId === id) return;
     S.selEntryId = id;
@@ -358,7 +344,6 @@
       items.push({ label: 'Rename', onClick: async () => { const v = await ask('Rename', d.name); if (v) { d.name = v; S.saveDoc(d); S.emit('playlist'); S.emit('grid'); S.emit('library'); } } });
       items.push({ label: 'Duplicate', onClick: () => { const c = S.cloneDoc(d, { scope: 'playlist', name: d.name + ' copy' }); S.insertDocs([c], { afterEntryId: e.id }); } });
       if (d.scope !== 'library') {
-        // Saves a copy to the Library (the playlist keeps its own, so changing one never changes the other).
         const toLib = f => { const c = S.cloneDoc(d, { scope: 'library', folderId: f ? f.id : null }); S.saveDoc(c); S.emit('library'); toast('Saved a copy to ' + (f ? f.name : 'the Library')); };
         items.push(S.realFolders().length ? { label: 'Save to Library', sub: [...S.realFolders().map(f => ({ label: window.Library && Library.pathName ? Library.pathName(f) : f.name, onClick: () => toLib(f) })), { sep: true }, { label: 'No folder', onClick: () => toLib(null) }] } : { label: 'Save to Library', onClick: () => toLib(null) });
       }
@@ -410,7 +395,6 @@
     catch (err) { j.finish(err.message, 'error'); }
   }
 
-  // ---- Playlist menu ----
   P.menu = (x, y) => {
     const pl = S.playlist();
     menu(x, y, [
@@ -431,14 +415,12 @@
   P.fromTemplate = t => {
     const entries = t.entries.filter(e => e.type !== 'doc' || S.docs[e.docId]).map(e => {
       let docId = e.docId;
-      // Template media is copied into the new playlist so editing it never changes the template.
       if (e.type === 'doc' && S.docs[docId].scope === 'template') { const c = S.cloneDoc(S.docs[docId], { scope: 'playlist' }); S.saveDoc(c); docId = c.id; }
       return S.newEntry(e.type, { name: e.name, color: e.color, docId, note: e.note, watch: e.watch });
     });
     P.create(t.name, entries);
   };
 
-  // ---- Watched folders ----
   P.updateWatches = () => {
     const list = [];
     for (const pl of Object.values(S.playlists)) for (const e of pl.entries) if (e.type === 'header' && e.watch) list.push({ id: pl.id + '|' + e.id, folder: e.watch });
@@ -463,7 +445,6 @@
       while (at < pl.entries.length && pl.entries[at].type !== 'header') at++;
       pl.entries.splice(at, 0, ...res.docs.map(d => S.newEntry('doc', { docId: d.id })));
     }
-    // Keep section in file-name order
     const h0 = pl.entries.findIndex(e => e.id === headerId);
     let e1 = h0 + 1; while (e1 < pl.entries.length && pl.entries[e1].type !== 'header') e1++;
     const sec = pl.entries.slice(h0 + 1, e1).sort((a, b) => { const pa = (S.docs[a.docId] || {}).sourcePath, pb = (S.docs[b.docId] || {}).sourcePath; if (!pa || !pb) return 0; return supported.indexOf(pa) - supported.indexOf(pb); });
@@ -472,14 +453,12 @@
     if (pl.id === S.playlistId) { S.emit('playlist'); S.emit('grid'); toast('Folder updated: ' + (pl.entries[h0].name || '')); }
   };
 
-  // Wiring
   P.schedule = UI.coalesce(() => P.render());
   S.on('playlist', P.schedule);
   S.on('campus', P.schedule);
   S.on('reload', P.schedule);
   document.addEventListener('DOMContentLoaded', () => {
     const pick = $('#playlistPick');
-    // Opens straight away; a double-click closes it again and renames the playlist instead.
     pick.addEventListener('click', e => { if (pick.querySelector('input') || e.detail > 1) return; if (picker) { P.closePicker(); return; } const r = pick.getBoundingClientRect(); P.switchMenu(r.left, r.bottom + 4); });
     pick.addEventListener('dblclick', e => { P.closePicker(); UI.closeMenu(); P.renameInline(); });
     pick.addEventListener('contextmenu', e => { e.preventDefault(); const pl = S.playlist(); if (pl) P.itemMenu(e.clientX, e.clientY, pl); });
@@ -487,7 +466,6 @@
   });
 })();
 
-// Clicking empty space in the playlist clears whatever is selected.
 document.addEventListener('click', e => {
   const pane = e.target.closest('#playlist, #playlist-pane, .pl-body'); if (!pane) return;
   if (e.target.closest('.row, button, input, select, textarea, a, .ctx, [contenteditable]')) return;

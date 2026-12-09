@@ -1,4 +1,3 @@
-// Live control: what's on screen, moving through slides, clears, audio and the right-hand panel.
 (function () {
   const { h, $, toast } = UI;
   const Live = window.Live = {};
@@ -6,7 +5,6 @@
 
   const key = (...a) => a.join('|');
 
-  // Build what the output needs from S.layers and send it.
   Live.push = () => {
     const L = S.layers;
     const payload = {
@@ -22,15 +20,12 @@
     RemoteBridge.push();
   };
 
-  // Universal output: the other PC changed the shared screens. Show the same here (previews, live
-  // highlight, next) without sending anything back.
   Live.mirror = p => {
     if (!p) return;
     const L = S.layers;
     L.slide = p.slide || null; L.media = p.media || null; L.audio = p.audio || null; L.overlay = p.overlay || null;
     L.logo = !!p.logo; L.black = !!p.black; L.test = p.test || null;
     clearTimeout(advanceTimer);
-    // Which item/slide is that, if it's in this PC's playlist?
     const docId = (p.slide && p.slide.docId) || (p.media && p.media.doc && p.media.doc.id) || null;
     const d = docId && S.docs[docId];
     if (d) {
@@ -45,18 +40,16 @@
   };
   bp.on('uo:mirror', p => Live.mirror(p));
 
-  // Put slide i of a doc live. entryId may be null (library preview).
   Live.goLive = (entryId, docId, i, opts = {}) => {
     const doc = S.docs[docId] || (Grid.previewDoc && Grid.previewDoc.id === docId ? Grid.previewDoc : null);
     if (!doc) return;
     const slides = S.slidesOf(doc);
     if (i < 0 || i >= slides.length) return;
-    // A music playlist: clicking it again while it plays just leaves it playing
     let mpLayer = null;
     if (window.Music && Music.isPlaylist(doc)) {
       if (!opts.trackId && Music.playingDoc() === doc.id) {
         if (entryId && S.selEntryId !== entryId) { S.selEntryId = entryId; S.emit('playlist'); }
-        if (S.status && S.status.audio && S.status.audio.paused) Live.audio('play'); // paused: carry on
+        if (S.status && S.status.audio && S.status.audio.paused) Live.audio('play');
         return;
       }
       mpLayer = Music.startLayer(doc, opts.trackId); if (!mpLayer) return;
@@ -67,7 +60,6 @@
     rev++;
     const L = S.layers;
     if (doc.overlay) {
-      // Overlays (like a scrolling ticker) go on top of whatever is showing, without replacing it.
       const slide = slides[i];
       L.overlay = { key: key('o', doc.id, slide.id, doc.modified || 0, rev), docId: doc.id, name: doc.name, slide: resolveSlide(slide), timerStart: Date.now() };
       return Live.push();
@@ -92,7 +84,6 @@
     Live.push();
     refreshSnapshots();
   };
-  // While a slide with a live app window is up, keep its thumbnail picture fresh (every few seconds).
   let snapTimer = null;
   function refreshSnapshots() {
     clearInterval(snapTimer);
@@ -108,14 +99,12 @@
     };
     tick(); snapTimer = setInterval(() => { if (!S.live || S.live.docId !== doc.id) return clearInterval(snapTimer); tick(); }, 5000);
   }
-  // ---- Live preview = a live picture of the actual output window (wheel spins, picks, videos, websites…) ----
-  // Falls back to drawing the slide itself when the output is off or can't be captured.
   let mirrorStream = null, mirrorTry = 0;
   Live.startMirror = async (attempt = 0) => {
     const v = $('#liveMirror'); if (!v) return;
     if (S.settings.mirrorPreview === false) return Live.stopMirror();
     const myTry = ++mirrorTry;
-    await new Promise(r => setTimeout(r, attempt ? 700 : 500)); // let the output window appear first
+    await new Promise(r => setTimeout(r, attempt ? 700 : 500));
     if (myTry !== mirrorTry || !S.outputOpen) return;
     let id = null; try { id = await bp.call('output:sourceId'); } catch (e) {}
     if (!id) { if (attempt < 4) Live.startMirror(attempt + 1); return; }
@@ -135,9 +124,6 @@
     if (mirrorStream) { mirrorStream.getTracks().forEach(t => t.stop()); mirrorStream = null; }
     if (v) { v.srcObject = null; v.hidden = true; v.parentElement.classList.remove('mirroring'); }
   };
-  // ---- Output off: the Live preview shows the hidden copy of the output that keeps running on this PC ----
-  // (same moving picture as with an output: wheel spins, game moves, videos, clocks…). Until its first
-  // picture arrives, the drawn preview underneath stays as it is.
   let framesOn = false, frameBusy = false, frameNext = null;
   Live.syncFrames = want => {
     want = !!want && S.settings.mirrorPreview !== false;
@@ -148,7 +134,7 @@
   };
   async function drawFrame(buf) {
     if (!framesOn) return;
-    if (frameBusy) { frameNext = buf; return; }   // still drawing the last one: keep only the newest
+    if (frameBusy) { frameNext = buf; return; }
     frameBusy = true;
     try {
       const c = $('#liveFrames');
@@ -166,7 +152,6 @@
     if (frameNext) { const n = frameNext; frameNext = null; drawFrame(n); }
   }
   bp.on('preview:frame', drawFrame);
-  // A move in a game: decide the result here, save it, tell the output to animate it.
   Live.gameOp = async (elId, op, args, confirmText) => {
     const doc = S.live && S.docs[S.live.docId]; if (!doc || doc.type === 'media') return;
     const sl = S.slidesOf(doc)[S.live.index]; const el = sl && sl.elements.find(e => e.id === elId); if (!el) return;
@@ -179,11 +164,10 @@
       return;
     }
     S.saveDoc(doc, { quiet: true });
-    // keep the copy that's live in sync (used if the output restarts)
     const L = S.layers; if (L.slide && L.slide.slide) { const le = L.slide.slide.elements.find(e => e.id === elId); if (le) Object.assign(le, JSON.parse(JSON.stringify(el))); }
     bp.call('output:cmd', { action: 'game', elId, op, el: JSON.parse(JSON.stringify(el)), info });
     if (info.empty) toast('Nothing left to pick — reset to start again');
-    if (info.typing) { // letter-by-letter typing: keep the panel as it is (don't disturb the text box)
+    if (info.typing) {
       const box = document.querySelector('.game-ctl .game-in[data-live]'); if (box && document.activeElement !== box) box.value = el.typing || '';
       if (window.RemoteBridge) RemoteBridge.push();
       return;
@@ -193,7 +177,6 @@
     const fin = document.querySelector('.game-ctl .game-in:not([disabled])'); if (fin && op === 'guess') fin.focus();
   };
   function trimDoc(d) { return { id: d.id, type: d.type, kind: d.kind, name: d.name, file: d.file, loop: !!d.loop || d.end === 'loop', scale: d.scale, volume: d.volume, inPoint: d.inPoint, outPoint: d.outPoint, end: d.end }; }
-  // Tell the output which pictures come next so they're already loaded when you click.
   let lastPreload = '';
   function preloadNext(d, i) {
     const files = [];
@@ -205,7 +188,6 @@
   function resolveSlide(s) { return JSON.parse(JSON.stringify(s)); }
   function schedule(sec) { clearTimeout(advanceTimer); advanceTimer = setTimeout(() => Live.next({ auto: true }), sec * 1000); }
 
-  // Next / previous across the whole playlist (looping items stay within themselves).
   Live.step = (dir, opts = {}) => {
     const cues = S.cues();
     const cur = S.live;
@@ -216,7 +198,7 @@
       return;
     }
     const doc = S.docs[cur.docId];
-    if (!cur.entryId) { // library preview: stay inside the doc
+    if (!cur.entryId) {
       const n = S.slidesOf(doc).length;
       let j = cur.index + dir; if (doc.loop) j = (j + n) % n;
       if (j >= 0 && j < n) Live.goLive(null, doc.id, j);
@@ -240,7 +222,6 @@
     return i >= 0 ? cues[i + 1] : null;
   };
 
-  // ---- Clears ----
   Live.act = a => {
     const L = S.layers;
     if (a === 'clearAll') { clearTimeout(advanceTimer); L.slide = null; L.media = null; L.audio = null; L.overlay = null; L.logo = false; L.test = null; S.live = null; }
@@ -255,7 +236,6 @@
   };
   Live.test = kind => { S.layers.test = kind || null; Live.push(); };
 
-  // ---- Output events ----
   Live.onStatus = st => {
     if (window.Music) Music.onStatus(st);
     if (st && st.previewOnly) syncPreviewVideos(st);
@@ -270,9 +250,8 @@
         else if (d && d.end === 'clear') Live.act('clearMedia');
       } else if (st.layer === 'audio') {
         const d = S.docs[st.docId];
-        if (window.Music && Music.ended(st)) { /* the playlist moved on to its next song */ }
+        if (window.Music && Music.ended(st)) {  }
         else if (d && d.end === 'next') {
-          // play the next audio item in the same section
           const sec = S.sectionOf(S.selEntryId).entries.filter(e => e.type === 'doc' && S.docs[e.docId] && S.docs[e.docId].kind === 'audio');
           const i = sec.findIndex(e => e.docId === d.id);
           const nx = sec[i + 1]; if (nx) Live.goLive(nx.id, nx.docId, 0);
@@ -288,7 +267,7 @@
       const doc = S.live && S.docs[S.live.docId];
       const el = doc && wheelEl(doc);
       if (el && el.removeAfterPick) { el.pending = st.winner; S.saveDoc(doc, { quiet: true }); }
-      if (el) { el.lastWinner = st.winner; S.syncWheel(el); }   // linked copies on other slides show the same result
+      if (el) { el.lastWinner = st.winner; S.syncWheel(el); }
       toast('Picked: ' + st.winner);
       Live.renderPanel(); RemoteBridge.push();
       return;
@@ -301,7 +280,6 @@
     const doc = S.live && S.docs[S.live.docId];
     const el = doc && wheelEl(doc);
     if (!el) return toast('Put a wheel or name picker live first.');
-    // Remove the previous winner now (so the reveal stays on screen until the next spin).
     const hadPending = !!el.pending;
     if (hadPending) { el.removed = [...(el.removed || []), el.pending]; delete el.pending; S.saveDoc(doc, { quiet: true }); S.syncWheel(el); Live.goLive(S.live.entryId, doc.id, S.live.index, { force: true }); }
     const entries = BPRender.wheelEntries(el);
@@ -321,7 +299,6 @@
   Live.media = (op, extra) => bp.call('output:cmd', Object.assign({ action: 'media', op }, extra || {}));
   Live.audio = (op, extra) => bp.call('output:cmd', Object.assign({ action: 'audio', op }, extra || {}));
 
-  // ---- A song that can't play ----
   const WHY = { unsupported: 'this kind of file can’t be played (convert it to MP3)', decode: 'the file is damaged or in a format that can’t be played (convert it to MP3)', missing: 'the file is missing', NotAllowedError: 'the computer blocked the sound', error: 'it couldn’t be played' };
   function audioError(st) {
     const a = S.layers.audio; if (!a || a.doc.id !== st.docId) return;
@@ -329,7 +306,6 @@
     toast('Can’t play “' + a.doc.name + '”: ' + (WHY[st.why] || WHY.error), 'warn');
   }
 
-  // ---- Preview while the output is off ----
   function pvOpts(o, live) {
     if (!live) return o;
     return Object.assign(o, { live: true, muted: true, onVideo: (v, el) => { v.__pv = el && el.file ? 'media' : 'slide'; v.muted = true; v.autoplay = true; v.play().catch(() => {}); } });
@@ -344,13 +320,11 @@
     }
   }
 
-  // No output anywhere (this PC's output off, no other PC showing it): a faint cross over the preview
   Live.paintOff = () => {
     const box = document.querySelector('#livePreview') && document.querySelector('#livePreview').parentElement; if (!box) return;
     const st = window.UO && UO.state, remote = !!(st && st.connected && st.name && !st.ended && st.remoteOpen !== false);
     const off = !S.outputOpen && !remote;
     box.classList.toggle('out-off', off);
-    // A small "No output" label beside the Live heading above the preview
     for (const head of document.querySelectorAll('.rp-sec[data-sec="live"] .rp-head, .preview-wrap .preview-label')) {
       let tag = head.querySelector('.out-off-tag');
       if (!tag) { tag = document.createElement('span'); tag.className = 'out-off-tag'; tag.textContent = 'No output'; head.appendChild(tag); }
@@ -358,13 +332,10 @@
       tag.hidden = !off;
     }
   };
-  // ---- Right panel ----
   Live.renderPanel = () => {
     const L = S.layers;
     const pv = $('#livePreview');
-    // Only redraw the previews when what they show actually changed (no flicker, much less work)
     let liveSig = '';
-    // Output off but media still playing on this PC: the preview plays too (silently), kept in step with what's playing
     const pvLive = !S.outputOpen && !!S.previewOut;
     if (pv) pv.parentElement.classList.toggle('preview-only', pvLive);
     Live.syncFrames(pvLive);
@@ -380,7 +351,6 @@
       else if (L.slide) BPRender.render(pv, { slide: L.slide.slide, footer: L.slide.footer }, pvOpts({ mediaUrl: S.mediaUrl }, pvLive));
       else if (L.media) BPRender.render(pv, { doc: L.media.doc }, pvOpts({ mediaUrl: S.mediaUrl, thumbUrl: S.thumbUrl }, pvLive));
       else renderLogo(pv);
-      // Overlay (ticker etc.) drawn on top of the preview.
       if (L.overlay) {
         const ov = h('div.pv-overlay'); pv.appendChild(ov);
         const st = BPRender.render(ov, { slide: Object.assign({}, L.overlay.slide, { background: { color: 'transparent' } }) }, { mediaUrl: S.mediaUrl, live: true });
@@ -391,12 +361,10 @@
     }
     $('#logoBtn') && $('#logoBtn').classList.toggle('on', !!L.logo);
     if (window.Music) Music.paintNow();
-    // Light up the clear buttons for whatever is actually showing or playing, so it's clear what there is to clear
     const lit = { clearSlide: !!L.slide, clearMedia: !!L.media, clearAudio: !!L.audio };
     lit.clearAll = !!(L.slide || L.media || L.audio || L.overlay || L.test || L.black);
     for (const [act, on] of Object.entries(lit)) { const b = document.querySelector('[data-act="' + act + '"]'); if (b && b.classList.contains('active') !== on) b.classList.toggle('active', on); }
     $('#blackBtn') && $('#blackBtn').classList.toggle('on', !!L.black);
-    // Next
     const np = $('#nextPreview');
     if (np) {
       const nx = Live.nextCue();
@@ -408,7 +376,6 @@
         else np.innerHTML = '<div class="pv-msg">End of playlist</div>';
       }
     }
-    // Notes: what's happening now, and what the next slide needs (so you can get ready).
     const notes = $('#notes');
     if (notes) {
       notes.innerHTML = '';
@@ -424,7 +391,6 @@
       const nextText = [nextNew, ns && ns.notes ? ns.notes : ''].filter(Boolean).join('\n');
       const nn = $('#nextNotes');
       if (nn) {
-        // Separate places: this slide's notes in Notes, the next slide's beside its preview
         notes.appendChild(h('div.note-text' + (nowText ? '' : '.empty'), null, nowText || 'No notes for this slide'));
         nn.innerHTML = ''; nn.appendChild(h('div.note-text' + (nextText ? '' : '.empty'), null, nextText || (nd ? 'No notes' : '')));
       } else {
@@ -445,7 +411,6 @@
 
   function renderExtras() {
     const box = $('#liveExtras'); if (!box) return;
-    // keep anything half-typed in a game's text box across re-renders
     const keep = [...box.querySelectorAll('.game-in')].map(i => ({ v: i.value, f: document.activeElement === i, p: i.placeholder.split(' (')[0] }));
     box.innerHTML = '';
     setTimeout(() => { if (!keep.length) return; const ins = [...box.querySelectorAll('.game-in')]; keep.forEach((k, n) => { const i = ins[n]; if (!i) return; if (k.v && !i.dataset.live) i.value = k.v; if (k.f && !i.disabled) { i.focus(); i.setSelectionRange && i.setSelectionRange(i.value.length, i.value.length); } }); });
@@ -454,7 +419,6 @@
     if (S.layers.overlay) {
       box.appendChild(h('div.extra-row.overlay-row', null, UI.icon('layers', 14), h('span.grow', null, 'On top: ' + S.layers.overlay.name), h('button.btn.small', { onclick: () => Live.act('clearOverlay') }, 'Take off')));
     }
-    // Game controls (scoreboard, dice, quiz…)
     for (const gel of (slide ? slide.elements.filter(e => e.kind === 'game' && BPGames.TYPES[e.game]) : [])) {
       const T = BPGames.TYPES[gel.game];
       const wrap = h('div.game-ctl', null, h('div.game-ctl-head', null, UI.icon(T.icon, 14), h('span', null, T.name)));
@@ -463,7 +427,6 @@
         const r = h('div.game-row' + (row.compact ? '.compact' : '') + (row.grid3 ? '.grid3' : '') + (row.set ? '.counter' : ''), null, row.label ? h('span.game-lbl', row.color ? { style: { '--c': row.color } } : null, row.label) : null, row.value !== undefined ? (row.set
           ? h('button.game-val.settable', { title: 'Click to type an exact number', onclick: async () => { const v = await UI.ask('Set ' + (row.label || 'value'), String(row.value), { ok: 'Set' }); if (v === null || v === '' || isNaN(+v)) return; const d = Math.round(+v) - (+row.value || 0); if (d) Live.gameOp(gel.id, row.set.op, Object.assign({}, row.set.args, { [row.set.key]: d })); } }, String(row.value))
           : h('span.game-val', null, String(row.value))) : null);
-        // Buttons beside a label stay together, so on a narrow panel they move to the next line as a group
         const grp = row.set ? h('span.game-steps') : row.label && !row.compact && !row.grid3 && (row.buttons || []).length > 1 ? h('span.game-btns') : r; if (grp !== r) r.appendChild(grp);
         for (const b of row.buttons || []) grp.appendChild(h('button.btn' + (b.primary ? '.primary' : '') + (b.big ? '.big' : '.small'), { disabled: !!b.disabled, onclick: () => Live.gameOp(gel.id, b.op, b.args, b.confirm) }, b.label));
         if (row.input) {
@@ -494,13 +457,8 @@
     if (slide && slide.elements.some(e => e.kind === 'web')) box.appendChild(h('div.extra-row', null, h('button.btn', { onclick: () => { const w = slide.elements.find(e => e.kind === 'web'); bp.call('web:login', w.url); } }, 'Open site to sign in / interact')));
   }
 
-  // ---- Transport: play / pause / scrub for the live video and music, with sound meters ----
-  // Built once per item and then only updated, so buttons and the scrub bar stay usable while playing.
   const tpCache = {}, tpSeen = {};
-  // Smooth meters and progress: the output reports ~30 times a second (levels) and ~8 times a second (time);
-  // the card animates at the screen's frame rate in between.
   const SCRUB_MAX = 10000;
-  // -54..0 dB -> 0..1; anything quieter than about -48 dB (hiss, an empty audio track) shows as nothing
   const dbPct = v => v < 0.004 ? 0 : Math.max(0, Math.min(1, (20 * Math.log10(v) + 54) / 54));
   function tpCard(layer, label, doc) {
     const key = layer + ':' + doc.id;
@@ -513,7 +471,6 @@
     c.scrub.addEventListener('input', () => { if (c.info && c.info.dur) c.elapsed.textContent = UI.fmtTime(c.scrub.value / SCRUB_MAX * c.info.dur); });
     c.scrub.addEventListener('change', () => { c.dragging = false; if (c.info && c.info.dur) { const t = c.scrub.value / SCRUB_MAX * c.info.dur; send('seek', { t }); c.info.t = t; c.info.at = performance.now(); } });
     c.elapsed = h('span.tp-elapsed', null, '0:00'); c.remain = h('span.tp-remain', null, '');
-    // The coloured bar is clipped to the level (no cover on top, so nothing shows at the edges when it's silent)
     const bar = () => { const fill = h('i.tp-fill'), peak = h('s.tp-peak'); fill.style.clipPath = 'inset(0 100% 0 0)'; return { el: h('div.tp-mbar', null, fill, peak), fill, peak }; };
     c.mL = bar(); c.mR = bar();
     c.sound = h('span.tp-sound', null, '');
@@ -535,7 +492,6 @@
         h('span.tp-volic', null, UI.icon('volumeLow', 15)), vol,
         layer === 'audio' ? h('button.btn.small.tp-fade', { title: 'Fade out over 3 seconds', onclick: () => Live.audio('fadeOut', { seconds: 3 }) }, 'Fade out') : null),
       h('div.tp-meter', { title: 'Sound level (left / right)' }, c.mL.el, c.mR.el));
-    // Loop type: off / normal / soft. Saved on the item so it plays the same way next time.
     const setLoop = mode => { if (mode !== 'off') c.loopMode = mode; Live.setLoop(layer, mode); };
     c.loopBtn.addEventListener('contextmenu', e => {
       e.preventDefault();
@@ -552,16 +508,13 @@
     c.info = info;
     if (!info) return;
     info.at = performance.now(); c.infoAt = info.at;
-    // Don't let small timing jitter make the time jump backwards
     if (prev && !info.paused && !prev.paused && prev.dur === info.dur) { const guess = prev.t + (info.at - prev.at) / 1000; if (info.t < guess && guess - info.t < 0.25) info.t = guess; }
     if (c.wasPaused !== !!info.paused) { c.wasPaused = !!info.paused; c.play.innerHTML = ''; c.play.appendChild(UI.icon(info.paused ? 'play' : 'pause', 20)); c.play.classList.toggle('paused', !!info.paused); }
     if (c.loopBtn.classList.contains('on') !== !!info.loop) c.loopBtn.classList.toggle('on', !!info.loop);
     const tag = info.loop && info.loopMode === 'soft' ? 'soft' : ''; if (info.loop && info.loopMode) c.loopMode = info.loopMode; if (c.loopTag.textContent !== tag) c.loopTag.textContent = tag;
     const m = info.meter;
-    // Levels come in faster on their own channel; the status levels are the fallback
     if (m && m.ok && performance.now() - (c.fastAt || 0) > 300) c.lv = [m.l || 0, m.r || 0];
     if (!(m && m.ok) && performance.now() - (c.fastAt || 0) > 300) c.lv = [0, 0];
-    // Sound label: once sound is heard it stays "Sound" for a few seconds (quiet moments don't make it flicker)
     if (m && m.heard) c.heardAt = Date.now();
     const heard = !!(c.heardAt && Date.now() - c.heardAt < 4000);
     let snd;
@@ -572,7 +525,6 @@
     if (c.sndState !== snd.join()) { c.sndState = snd.join(); c.sound.innerHTML = ''; if (snd[0]) c.sound.append(UI.icon(snd[1] === 'muted' ? 'mute' : 'volume', 13), ' ' + snd[0]); c.sound.className = 'tp-sound ' + snd[1]; }
   }
   bp.on && bp.on('output:meter', lv => { for (const k of ['media', 'slideVideo', 'audio']) { const c = tpCache[k]; if (c && lv[k]) { c.lv = lv[k]; c.fastAt = performance.now(); } } });
-  // One animation loop for every card: progress, time and meters
   let animOn = false, lastFrame = 0;
   function startAnim() { if (!animOn) { animOn = true; lastFrame = performance.now(); requestAnimationFrame(frame); } }
   function frame(now) {
@@ -590,15 +542,13 @@
         }
         const r = '−' + UI.fmtTime(Math.max(0, info.dur - t)); if (c.remain.textContent !== r) c.remain.textContent = r;
       } else if (c.remain.textContent) c.remain.textContent = '';
-      // Meters: jump up straight away, fall back smoothly; a peak mark holds for a moment
-      // Nothing new from the output for a moment (stopped, paused, ended) means silence: the meters go blank
       const stale = !c.fastAt || now - c.fastAt > 250, quiet = !c.infoAt || now - c.infoAt > 400;
       if (stale && (quiet || !(info && info.meter && info.meter.ok))) c.lv = [0, 0];
       [c.mL, c.mR].forEach((b, i) => {
         const target = (info && info.paused) || (stale && quiet) ? 0 : dbPct(c.lv[i] || 0);
         if (target === 0 && (info && info.paused)) { c.hold[i] = 0; }
         let v = c.shown[i];
-        v = target > v ? target : Math.max(target, v - dt * 1.6);   // up at once, down quickly (about 85 dB a second)
+        v = target > v ? target : Math.max(target, v - dt * 1.6);
         c.shown[i] = v;
         if (v >= c.hold[i] || now - c.holdAt[i] > 1200) { if (v >= c.hold[i]) { c.hold[i] = v; c.holdAt[i] = now; } else c.hold[i] = Math.max(v, c.hold[i] - dt * 0.6); }
         const sx = (1 - v).toFixed(3);
@@ -632,19 +582,16 @@
       if (vel) want.push(['slideVideo', 'Video', { id: ldoc.id + ':' + S.live.index, name: (vel.src || '').split(/[\\/]/).pop().replace(/^[0-9a-f]{8,}[-_]?/, '') || 'Video on slide', volume: 1 }, st.slideVideo]);
     }
     if (L.audio) want.push(['audio', 'Music', L.audio.doc, st.audio]);
-    // A video on a slide reports itself only while it's playing; keep its card for a moment through gaps (no flicker)
     const now = Date.now();
     for (const w of want) tpSeen[w[0]] = now;
     if (!want.some(w => w[0] === 'slideVideo') && tpCache.slideVideo && L.slide && now - (tpSeen.slideVideo || 0) < 1500) want.splice(L.media ? 1 : 0, 0, ['slideVideo', 'Video', null, null]);
     const cards = want.map(([layer, label, doc, info]) => { const c = doc ? tpCard(layer, label, doc) : tpCache[layer]; if (info) tpUpdate(c, info); return c.el; });
     for (const k of ['media', 'slideVideo', 'audio']) if (!want.some(w => w[0] === k)) delete tpCache[k];
-    // Nothing playing: the same controls stay where they are, greyed out, so the panel never changes shape
     if (!cards.length) cards.push(idleCard());
     if (cards.length !== box.children.length || cards.some((c, i) => box.children[i] !== c)) { box.innerHTML = ''; cards.forEach(c => box.appendChild(c)); }
   }
   Live.renderTransport = renderTransport;
 
-  // ---- Loop settings: saved on the item (or the video on the slide), so it loops the same way every time it goes live ----
   const loopOf = o => o && (o.loop || o.end === 'loop') ? (o.loopMode === 'soft' ? 'soft' : 'normal') : 'off';
   Live.loopModeOf = loopOf;
   Live.loopMenu = (cur, set) => [
@@ -654,9 +601,7 @@
   Live.saveLoop = (o, mode) => { o.loop = mode !== 'off'; if (mode !== 'off') o.loopMode = mode; if (o.end === 'loop' && mode === 'off') o.end = 'stop'; };
   const loopToast = mode => toast(mode === 'off' ? 'Loop off' : mode === 'soft' ? 'Soft loop: fades out at the end and back in from the start' : 'Loop: goes straight back to the start');
   const sendLoop = (layer, mode) => bp.call('output:cmd', { action: layer, op: 'loop', value: mode !== 'off', mode: mode === 'off' ? undefined : mode });
-  // The video element on a slide (and the copy that's live, if it is)
   const slideVideoOf = slide => slide && (slide.elements || []).find(e => e.kind === 'video');
-  // Change the loop for what's live on a layer (transport button / right-click)
   Live.setLoop = (layer, mode) => {
     const L = S.layers;
     if (layer === 'audio' && L.audio && L.audio.playlist && window.Music) { const pl = S.docs[L.audio.playlist.docId]; if (pl) Music.setRepeat(pl, mode === 'off' ? 'all' : 'one'); return toast(mode === 'off' ? 'Repeat this song: off' : 'Repeating this song'); }
@@ -672,12 +617,11 @@
       const liveEl = L.slide && slideVideoOf(L.slide.slide); if (liveEl) Live.saveLoop(liveEl, mode);
     }
     loopToast(mode);
-    S.emit('grid'); // the loop badge on the slide
+    S.emit('grid');
   };
 
   Live.forgetCard = layer => { delete tpCache[layer]; };
 
-  // ---- Keyboard ----
   const DEFAULT_KEYS = {
     next: ['ArrowRight', 'ArrowDown', 'PageDown', ' '], prev: ['ArrowLeft', 'ArrowUp', 'PageUp'],
     clearAll: ['F1'], clearSlide: ['F2'], clearMedia: ['F3'], clearAudio: ['F4'], logo: ['F5'],
@@ -711,7 +655,7 @@
     if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
     const name = Live.keyName(e);
     const km = Live.keymap();
-    delete km.spin; // old shortcut, no longer used
+    delete km.spin;
     for (const action in km) if ((km[action] || []).includes(name)) { e.preventDefault(); Live.run(action); return; }
     if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); Select.deleteKey(); }
   });

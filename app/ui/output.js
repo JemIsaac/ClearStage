@@ -1,5 +1,3 @@
-// Output window: shows exactly what the audience sees.
-// Layers (bottom → top): media · slides · logo · test pattern · black.
 (function () {
   const bp = window.bp;
   const $ = id => document.getElementById(id);
@@ -7,14 +5,13 @@
   let current = { slideKey: null, mediaKey: null, audioKey: null, logo: true, black: false, test: null };
   let mediaEl = null, audioEl = $('audio'), slideVideoEl = null, slideVideoName = '';
   let liveWheels = [];
-  let liveGames = []; // { el, ctl, box }
+  let liveGames = [];
   const mediaUrl = f => /^(https?|file|data|blob):/.test(f) ? f : mediaBase + encodeURIComponent(f);
 
-  // ---------- Logo ----------
   function logoSrc(campus) {
     const c = (library.campuses || []).find(c => c.id === campus);
     const f = (c && c.logo) || library.logo;
-    return f ? mediaUrl(f) : ''; // no logo set: the screens just stay black
+    return f ? mediaUrl(f) : '';
   }
   function paintLogo(campus) {
     const el = $('logo');
@@ -25,15 +22,10 @@
     const img = document.createElement('img'); img.src = src; el.appendChild(img);
   }
 
-  // ---------- Transitions ----------
-  // Real screen pixels per stage pixel, so canvases (wheel, fireworks) are drawn sharp on 4K / LED walls.
   function pxScale() {
     const w = innerWidth || screen.width || 1920, h = innerHeight || screen.height || 1080;
     return Math.max(0.5, Math.min(3, Math.min(w / 1920, h / 1080) * (devicePixelRatio || 1)));
   }
-  // Swap in what's next on a layer. Pictures are loaded before anything changes (no blank flash), and a dissolve
-  // fades the new picture in over the old one, which stays at full strength underneath, so the screen never dips darker.
-  // (If the new one has see-through parts, the old one fades out at the same time instead.)
   const swapTok = new WeakMap();
   function swapInto(layer, build, transition, opts = {}) {
     const dur = transition && transition.type === 'dissolve' ? (transition.duration || 0.5) : 0;
@@ -47,7 +39,6 @@
     const empty = !buf.childNodes.length;
     const go = () => {
       if (!buf.isConnected) return;
-      // a newer swap started meanwhile: finish this one straight away
       const cut = !dur || swapTok.get(layer) !== tok;
       if (cut) { buf.style.opacity = '1'; old.forEach(cleanup); return; }
       buf.style.transitionDuration = dur + 's';
@@ -60,7 +51,6 @@
     };
     whenReady(buf, empty ? 0 : 450).then(go);
   }
-  // Wait (briefly) for pictures to decode and videos to have a first frame
   function whenReady(node, maxMs) {
     if (!maxMs) return Promise.resolve();
     const waits = [];
@@ -79,14 +69,12 @@
     layer.style.opacity = on ? '1' : '0';
   }
 
-  // ---------- Live sources ----------
   async function getStream(el) {
     if (!navigator.mediaDevices) return null;
     if (el.kind === 'camera') return navigator.mediaDevices.getUserMedia({ audio: false, video: { deviceId: el.deviceId ? { exact: el.deviceId } : undefined, width: { ideal: 1920 }, height: { ideal: 1080 } } });
     const tryId = id => navigator.mediaDevices.getUserMedia({ audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: id, maxWidth: 3840, maxHeight: 2160, maxFrameRate: 30 } } });
     try { return await tryId(el.sourceId); }
     catch (e) {
-      // Window IDs change between sessions — find the window again by its name.
       const list = bp && bp.call ? await bp.call('capture:sources') : [];
       const m = list.find(s => s.name === el.sourceName) || list.find(s => el.sourceName && s.name.includes(el.sourceName.split(' - ')[0]));
       if (m) return tryId(m.id);
@@ -94,7 +82,6 @@
     }
   }
 
-  // ---------- Loop types: off, normal (straight back to the start) or soft (fade down, start again, fade up) ----------
   const SOFT_OUT = 0.9, SOFT_IN = 0.6;
   function setLoop(el, mode) {
     if (!el) return;
@@ -135,20 +122,17 @@
   }
   function ended(layer, item) { report({ important: true, event: 'ended', layer, docId: item && item.id }); }
 
-  // A transition can be 'cut' / 'dissolve' (older items) or { type, duration }.
   function trOf(t, fallback) {
     if (!t) return fallback;
     if (typeof t === 'string') return { type: t, duration: fallback.duration || 0.5 };
     return { type: t.type || 'dissolve', duration: t.duration !== undefined ? t.duration : (fallback.duration || 0.5) };
   }
 
-  // ---------- Apply live state ----------
   function apply(p) {
     if (!p) return;
     const tr = p.transition || settings.transition || { type: 'dissolve', duration: 0.5 };
     paintLogo(p.campus);
 
-    // Media layer (full-screen image/video items)
     const mk = p.media ? p.media.key : null;
     if (mk !== current.mediaKey) {
       current.mediaKey = mk;
@@ -159,10 +143,8 @@
       } else swapInto($('media'), () => {}, tr);
     }
 
-    // Slide layer
     const sk = p.slide ? p.slide.key : null;
     if (sk !== current.slideKey) {
-      // The wheel's winner banner belongs to the wheel slide only.
       const sameSlide = p.slide && p.slide.slideId && p.slide.slideId === current.slideId;
       if (!sameSlide) { $('banner').classList.remove('on'); stopWinSound(400); }
       current.slideKey = sk;
@@ -177,31 +159,26 @@
             if (v.__inPoint) { const seekIn = () => { try { v.currentTime = v.__inPoint; } catch (e) {} }; if (v.readyState >= 1) seekIn(); else v.addEventListener('loadedmetadata', seekIn, { once: true }); }
             if (v.__outPoint || v.__inPoint) { v.loop = false; v.addEventListener('timeupdate', () => { const out = v.__outPoint || v.duration; if (!out || v.currentTime < out - 0.05 || v.__loopMode === 'soft') return; if (v.__loopMode === 'normal') { v.currentTime = v.__inPoint || 0; v.play().catch(() => {}); } else if (!v.paused) { v.pause(); report({ important: true, event: 'ended', layer: 'slideVideo' }); } }); }
             v.play().catch(() => {}); v.addEventListener('ended', () => { if (v.__loopMode === 'soft') softRestart(v); else report({ important: true, event: 'ended', layer: 'slideVideo' }); }); },
-          onWheel: (ctl, el) => { liveWheels.push({ canvas: ctl, ctl: ctl.setAngle ? ctl : null, el, angle: el.angle || 0 }); if (el.link && el.lastWinner && !sameSlide) setTimeout(() => showResult(el, el.lastWinner), 300); },  // linked copies show the latest result
+          onWheel: (ctl, el) => { liveWheels.push({ canvas: ctl, ctl: ctl.setAngle ? ctl : null, el, angle: el.angle || 0 }); if (el.link && el.lastWinner && !sameSlide) setTimeout(() => showResult(el, el.lastWinner), 300); },
           onGame: (ctl, el, box) => liveGames.push({ el, ctl, box })
         }), trOf(p.slide.transition, tr), { opaque: !!(p.slide.slide.background && !p.slide.slide.background.transparent) });
       } else swapInto($('slides'), () => {}, tr);
     }
 
-    // Overlay layer (ticker etc.) sits above slides and media.
     const ok = p.overlay ? p.overlay.key : null;
     if (ok !== current.overlayKey) {
       current.overlayKey = ok;
       if (p.overlay) {
         const sl = Object.assign({}, p.overlay.slide, { background: { color: 'transparent' } });
         swapInto($('overlay'), buf => BPRender.render(buf, { slide: sl }, { live: true, pxScale: pxScale(), mediaUrl, timerStart: p.overlay.timerStart }), trOf(null, tr));
-        // render() paints the stage background; keep the overlay see-through.
         requestAnimationFrame(() => $('overlay').querySelectorAll('.bp-stage').forEach(st => { st.style.background = 'transparent'; }));
       } else swapInto($('overlay'), () => {}, tr);
     }
 
-    // Audio layer
     const ak = p.audio ? p.audio.key : null;
     if (ak !== current.audioKey) {
       current.audioKey = ak;
       if (p.audio) {
-        // One audio file at a time: whatever is playing (another song, a winner clip) makes way for the new one.
-        // Picking several quickly only plays the last one picked.
         const d = p.audio.doc, myKey = ak, resume = p.resume, resumeAt = p.audio.resumeAt;
         stopWinSound(250);
         const start = () => { if (current.audioKey === myKey) startAudio(d, (resume && resumeAt) || d.inPoint || 0); };
@@ -210,7 +187,6 @@
         else if (audioEl.src && !audioEl.paused) fadeAudio(0.25, start); else { fadeTok++; start(); }
       } else { current.audioDoc = null; fadeAudio(0.4); stopMixing(0.4); }
     }
-    // Logo shows when nothing else is up (or when forced).
     const showLogo = p.logo || (!p.slide && !p.media);
     setLayerVisible($('logo'), showLogo, tr);
     setLayerVisible($('black'), !!p.black, { type: 'dissolve', duration: p.black !== current.black ? (tr.duration || 0.5) : 0 });
@@ -235,7 +211,6 @@
     el.onerror = () => audioFail(el, d);
     playSafe(el, d);
   }
-  // Play, and if it can't, say why (an unsupported file type, a missing file) instead of sitting there paused
   function playSafe(el, d) {
     const p = el.play();
     if (p && p.catch) p.catch(e => { if (e && e.name === 'AbortError') return; if (el === audioEl) audioFail(el, d, e && e.name); });
@@ -243,17 +218,13 @@
   function audioFail(el, d, why) {
     if (el !== audioEl || !d || current.audioDoc !== d || el.__failed) return;
     el.__failed = true;
-    const code = el.error ? el.error.code : 0; // 2 network/missing, 3 decode, 4 not supported
+    const code = el.error ? el.error.code : 0;
     report({ important: true, event: 'audioError', layer: 'audio', docId: d.id, file: d.file, why: why || (code === 4 ? 'unsupported' : code === 3 ? 'decode' : code === 2 ? 'missing' : 'error') });
   }
-  // Play / pause that always works: if the player lost its song (an error, a fade-out), load it again first
   function resumeAudio() {
     if ((!audioEl.getAttribute('src') || audioEl.error) && current.audioKey && current.audioDoc) { audioEl.__failed = false; startAudio(current.audioDoc, 0); return; }
     playSafe(audioEl, current.audioDoc);
   }
-  // Auto mix (music playlists): the song that's ending fades out while the next one fades in over the top.
-  // The old song gets its own player for the overlap; the new one becomes the main music player.
-  // Equal-power curves keep the overall loudness steady through the blend (no dip in the middle).
   const mixing = new Set();
   const CURVES = { in: k => Math.sin(k * Math.PI / 2), out: k => Math.cos(k * Math.PI / 2), smooth: k => k * k * (3 - 2 * k) };
   function rampVol(el, from, to, sec, done, curve) {
@@ -275,10 +246,8 @@
     const from = el.playbackRate || 1, steps = Math.max(1, Math.round(sec * 10)); let i = 0;
     const t = setInterval(() => { if (!el.isConnected || el.paused && el.ended) return clearInterval(t); i++; el.playbackRate = from + (to - from) * CURVES.smooth(i / steps); if (i >= steps) clearInterval(t); }, 100);
   }
-  // Tempo info (worked out by the control window and sent with each song) is remembered per file
   const tempoCache = new Map();
   function tempoOf(file) { return tempoCache.get(file) || null; }
-  // The new song's speed nudged to the old one's (only small changes; pitch is kept)
   const rateFor = (from, to) => { if (!from || !to) return 1; let a = from; const opts = [a, a * 2, a / 2]; let best = 1, diff = 9; for (const f of opts) { const r = f / to; if (Math.abs(r - 1) < diff) { diff = Math.abs(r - 1); best = r; } } return diff <= 0.08 ? best : 1; };
   function crossfadeTo(d, sec, tempo) {
     fadeTok++;
@@ -291,13 +260,11 @@
     (old.parentNode || document.body).appendChild(next);
     audioEl = next;
     const tIn = d.tempo || tempoOf(d.file), tOut = old.__tempo || tempoOf(old.__file);
-    // Skip the silence at the start of the next song so it actually comes in
     let startAt = d.inPoint || (tIn && tIn.start > 0.05 ? Math.max(0, tIn.start - 0.05) : 0);
     let delay = 0, rate = 1;
     if (tempo && tIn && tOut && tIn.bpm && (tOut.tailBpm || tOut.bpm)) {
       const bpmOut = tOut.tailBpm || tOut.bpm, period = 60 / bpmOut;
       rate = rateFor(bpmOut, tIn.bpm);
-      // Start the next song on one of its beats, exactly when the old one hits a beat
       const anchor = tOut.tailBeat || tOut.beat, now = old.currentTime;
       const nextBeat = anchor + Math.ceil((now - anchor) / period) * period;
       delay = Math.max(0, (nextBeat - now) / (old.playbackRate || 1));
@@ -318,11 +285,10 @@
     for (const el of mixing) rampVol(el, el.volume, 0, sec || 0.3, () => { el.pause(); el.removeAttribute('src'); mixing.delete(el); if (el !== audioEl && el.parentNode) el.remove(); });
   }
 
-  // Fades the music out. Starting something else part-way through cancels the fade (it never stops the new song).
   let fadeTok = 0;
   function fadeAudio(sec, cb) {
     const a = audioEl, tok = ++fadeTok;
-    a.__rampTok = null; // stops a mix fade-in that's still going
+    a.__rampTok = null;
     if (a.paused) { if (!current.audioKey) { a.removeAttribute('src'); a.load(); } if (cb) cb(); return; }
     const v0 = a.volume, steps = Math.max(1, Math.round(sec * 30)); let i = 0;
     const t = setInterval(() => {
@@ -332,7 +298,6 @@
     }, 1000 / 30);
   }
 
-  // ---------- Test patterns ----------
   function setTest(kind) {
     const el = $('test');
     if (kind === current.test) return;
@@ -363,7 +328,6 @@
     g.fillText('ClearStage · ' + window.innerWidth * devicePixelRatio + '×' + window.innerHeight * devicePixelRatio, 960, kind === 'bars' ? 680 : 1040);
   }
 
-  // ---------- Wheel ----------
   let audioCtx = null;
   function tick() {
     try {
@@ -386,7 +350,6 @@
   }
   const reduced = el => !!(el.reducedMotion || settings.reducedMotion);
 
-  // ---- Winner sounds: each name on a wheel/picker can have its own clip (a part of a song, start to end) ----
   let winAudio = null, winTick = 0;
   function stopWinSound(fadeMs) {
     const a = winAudio; if (!a) return;
@@ -399,7 +362,6 @@
     stopWinSound(0);
     const all = el.winSounds || {}, s = all[name] || all['*'];
     if (!s || !s.file) return false;
-    // One audio file at a time: a winner clip takes over from any music that's playing
     if (current.audioKey) { current.audioKey = null; fadeAudio(0.3); report({ important: true, event: 'audioReplaced', layer: 'audio' }); }
     const a = new Audio(mediaUrl(s.file)), vol = s.volume !== undefined ? s.volume : 1;
     const start = +s.start || 0, end = +s.end || 0, fade = s.fade !== false ? 1.2 : 0;
@@ -413,7 +375,6 @@
       winTick = setInterval(() => {
         if (winAudio !== a) return;
         const t = a.currentTime, stop = end > start ? end : a.duration || 0;
-        // a short fade in (when starting mid-song) and fade out before the end point
         let v = vol;
         if (fade && start > 0) v = Math.min(v, vol * Math.min(1, (performance.now() - t0) / 400));
         if (fade && stop) v = Math.min(v, vol * Math.max(0, Math.min(1, (stop - t) / fade)));
@@ -425,7 +386,6 @@
     return true;
   }
 
-  // Result card shown after a wheel spin or name pick (stays until the slide changes or the next spin).
   function showResult(el, name) {
     const b = $('banner');
     const main = el.resultText && el.resultText.includes('{name}') ? el.resultText.replace('{name}', name) : name;
@@ -442,7 +402,6 @@
     if (el.sound !== false && !hasClip) chime();
     if (!reduced(el) && el.confetti !== false) confetti();
   }
-  // Confetti: paper pieces that flutter as they fall, fired from both bottom corners and the middle.
   let confettiRaf = 0;
   function confetti() {
     const c = $('fx'); const ctx = c.getContext('2d');
@@ -473,7 +432,6 @@
   }
   if (window.BPGames) {
     BPGames.isOutput = true; BPGames.celebrate = confetti;
-    // Touch screens: taps on a game's on-screen keys go back to the operator, which decides the result.
     if (bp && bp.send) BPGames.input = (elId, op, args) => bp.send('output:gameInput', { elId, op, args });
   }
 
@@ -494,7 +452,6 @@
     const draw = (ang, hi, fl) => { w.ctl.setAngle(ang); w.ctl.setFlick(fl || 0); if (hi !== w.ctl.highlight) w.ctl.setHighlight(hi); };
     const done = () => { draw(w.angle, winner, 0); showResult(w.el, entries[winner]); report({ important: true, event: 'wheel', winner: entries[winner], elId: w.el.id }); };
     if (reduced(w.el)) {
-      // Reduced motion: no spinning — fade to the result.
       target = target + Math.ceil((start - target) / (Math.PI * 2)) * Math.PI * 2;
       const bx = w.ctl.box; bx.style.transition = 'opacity .25s'; bx.style.opacity = '0.25';
       setTimeout(() => { w.angle = target; draw(w.angle, winner, 0); bx.style.opacity = '1'; setTimeout(done, 250); }, 260);
@@ -503,7 +460,7 @@
     const turns = 5 + Math.floor(Math.random() * 3);
     target = target + Math.ceil((start - target) / (Math.PI * 2)) * Math.PI * 2 + turns * Math.PI * 2;
     const dur = (w.el.spinSeconds || 5) * 1000;
-    const over = Math.min(seg * 0.18, 0.06); // tiny overshoot, then settle back
+    const over = Math.min(seg * 0.18, 0.06);
     const t0 = performance.now();
     let lastPeg = Math.floor((start) / seg), flick = 0, flickV = 0;
     const easeOut = k => 1 - Math.pow(1 - k, 4);
@@ -513,16 +470,15 @@
       else { const k2 = (k - 0.9) / 0.1; w.angle = target + over * (1 - (0.5 - Math.cos(Math.PI * k2) / 2)); }
       const peg = Math.floor(w.angle / seg);
       if (peg !== lastPeg) { lastPeg = peg; flick = -0.35; flickV = 0; if (w.el.sound !== false) tick(); }
-      flickV += -flick * 0.25; flickV *= 0.7; flick += flickV; // springy pointer
+      flickV += -flick * 0.25; flickV *= 0.7; flick += flickV;
       draw(w.angle, undefined, flick);
       if (k < 1) requestAnimationFrame(frame); else done();
     };
     requestAnimationFrame(frame);
   }
 
-  // Name picker: names roll past like a slot machine, slow down, and land on the winner.
   function pick(w, entries, winner) {
-    const card = w.canvas; // the card element
+    const card = w.canvas;
     const el = w.el;
     const finish = () => {
       card.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: reduced(el) ? 1 : 460, easing: 'cubic-bezier(.2,1.4,.4,1)' });
@@ -554,7 +510,6 @@
     requestAnimationFrame(frame);
   }
 
-  // Decode upcoming pictures ahead of time (keeps the last few in memory).
   const preloaded = [];
   function preload(files) {
     for (const f of files || []) {
@@ -565,12 +520,10 @@
     }
   }
 
-  // ---------- Commands ----------
   function cmd(c) {
     if (!c) return;
     if (c.action === 'preload') return preload(c.files);
     if (c.action === 'game') {
-      // A game move decided by the operator: animate it (or redraw if the game needs to).
       const g = liveGames.find(x => x.el.id === c.elId); if (!g) return;
       g.el = c.el;
       const r = g.ctl.update ? g.ctl.update(c.el, c.op, c.info || {}) : 'rerender';
@@ -606,10 +559,8 @@
     if (c.action === 'winsound' && c.op === 'stop') stopWinSound(500);
   }
 
-  // ---------- Audio meters ----------
-  // Listens to a copy of the sound (captureStream), so it can never mute or change what the audience hears.
   let actx = null;
-  const meters = new Map(); // element -> { aL, aR, buf, peakL, peakR, heard }
+  const meters = new Map();
   function meterFor(el) {
     if (!el || meters.has(el)) return meters.get(el);
     const m = { peakL: 0, peakR: 0, heard: false, ok: false };
@@ -645,27 +596,23 @@
       const l = peak(m.aL, m.buf), r = peak(m.aR, m.buf);
       m.peakL = Math.max(m.peakL, l); m.peakR = Math.max(m.peakR, r);
       m.fastL = Math.max(m.fastL || 0, l); m.fastR = Math.max(m.fastR || 0, r);
-      if (l > 0.01 || r > 0.01) m.heardAt = performance.now();   // about -40 dB: real sound, not hiss or an empty track
+      if (l > 0.01 || r > 0.01) m.heardAt = performance.now();
     }
   }
-  // A steady timer rather than animation frames: frames stop when the output window is hidden or covered
   setInterval(meterLoop, 15);
   function meterReading(el) {
     const m = el && meters.get(el); if (!m) return null;
     if (!m.ok) {
-      // No level meter possible: still tell the operator whether sound is coming through.
       let dec = 0; try { dec = el.webkitAudioDecodedByteCount || 0; } catch (e) {}
       if (dec > (m.lastDec || 0) && !el.paused) m.heard = true; m.lastDec = dec;
       return { ok: false, heard: m.heard, muted: el.muted || el.volume === 0 };
     }
-    let l = m.peakL, r = m.peakR; if (r === 0 && l > 0) r = l; // mono
+    let l = m.peakL, r = m.peakR; if (r === 0 && l > 0) r = l;
     m.peakL = m.peakR = 0;
-    return { ok: true, l, r, heard: !!m.heardAt && performance.now() - m.heardAt < 1500, muted: el.muted || el.volume === 0 };   // only while sound is actually coming through
+    return { ok: true, l, r, heard: !!m.heardAt && performance.now() - m.heardAt < 1500, muted: el.muted || el.volume === 0 };
   }
 
-  // ---------- Status ticks back to the operator ----------
   let lastTick = 0;
-  // The hidden copy that keeps media playing on this PC while the output is off
   const PREVIEW_ONLY = /[?&]preview=1/.test(location.search);
   function report(extra) {
     const st = {
@@ -679,7 +626,6 @@
     if (window.__onStatus) window.__onStatus(st);
   }
   setInterval(() => { if (slideVideoEl && !slideVideoEl.isConnected) slideVideoEl = null; if (mediaEl || current.audioKey || slideVideoEl) report(); }, 120);
-  // Sound levels on their own, about 30 times a second, so the meters move smoothly
   const fast = el => { const m = el && meters.get(el); if (!m || !m.ok) return null; let l = m.fastL || 0, r = m.fastR || 0; if (r === 0 && l > 0) r = l; m.fastL = m.fastR = 0; return [Math.round(l * 1000) / 1000, Math.round(r * 1000) / 1000]; };
   setInterval(() => {
     if (!(mediaEl || current.audioKey || slideVideoEl) || !bp || !bp.send) return;
@@ -695,7 +641,6 @@
     r.style.clipPath = (m.top || m.right || m.bottom || m.left || m.radius) ? `inset(${m.top || 0}px ${m.right || 0}px ${m.bottom || 0}px ${m.left || 0}px round ${m.radius || 0}px)` : '';
   }
 
-  // Wiring
   if (bp && bp.on) {
     bp.on('output:init', d => { mediaBase = d.mediaBase; library = d.library || {}; applySettings(d.settings); paintLogo(null); });
     bp.on('live:set', apply);
@@ -703,24 +648,19 @@
     bp.on('settings', applySettings);
     bp.on('library', l => { library = l; $('logo').dataset.src = ''; paintLogo(null); });
   }
-  // The mouse pointer never shows on the output (Esc on the output closes it).
 
-  window.BPOutput = { apply, cmd, init(d) { mediaBase = d.mediaBase || ''; library = d.library || {}; applySettings(d.settings || {}); paintLogo(null); } };
   paintLogo(null);
 })();
 
-// ---- Faint ✕ in the corner: only while the mouse is really moving over the output screen (Esc also closes) ----
 (function () {
   const x = document.getElementById('closeX'); if (!x) return;
   if (/[?&]preview=1/.test(location.search)) { x.remove(); return; }
   let t = 0, lastX = null, lastY = null;
   const close = () => { try { window.bp && bp.send && bp.send('output:requestClose'); } catch (e) {} };
   const hide = () => { clearTimeout(t); x.classList.remove('show'); document.body.classList.remove('mouse'); };
-  // Full screen: the mouse never shows on the audience screen. Only an output in a window gets the pointer and ✕.
   const windowed = () => window.innerWidth < screen.width - 4 || window.innerHeight < screen.height - 4;
   const show = () => { if (!windowed()) return hide(); x.classList.add('show'); document.body.classList.add('mouse'); clearTimeout(t); t = setTimeout(() => { if (!x.matches(':hover')) hide(); }, 2500); };
   document.addEventListener('mousemove', e => {
-    // Chromium also sends "moves" when the picture under a resting cursor changes (videos, animations): ignore those
     if (lastX !== null && Math.abs(e.screenX - lastX) < 2 && Math.abs(e.screenY - lastY) < 2) return;
     lastX = e.screenX; lastY = e.screenY;
     show();

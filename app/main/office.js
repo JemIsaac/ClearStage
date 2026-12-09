@@ -1,5 +1,3 @@
-// Uses the copy of Microsoft PowerPoint installed on the PC (through PowerShell + COM)
-// to render slides exactly, or to convert old .ppt files to .pptx.
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +57,6 @@ function runPs(script, args, tmpDir, timeoutMs = 180000, onProgress) {
     const ps = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', file, ...args], { windowsHide: true });
     let err = '', out = '';
     ps.stderr.on('data', d => { err += d; });
-    // "BP-PROGRESS done total" lines -> slide-by-slide progress
     ps.stdout.on('data', d => { out += d; const lines = out.split(/\r?\n/); out = lines.pop(); for (const l of lines) { const m = l.match(/BP-PROGRESS (\d+) (\d+)/); if (m && onProgress) onProgress(+m[1], +m[2]); } });
     let timer;
     const arm = () => { clearTimeout(timer); timer = setTimeout(() => { ps.kill(); reject(new Error('PowerPoint took too long to respond.')); }, timeoutMs); };
@@ -75,7 +72,6 @@ function runPs(script, args, tmpDir, timeoutMs = 180000, onProgress) {
   });
 }
 
-// PowerPoint can only do one export at a time reliably: queue them.
 let pptQueue = Promise.resolve();
 function exportSlides(inFile, tmpDir, onProgress) {
   const run = pptQueue.then(() => exportSlidesNow(inFile, tmpDir, onProgress));

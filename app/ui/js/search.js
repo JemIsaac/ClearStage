@@ -1,12 +1,9 @@
-// Ctrl+F: one box for everything — library, playlist, slide text, songs, Bible references and commands.
-// Filters:  song:  bible:  img:  video:  audio:  slides:   Commands start with >  (or just type them)
 (function () {
   const { h, $, toast } = UI;
   const Search = window.Search = {};
   const SUP = { 0: '⁰', 1: '¹', 2: '²', 3: '³', 4: '⁴', 5: '⁵', 6: '⁶', 7: '⁷', 8: '⁸', 9: '⁹' };
   const sup = n => String(n).split('').map(c => SUP[c]).join('');
 
-  // ---------- Bible → slides ----------
   Search.bibleDoc = passage => {
     const theme = S.defaultTheme('scriptureThemeId');
     const per = Math.max(1, (S.settings.bible || {}).versesPerSlide || 1);
@@ -27,7 +24,6 @@
     return doc;
   };
 
-  // ---------- Commands ----------
   function parseDuration(s) {
     const m = String(s).trim().match(/^(\d+)(?::(\d{1,2}))?$/);
     if (!m) return null;
@@ -55,7 +51,6 @@
       { label: 'Phone remote', keys: 'remote phone ipad', run: () => Settings.open('remote') }
     ];
     const out = list.filter(c => !low || c.keys.includes(low) || c.label.toLowerCase().includes(low));
-    // Commands with arguments
     let m;
     if ((m = raw.match(/^(?:timer|countdown)\s+(\d+(?::\d{1,2})?)$/i))) {
       const sec = parseDuration(m[1]);
@@ -83,7 +78,6 @@
     return out.map(c => ({ type: 'cmd', label: c.label, run: c.run }));
   }
 
-  // ---------- Search index ----------
   function textOf(slide) { return (slide.elements || []).filter(e => e.text).map(e => e.text).join(' '); }
   function searchDocs(q, filter) {
     const t = q.toLowerCase();
@@ -91,7 +85,7 @@
     const inPlaylist = new Set((S.playlist() || { entries: [] }).entries.map(e => e.docId));
     for (const d of Object.values(S.docs)) {
       if (d.scope !== 'library' && !inPlaylist.has(d.id)) continue;
-      if (d.scope === 'library' && !inPlaylist.has(d.id) && !S.docVisible(d)) continue; // other workspaces' library
+      if (d.scope === 'library' && !inPlaylist.has(d.id) && !S.docVisible(d)) continue;
       if (filter === 'song' && !d.isSong) continue;
       if (filter === 'slides' && (d.type !== 'presentation' || d.isSong)) continue;
       if (['image', 'video', 'audio'].includes(filter) && !(d.type === 'media' && d.kind === filter)) continue;
@@ -107,7 +101,6 @@
     return out.sort((a, b) => b.score - a.score).slice(0, 40);
   }
 
-  // ---------- UI ----------
   let state = null;
   Search.open = (prefill) => {
     if (state) return;

@@ -1,21 +1,13 @@
-// Selecting several things at once, plus copy / cut / paste / duplicate / delete.
-//   Playlist items: click, Ctrl+click to add, Shift+click (or Shift+↑/↓) for a range.
-//   Slides: Ctrl+click or Shift+click thumbnails (a plain click still goes live), Shift+←/→.
-// Copies are independent by default: editing a copy never changes the original.
-// "Copy linked" (right-click) is there for when you do want two places to share one item: pasting it links them.
 (function () {
   const { h, $, toast, menu, confirmBox } = UI;
   const Sel = window.Select = { panel: null, entries: new Set(), anchor: null, slides: null, clip: null, extra: new Map(), mediaPicked: new Set() };
-  // Slides picked in other presentations (Ctrl / Shift + click across items) and photo/video items picked with them
 
-  // Which panel the keyboard talks to: whichever was clicked last.
   document.addEventListener('mousedown', e => {
     const t = e.target;
     if (t.closest('.modal, .ctx')) return;
     Sel.panel = t.closest('#playlist') ? 'playlist' : t.closest('#grid') ? 'grid' : t.closest('#library') ? 'library' : null;
   }, true);
 
-  // ---------- Playlist items ----------
   const pl = () => S.playlist();
   const order = () => (pl() ? pl().entries.map(e => e.id) : []);
   Sel.selectedEntries = () => {
@@ -28,7 +20,6 @@
     const bar = $('#selBar');
     if (bar) { bar.hidden = n < 2; bar.querySelector('.sel-count').textContent = n + ' items selected'; }
   };
-  // Called by the playlist on every row click.
   Sel.clickEntry = (id, ev) => {
     const ids = order();
     if (ev && (ev.ctrlKey || ev.metaKey)) {
@@ -92,7 +83,6 @@
     S.emit('playlist'); S.emit('grid');
     toast('Pasted ' + added.length + ' item' + (added.length === 1 ? '' : 's') + (linked ? ' (linked)' : ''));
   }
-  // Paste into the Library (as library items; slides become a new presentation).
   function pasteToLibrary(folderId) {
     const c = Sel.clip; if (!c) return toast('Nothing to paste yet', 'warn');
     const stamp = d => { if (folderId) { d.folderId = folderId; delete d.workspaces; } else { d.folderId = null; d.workspaces = S.campus ? [S.campus] : undefined; } return d; };
@@ -104,7 +94,6 @@
       d.slides = c.slides.map(x => { const s2 = JSON.parse(JSON.stringify(x)); s2.id = BPModel.uid('s'); (s2.elements || []).forEach(e => e.id = BPModel.uid('e')); return s2; });
       S.saveDoc(stamp(d)); n = 1;
     } else if (c.cut) {
-      // Cut from the Library: move the same items, then the clipboard is used up
       for (const it of c.items) { const d = it.docId && S.docs[it.docId]; if (d && d.scope === 'library') { S.saveDoc(stamp(d)); n++; } }
       if (n) Sel.clip = null;
     } else for (const it of c.items) if (it.type === 'doc' && it.doc) { const d = S.cloneDoc(it.doc, { scope: 'library' }); S.saveDoc(stamp(d)); n++; }
@@ -114,12 +103,9 @@
     toast((c.cut && c.kind === 'entries' ? 'Moved ' : 'Pasted ') + n + ' item' + (n === 1 ? '' : 's') + ' into ' + (folderId && S.library.folders.find(f => f.id === folderId) ? '“' + S.library.folders.find(f => f.id === folderId).name + '”' : 'the Library'));
     if (window.Grid && Grid.previewFolderId) S.emit('grid');
   }
-  // Ctrl V: files or a folder copied in File Explorer come in first (songs can become one playlist tile),
-  // otherwise whatever was copied inside ClearStage
   async function pasteFromAnywhere(linked) {
     let files = [];
     try { files = (await bp.call('clipboard:files')) || []; } catch (e) {}
-    // A picture copied in a web browser (right-click › Copy image) or a screenshot
     if (!files.length) { try { const f = await bp.call('clipboard:imageToFile'); if (f) files = [f]; } catch (e) {} }
     if (files.length) {
       if (Sel.panel === 'library') return Library.importDropped ? Library.importDropped(files, null, { area: true }) : null;
@@ -133,13 +119,11 @@
   Sel.pasteEntries = linked => pasteEntries(linked);
   Sel.pasteSlides = () => pasteSlides();
   Sel.pasteToLibrary = folderId => pasteToLibrary(folderId);
-  // Library items: Copy, or Cut (pasting into a Library folder then moves them; pasting into a playlist adds them)
   Sel.copyDocs = (docs, cut, linked) => {
     bp.call('clipboard:mark').catch(() => {});
     Sel.clip = { kind: 'entries', cut: !!cut, linked: !!linked && !cut, items: docs.map(d => ({ type: 'doc', docId: d.id, doc: JSON.parse(JSON.stringify(d)) })) };
     toast((cut ? 'Cut ' : 'Copied ') + docs.length + ' item' + (docs.length === 1 ? '' : 's') + (linked && !cut ? ' (linked) — paste into a playlist to add the same item' + (docs.length === 1 ? '' : 's') : cut ? ' — right-click a Library folder and choose Paste to move ' + (docs.length === 1 ? 'it' : 'them') : ' — right-click a playlist or the Library to paste'));
   };
-  // The picture in what was last copied inside ClearStage: a photo item, or a slide that is one picture
   Sel.clipPicture = () => {
     const c = Sel.clip; if (!c) return null;
     const isImg = f => f && BPModel.MEDIA_EXT.image.includes(String(f).split('.').pop().toLowerCase());
@@ -152,7 +136,6 @@
     }
     return null;
   };
-  // A picture to use as a logo: copied in ClearStage, or a picture / picture file copied in Windows
   Sel.pastePicture = async () => {
     try { const f = await bp.call('clipboard:imageToMedia'); if (f) return f; } catch (e) {}
     try {
@@ -165,7 +148,6 @@
   Sel.copyEntries = (cut, linked) => copyEntries(cut, linked);
   Sel.copySlides = cut => copySlides(cut);
   Sel.duplicateEntries = () => duplicateEntries();
-  // Cut / Copy / Paste / Duplicate for one item in the main area (or the whole selection if it's part of it)
   Sel.itemClipItems = entryId => {
     const pick = () => { if (!Sel.entries.has(entryId)) { Sel.entries = new Set([entryId]); Sel.anchor = entryId; Sel.paintEntries(); } };
     const n = Sel.entries.has(entryId) ? Sel.selectedEntries().length : 1, what = n > 1 ? n + ' items' : 'item';
@@ -181,7 +163,6 @@
   Sel.selectAllEntries = () => { Sel.entries = new Set(order()); Sel.panel = 'playlist'; Sel.paintEntries(); };
   Sel.clipLabel = () => { const c = Sel.clip; if (!c) return ''; const n = c.kind === 'slides' ? c.slides.length : c.items.length; return n + ' ' + (c.kind === 'slides' ? 'slide' : 'item') + (n === 1 ? '' : 's'); };
   function duplicateEntries() { const save = Sel.clip; copyEntries(false); pasteEntries(false); Sel.clip = save; }
-  // Put the slides of several items into one new presentation (photos and videos become slides).
   function combineEntries() {
     const list = Sel.selectedEntries().filter(e => e.type === 'doc' && S.docs[e.docId]);
     const usable = list.filter(e => { const d = S.docs[e.docId]; return d.type === 'presentation' || (d.type === 'media' && d.kind !== 'audio'); });
@@ -203,7 +184,6 @@
     S.emit('playlist'); S.emit('grid');
     toast('Combined into “' + pres.name + '” (' + pres.slides.length + ' slides)');
   }
-  // Copy or move the selected items into another playlist (or a brand-new one)
   async function sendEntries(move, targetId) {
     const list = Sel.selectedEntries(); if (!list.length) return;
     const src = pl();
@@ -218,7 +198,7 @@
       let n;
       if (e.type === 'doc') {
         const d = S.docs[e.docId]; if (!d) continue;
-        if (move || d.scope === 'library') n = S.newEntry('doc', { docId: d.id });        // moving keeps the same item; library items are shared anyway
+        if (move || d.scope === 'library') n = S.newEntry('doc', { docId: d.id });
         else { const c = S.cloneDoc(d, { scope: 'playlist', folderId: null }); S.saveDoc(c); n = S.newEntry('doc', { docId: c.id }); }
       } else n = S.newEntry(e.type, { name: e.name, color: e.color, note: e.note });
       target.entries.push(n);
@@ -249,7 +229,6 @@
   };
   Sel.multiEntryMenu = (x, y) => menu(x, y, [{ label: Sel.selectedEntries().length + ' items selected', disabled: true }, ...Sel.entryMenuItems()]);
 
-  // ---------- Slides in the main area ----------
   Sel.slideSelected = (docId, i) => !!(Sel.slides && Sel.slides.docId === docId && Sel.slides.idx.has(i)) || !!(Sel.extra.get(docId) && Sel.extra.get(docId).has(i));
   Sel.cross = () => !!(Sel.slides && (Sel.extra.size || Sel.mediaPicked.size));
   Sel.paintSlides = () => {
@@ -263,7 +242,6 @@
       t.classList.toggle('msel', bySlide || byEntry);
     });
   };
-  // How many slide thumbnails fit across one row of a presentation (for Shift+↑/↓).
   function columns(docId) {
     const block = document.querySelector('#grid .thumb[data-doc="' + docId + '"]');
     const box = block && block.parentElement; if (!box) return 1;
@@ -272,12 +250,10 @@
     return Math.max(1, n);
   }
   S.on('grid', () => setTimeout(Sel.paintSlides, 0));
-  // Returns true when the click was a selection click (so the thumbnail shouldn't go live).
   Sel.clickSlide = (doc, i, ev, entryId) => {
     if ((ev.ctrlKey || ev.metaKey || ev.shiftKey) && crossClick(doc, i, ev, entryId)) return true;
     if (!(ev.ctrlKey || ev.metaKey || ev.shiftKey)) { Sel.extra.clear(); Sel.mediaPicked.clear(); }
     if (doc.type === 'media') {
-      // Photos / videos are items of their own: Ctrl/Shift+click selects the items.
       if (!entryId || !(ev.ctrlKey || ev.metaKey || ev.shiftKey)) { if (entryId) { Sel.anchor = entryId; Sel.entries = new Set([entryId]); Sel.slides = null; Sel.panel = 'grid'; Sel.paintEntries(); Sel.paintSlides(); } return false; }
       Sel.slides = null; Sel.clickEntry(entryId, ev); Sel.panel = 'grid'; Sel.paintSlides(); return true;
     }
@@ -297,14 +273,12 @@
     return false;
   };
   const range = (a, b) => Array.from({ length: b - a + 1 }, (_, k) => a + k);
-  // Ctrl / Shift + click that reaches into another presentation (or a photo/video item) once slides are picked
   function crossClick(doc, i, ev, entryId) {
     const s = Sel.slides; if (!s || (!ev.shiftKey && !s.idx.size && !Sel.extra.size)) return false;
     const other = s.docId !== doc.id || doc.type === 'media';
-    if (!other && !Sel.cross()) return false;                       // plain picking inside one presentation
+    if (!other && !Sel.cross()) return false;
     Sel.panel = 'grid';
     if (ev.shiftKey) {
-      // Everything between the last picked slide and this one, in the order they appear here
       const thumbs = [...document.querySelectorAll('#grid .doc-block .thumb[data-doc][data-index], #grid .lib-row .lib-tile[data-doc][data-index]')];
       const key = t => t.dataset.doc + ':' + t.dataset.index;
       const a = thumbs.findIndex(t => key(t) === s.docId + ':' + s.anchor), b = thumbs.findIndex(t => key(t) === doc.id + ':' + i);
@@ -321,7 +295,6 @@
       for (const [k, v] of pick) if (k !== anchorDoc) Sel.extra.set(k, v);
       Sel.paintSlides(); return true;
     }
-    // Ctrl + click: add or remove just this one
     if (doc.type === 'media') { if (!entryId) return false; Sel.mediaPicked.has(entryId) ? Sel.mediaPicked.delete(entryId) : Sel.mediaPicked.add(entryId); Sel.paintSlides(); return true; }
     if (s.docId !== doc.id) {
       if (s.idx.size) Sel.extra.set(s.docId, new Set([...(Sel.extra.get(s.docId) || []), ...s.idx]));
@@ -330,7 +303,6 @@
     Sel.slides.idx.has(i) ? Sel.slides.idx.delete(i) : Sel.slides.idx.add(i);
     Sel.slides.anchor = i; Sel.paintSlides(); return true;
   }
-  // Everything picked across presentations: [{ doc, idx }] in the order shown, plus picked photo/video items
   function crossList() {
     const groups = new Map();
     const add = (id, set) => { const d = S.docs[id]; if (d && set && set.size) groups.set(id, { doc: d, idx: [...new Set([...(groups.get(id) ? groups.get(id).idx : []), ...set])].filter(i => i < d.slides.length).sort((a, b) => a - b) }); };
@@ -351,14 +323,12 @@
     }
     return out;
   };
-  // Dragging a picked slide when several are picked (in one presentation or across several): they all go together
   Sel.dragBundle = (docId, i, entryId) => {
     const inSel = entryId && Sel.mediaPicked.has(entryId) || Sel.slideSelected(docId, i);
     if (!inSel) return null;
     const c = crossList(); if (c.n < 2) return null;
     return { kind: 'slides', groups: c.list.map(g => ({ docId: g.doc.id, idx: g.idx.slice() })), media: c.media.map(e => e.id), n: c.n };
   };
-  // Take the bundle out of where it is and return the slides (photo/video items become slides); at = index in target, adjusted
   Sel.takeBundle = (b, target, at) => {
     const p = pl(); const out = [];
     const order = [...b.groups.map(g => ({ k: p ? p.entries.findIndex(e => e.docId === g.docId) : 0, g })), ...b.media.map(id => ({ k: p ? p.entries.findIndex(e => e.id === id) : 0, id }))].sort((x, y) => x.k - y.k);
@@ -376,7 +346,6 @@
     clearCross(); Sel.entries.clear();
     return { slides: out, at };
   };
-  // Click on empty space in the main area: nothing picked any more (slides, items, Library picks)
   Sel.clearAll = () => {
     clearCross(); Sel.entries = new window.Set(); Sel.anchor = null;
     if (window.Library && Library.picked) { Library.picked.clear(); if (Library.pickedF) Library.pickedF.clear(); Library.paintPicked && Library.paintPicked(); }
@@ -457,7 +426,6 @@
     const inPl = (pl() ? pl().entries : []).some(e => e.docId === doc.id);
     if (idx.length >= doc.slides.length && !inPl && doc.scope === 'library' && window.Library) { Sel.slides = null; await Library.deleteDoc(doc); S.emit('grid'); return true; }
     if (idx.length >= doc.slides.length) {
-      // Every slide: remove the whole presentation from the playlist (Undo brings it back).
       if (!(await confirmBox('Delete all ' + idx.length + ' slides?', 'That removes “' + doc.name + '” from the playlist. You can undo with Ctrl+Z.', 'Delete', true))) return true;
       removeWholeDoc(doc);
       toast('Removed “' + doc.name + '”', '', { label: 'Undo', fn: () => History.doUndo() });
@@ -483,10 +451,9 @@
   }
   function pasteSlides() {
     const c = Sel.clip; if (!c || c.kind !== 'slides') return false;
-    // Into the selected presentation, after the selected / live slide.
     let doc = Sel.slides && S.docs[Sel.slides.docId];
     if (!doc || !Importer.canTakeSlides(doc)) { const e = S.selEntryId && S.entry(S.selEntryId); doc = e && S.docs[e.docId]; }
-    if (!doc || !Importer.canTakeSlides(doc)) { // nowhere sensible: make a new presentation
+    if (!doc || !Importer.canTakeSlides(doc)) {
       doc = BPModel.newPresentation('Pasted slides', { scope: 'playlist' }); S.saveDoc(doc); S.insertDocs([doc]);
     }
     let at = doc.slides.length;
@@ -526,7 +493,6 @@
   };
   Sel.multiSlides = () => !!(Sel.slides && (Sel.slides.idx.size > 1 || Sel.cross()));
 
-  // ---------- Keyboard ----------
   Sel.deleteKey = async () => {
     if (Sel.panel === 'grid' && Sel.cross()) return deleteCross();
     if (Sel.panel === 'grid' && Sel.slides && Sel.slides.idx.size) return deleteSlides();
@@ -539,7 +505,6 @@
     const ctrl = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
     let done = true;
     const up = e.key === 'ArrowUp', down = e.key === 'ArrowDown', lr = e.key === 'ArrowLeft' || e.key === 'ArrowRight';
-    // In the slide area: inside a presentation ↑/↓ jump a whole row; across photo/video items they select the items in between.
     const slideMode = () => { const d = Sel.slides ? S.docs[Sel.slides.docId] : (S.live && S.docs[S.live.docId]); return d && d.type !== 'media' && (!Sel.entries.size || Sel.entries.size < 2 || Sel.slides); };
     if (e.shiftKey && !ctrl && (up || down) && Sel.panel !== 'grid') extendEntries(up ? -1 : 1);
     else if (e.shiftKey && !ctrl && (up || down) && Sel.panel === 'grid') { if (slideMode()) extendSlides(up ? -1 : 1, true); else { extendEntries(up ? -1 : 1); Sel.paintSlides(); } }
@@ -565,7 +530,6 @@
   }, true);
 
   document.addEventListener('DOMContentLoaded', () => {
-    // Small bar above the playlist footer while several items are selected.
     const foot = document.querySelector('.playlist-pane .pane-foot');
     if (foot) {
       const bar = h('div#selBar.sel-bar', { hidden: true },

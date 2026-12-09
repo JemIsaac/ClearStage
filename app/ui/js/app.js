@@ -1,4 +1,3 @@
-// Start-up and top-bar wiring.
 (function () {
   const { $, toast, h } = UI;
   const App = window.App = {};
@@ -16,11 +15,8 @@
     d.hidden = !st.state || st.state === 'off';
     d.onclick = () => Settings.open('sync');
   };
-  // Media copying to or from the shared folder: say so, with how far along it is.
   const mb = n => n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : Math.max(1, Math.round(n / 1e6)) + ' MB';
   App.transferText = t => (t.dir === 'up' ? 'Sending ' : 'Downloading ') + (t.total === 1 ? '1 file' : (t.done + 1 > t.total ? t.total : t.done + 1) + ' of ' + t.total + ' files') + (t.totalBytes ? ' · ' + mb(t.bytes) + ' of ' + mb(t.totalBytes) : '');
-  // Sync activity: a thin bar along the top of the window and a small card in the corner with a progress bar.
-  // Quick checks that finish within a moment show nothing, so it never flickers; real work always shows.
   let syncShowT = null, syncDoneT = null;
   App.syncVisible = false;
   const pctOf = t => Math.min(100, Math.round(t.totalBytes ? t.bytes / t.totalBytes * 100 : t.done / Math.max(1, t.total) * 100));
@@ -73,7 +69,7 @@
         if (window.Home && !$('#home').hidden) Home.paintStatus();
       }
     }
-    const pill = $('#syncXfer'); if (pill) pill.hidden = true;   // the corner card replaces the old pill
+    const pill = $('#syncXfer'); if (pill) pill.hidden = true;
   };
   App.paintTransfer = () => {
     const t = ((window.SharedUI && SharedUI.status) || {}).transfer;
@@ -83,7 +79,6 @@
       pill.hidden = !t;
       if (t) { pill.innerHTML = ''; pill.style.setProperty('--p', pct + '%'); pill.append(UI.icon(t.dir === 'up' ? 'upload' : 'download', 13), h('span', null, (t.dir === 'up' ? 'Sending ' : 'Downloading ') + t.name + ' · ' + pct + '%')); pill.title = App.transferText(t) + (t.file ? '\nNow: ' + t.file : ''); pill.onclick = () => Settings.open('sync'); }
     }
-    // On the home screen, the workspace card shows it too
     for (const el of document.querySelectorAll('.campus-dl')) if (!t || el.closest('[data-ws]').dataset.ws !== t.id) el.remove();
     if (t) {
       const card = document.querySelector('.campus-btn[data-ws="' + t.id + '"] .campus-screen');
@@ -101,10 +96,9 @@
     b.append(h('span.cdot'), c.name || 'Workspace', h('span.caret-ic', null, UI.icon('chev', 13)));
   };
 
-  // "Are you sure?" when closing, in the app's own style. Resolves true to close.
   let closeAsk = null;
   App.confirmClose = showing => {
-    if (S.settings.confirmClose === false && !showing) return Promise.resolve(true);   // turned off in setup/Settings (still asks while the output is on)
+    if (S.settings.confirmClose === false && !showing) return Promise.resolve(true);
     if (closeAsk) return closeAsk;
     closeAsk = new Promise(resolve => {
       let done = false;
@@ -124,7 +118,6 @@
     return closeAsk;
   };
 
-  // Highlight colour (Settings → Appearance). Text on it turns dark when the colour is light, so it stays readable.
   App.applyAccent = c => {
     const ok = /^#[0-9a-f]{6}$/i.test(c || ''); const col = ok ? c : '#4c7dff';
     const root = document.documentElement.style;
@@ -135,7 +128,6 @@
     root.setProperty('--on-accent', (1.05 / (L + 0.05)) >= 3 ? '#fff' : '#10141c');
   };
 
-  // Keyboard shortcut overlay (press ? or F12).
   App.shortcuts = () => {
     const km = Live.keymap();
     const nice = k => k === ' ' ? 'Space' : k;
@@ -151,16 +143,13 @@
     }, { wide: false });
   };
 
-  // Problems get written to the log file (Settings → Backups & data → Open folder → logs).
   const logLine = msg => { try { bp.call('log:renderer', msg).catch(() => {}); } catch (e) {} };
   window.addEventListener('error', e => logLine('error: ' + (e.error && e.error.stack || e.message) + ' @' + e.filename + ':' + e.lineno));
   window.addEventListener('unhandledrejection', e => logLine('promise: ' + (e.reason && (e.reason.stack || e.reason.message) || e.reason)));
-  // Light drag-and-drop trace, so a drag problem on a particular PC can be diagnosed from the log.
   let dragLog = 0;
   const desc = el => el && el.closest ? ((el.closest('[data-id],[data-entry],.lib-item,.row,.thumb,.grid,.tail') || el).className || el.tagName) : '?';
   document.addEventListener('dragstart', e => { if (dragLog++ < 200) logLine('dnd start ' + desc(e.target) + ' types=' + [...(e.dataTransfer && e.dataTransfer.types || [])].join(',')); }, true);
   document.addEventListener('drop', e => { if (dragLog < 200) logLine('dnd drop on ' + desc(e.target) + ' types=' + [...(e.dataTransfer && e.dataTransfer.types || [])].join(',') + ' files=' + ((e.dataTransfer && e.dataTransfer.files || []).length)); }, true);
-  // While anything is being dragged, floating messages fade and let the drop through
   document.addEventListener('dragstart', () => document.body.classList.add('is-dragging'), true);
   for (const ev of ['dragend', 'drop']) document.addEventListener(ev, () => setTimeout(() => document.body.classList.remove('is-dragging'), 0), true);
   window.addEventListener('dragenter', e => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) document.body.classList.add('is-dragging'); }, true);
@@ -173,21 +162,17 @@
     try { S.tidyPlaylistNames(); } catch (e) {}
     S.version = data.version; S.displays = data.displays || []; S.remote = data.remote || {};
     App.applyAccent(S.settings.accent);
-    // A separate test copy: say so everywhere, so it's never mistaken for the real one
     if (data.instance) {
       S.instance = data.instance; document.title = data.instance.name;
       const h1 = document.querySelector('.home-brand h1'); if (h1) h1.textContent = data.instance.name;
       document.body.appendChild(UI.h('div.instance-badge', { title: 'A separate copy with its own data, for testing Shared workspaces' }, (data.instance.name.replace(/^ClearStage\s*/, '') || 'Test').toUpperCase() + ' COPY'));
     }
-    // Splitter between playlist and library
     Panels.init();
 
     $('#campusBtn').addEventListener('click', () => Home.leave(true));
     const hb = $('#helpBtn'); if (hb) hb.addEventListener('click', App.shortcuts);
 
-    // One-time switch to instant slide changes (the old default dissolve made clicks feel slow).
     const tr = S.settings.transition;
-    // Undo the short-lived NKJV default from 0.9.0 (back to KJV).
     if (S.settings.nkjvDefault) S.saveSettings({ bible: Object.assign({}, S.settings.bible, (S.settings.bible || {}).translation === 'NKJV' ? { translation: 'KJV' } : {}), nkjvDefault: false });
     if (!S.settings.fastSlides && (!tr || (tr.type === 'dissolve' && (tr.duration || 0.5) === 0.5))) S.saveSettings({ transition: { type: 'cut' }, fastSlides: true });
     if (S.settings.uiScale && S.settings.uiScale !== 1) bp.call('ui:zoom', S.settings.uiScale).catch(() => {});
@@ -201,9 +186,7 @@
     bp.on('output:gameInput', d => UI.quietly(() => Live.gameOp(d.elId, d.op, d.args)));
     bp.on('shared:status', st => { SharedUI.status = st; App.paintSync(); App.paintTransfer(); App.paintSyncBar(); if (!$('#home').hidden && window.Home) { Home.paintStatus(); Home.paintStates(); } });
     bp.on('shared:apply', patch => SharedUI.apply(patch));
-    // Settings changed by ClearStage itself (shared folder, PC name, backups…): keep this window's copy the same
     bp.on('settings:changed', s => { if (s && typeof s === 'object') Object.assign(S.settings, s); });
-    // The Library folder in File Explorer changed something
     bp.on('libfolder:patch', patch => {
       SharedUI.apply(patch);
       for (const d of patch.docs || []) if (d.type === 'media' && d.kind === 'video' && !d.thumb) Importer.videoInfo(S.docs[d.id] || d);
@@ -235,10 +218,9 @@
     S.outputOpen = false; App.paintOutputBtn(); App.paintSync();
     Playlist.updateWatches();
 
-    // Crash recovery: go straight back to the same campus, playlist and slide.
     const rec = data.recovered;
     if (rec && rec.live && rec.campus) {
-      await Home.enter(rec.campus, { noAsk: true }); // restoring a show: straight back to the same screen
+      await Home.enter(rec.campus, { noAsk: true });
       if (rec.playlistId && S.playlists[rec.playlistId]) { S.playlistId = rec.playlistId; S.emit('playlist'); S.emit('grid'); }
       const L = rec.live;
       Object.assign(S.layers, { slide: L.slide, media: L.media, audio: L.audio, overlay: L.overlay || null, logo: L.logo, black: L.black, test: null, resume: true });
@@ -252,20 +234,18 @@
     } else if (S.settings.inWorkspace && S.library.campuses.some(c => c.id === S.settings.campus)) {
 const cs = (S.settings.campusSettings || {})[S.settings.campus] || {};
       const on = S.settings.resumeOutput ? (S.settings.outputWindowed ? 'window' : (S.settings.outputDisplayId != null ? S.settings.outputDisplayId : (cs.rememberChoice && cs.rememberChoice !== 'none' ? cs.rememberChoice : 'window'))) : 'none';
-      Home.enter(S.settings.campus, { resume: on });   // closed in a workspace: same workspace, playlist and output as before
+      Home.enter(S.settings.campus, { resume: on });
     } else {
       Home.show();
     }
     (data.goneDocs || []).forEach(id => S.goneDocs.add(id)); S.pruneGone();
     if (window.Universal) Universal.init();
-    // An invite link was clicked ("Share with…" on another PC)
     bp.on('invite', inv => SharedUI.acceptInvite(inv));
     bp.on('shared:removed', async w => {
       const ws = Object.assign({}, (S.settings.shared || {}).workspaces); delete ws[w.id];
       S.settings.shared = Object.assign({}, S.settings.shared, { workspaces: ws });
       const c = S.library.campuses.find(x => x.id === w.id), name = w.name || (c && c.name) || 'a shared workspace';
       if (w.deleted && c) {
-        // The PC that shared it deleted it, so it goes from here too (into the Recycle bin, in case).
         if (S.campus === c.id) Home.show();
         for (const p of Object.values(S.playlists).filter(p => S.wsOf(p) === c.id)) S.deletePlaylist(p.id);
         await S.binPut('workspace', c, c.name);
@@ -276,8 +256,7 @@ const cs = (S.settings.campusSettings || {})[S.settings.campus] || {};
       if (!$('#home').hidden) Home.show();
     });
     if (data.invite) setTimeout(() => SharedUI.acceptInvite(data.invite), 600);
-    else setTimeout(() => { if (!UI.modalOpen()) SharedUI.offerTeam().catch(() => {}); }, 5000);   // a team folder on this PC? offer to join
-    // First time on this PC: the setup tour (can be closed and finished later)
+    else setTimeout(() => { if (!UI.modalOpen()) SharedUI.offerTeam().catch(() => {}); }, 5000);
     if (window.Setup && Setup.needed() && !rec) setTimeout(() => Setup.open(), 350);
   }
 

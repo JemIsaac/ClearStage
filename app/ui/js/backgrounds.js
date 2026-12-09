@@ -1,12 +1,9 @@
-// Backgrounds that come with ClearStage: photos and seamless looping videos.
-// Pick one for a slide, a theme, or add it to the playlist as its own item.
 (function () {
   const { h, toast } = UI;
   const BG = window.Backgrounds = {};
   let cache = null;
   BG.list = async () => { if (!cache) { try { cache = await bp.call('bg:list'); } catch (e) { cache = []; } if (!Array.isArray(cache)) cache = []; } return cache; };
 
-  // Shows the collection; resolves with { file, kind, title, path } (already stored in ClearStage) or null
   BG.pick = (opts = {}) => new Promise(async resolve => {
     const items = await BG.list();
     let filter = opts.kind || 'all', done = false;
@@ -43,7 +40,6 @@
     paint();
   });
 
-  // Add a background to the playlist as its own item (videos loop)
   BG.addToPlaylist = async () => {
     const r = await BG.pick({ title: 'Add a background' }); if (!r) return;
     const docs = await Importer.importPaths([r.path], { scope: 'playlist', noSave: true });

@@ -1,15 +1,7 @@
-// User backups: complete copies of your content and settings, kept OUTSIDE the data folder
-// (in "User Backups") so they survive a factory reset or a damaged data folder.
-// Media files never change once imported, so backups hard-link them (no extra disk space) and
-// only fall back to copying when that isn't possible.
-//
-// Also: "share setup" — a single .bpsetup file with themes, workspaces, logos, plugins and
-// preferences that another PC can import.
 const fs = require('fs');
 const path = require('path');
 
 const KEEP = 20;
-// 'Library' is just a second view of the Library (rebuilt from the data automatically), so it isn't copied twice.
 const SKIP = new Set(['backups', 'bin', 'tmp', 'thumbs', 'Library', 'library-mirror.json']);
 
 function stamp() { const d = new Date(); const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}.${z(d.getSeconds())}`; }
@@ -34,7 +26,6 @@ class UserBackups {
   constructor(store, userData, log) { this.store = store; this.userData = userData; this.log = log || (() => {}); const last = this.list()[0]; this.lastHash = last && last.fp || ''; }
   get dir() { const d = (this.store.settings.backupDir) || path.join(this.userData, 'User Backups'); fs.mkdirSync(d, { recursive: true }); return d; }
 
-  // A quick fingerprint of the content, so automatic backups only happen when something changed.
   fingerprint() {
     const st = this.store; let h = 0;
     const add = p => { try { const s = fs.statSync(p); h = (h * 31 + s.mtimeMs + s.size) % 1e15; } catch (e) {} };
@@ -62,7 +53,6 @@ class UserBackups {
     const lib = (() => { try { return JSON.parse(fs.readFileSync(path.join(st.dataDir, 'library.json'), 'utf8')); } catch (e) { return {}; } })();
     const count = sub => { try { return fs.readdirSync(path.join(st.dataDir, sub)).length; } catch (e) { return 0; } };
     fs.writeFileSync(path.join(tmp, 'backup.json'), JSON.stringify({ app: 'ClearStage', created: Date.now(), label: label || 'manual', fp, files, playlists: count('playlists'), items: count('docs'), workspaces: (lib.campuses || []).length }, null, 1));
-    // Antivirus / indexing can hold a just-written folder for a moment: try a few times
     for (let i = 0; ; i++) { try { fs.renameSync(tmp, dst); break; } catch (e) { if (i >= 8 || e.code !== 'EPERM' && e.code !== 'EBUSY' && e.code !== 'EACCES') throw e; const t = Date.now() + 250; while (Date.now() < t) {} } }
     this.lastHash = fp;
     this.prune();
@@ -73,7 +63,6 @@ class UserBackups {
   prune() {
     const autos = this.list().filter(b => b.label === 'auto');
     for (const b of autos.slice(KEEP)) { try { fs.rmSync(path.join(this.dir, b.name), { recursive: true, force: true }); } catch (e) {} }
-    // tidy unfinished ones
     for (const n of fs.readdirSync(this.dir)) if (n.endsWith('.partial')) { try { fs.rmSync(path.join(this.dir, n), { recursive: true, force: true }); } catch (e) {} }
   }
 
@@ -91,7 +80,6 @@ class UserBackups {
   size(name) { return dirSize(path.join(this.dir, path.basename(name), 'Data')); }
   remove(name) { fs.rmSync(path.join(this.dir, path.basename(name)), { recursive: true, force: true }); return true; }
 
-  // Called at start-up (before anything is open): put the chosen backup back.
   static restoreNow(userData, backupFolder, log) {
     const src = backupFolder;
     if (!fs.existsSync(path.join(src, 'Data'))) throw new Error('Backup not found: ' + src);
@@ -102,13 +90,11 @@ class UserBackups {
     }
     copyTree(path.join(src, 'Data'), path.join(userData, 'Data'), false);
     if (fs.existsSync(path.join(src, 'settings.json'))) {
-      // keep using the same backup folder setting after restoring
       fs.copyFileSync(path.join(src, 'settings.json'), path.join(userData, 'settings.json'));
     }
     (log || (() => {}))('restored backup', src, 'previous data in', aside);
   }
 
-  // ---- Share setup ----
   exportSetup(file, parts) {
     const st = this.store;
     const lib = JSON.parse(fs.readFileSync(path.join(st.dataDir, 'library.json'), 'utf8'));

@@ -1,4 +1,3 @@
-// Tiny XML parser producing { name, attrs, children, text } trees. Good enough for Office XML.
 function decode(s) {
   return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (m, e) => {
     if (e[0] === '#') return String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10));
@@ -26,7 +25,6 @@ function parseXML(src) {
   }
   return root;
 }
-// Helpers: find direct children / descendants by tag name (prefix-insensitive with "*:name").
 const match = (n, name) => name.startsWith('*:') ? n.name.split(':').pop() === name.slice(2) : n.name === name;
 function kids(n, name) { return n ? n.children.filter(c => match(c, name)) : []; }
 function kid(n, name) { return n ? n.children.find(c => match(c, name)) || null : null; }

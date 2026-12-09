@@ -1,5 +1,3 @@
-// Home screen: choose a workspace. Each workspace has its own playlists, logo and output screen;
-// the Library is shared. Workspaces can be added, renamed, recoloured, given a logo or deleted.
 (function () {
   const { h, $, $$, menu, ask, confirmBox, toast } = UI;
   const when = t => { if (!t) return ''; const d = new Date(t), now = new Date(), days = Math.round((new Date(now.toDateString()) - new Date(d.toDateString())) / 864e5);
@@ -8,14 +6,12 @@
   const Home = window.Home = {
     show() {
       $('#app').hidden = true; $('#home').hidden = false;
-      if (S.settings.inWorkspace) S.saveSettings({ inWorkspace: false });   // closing from here opens on Home next time
-      // Nothing on the audience screens while choosing a workspace.
-      if (Home.wasEntered && Home.showing()) Live.act('clearAll'); // leaving takes everything off, so it doesn't reappear on return
+      if (S.settings.inWorkspace) S.saveSettings({ inWorkspace: false });
+      if (Home.wasEntered && Home.showing()) Live.act('clearAll');
       if (S.outputOpen || Home.wasEntered) { bp.call('output:close').catch(() => {}); S.outputOpen = false; if (window.App && App.paintOutputBtn) App.paintOutputBtn(); }
       const wrap = $('#campusButtons'); wrap.innerHTML = '';
       const oldBanner = $('#home .setup-banner'); if (oldBanner) oldBanner.remove();
       const banner = window.Setup && Setup.banner(); if (banner) wrap.parentNode.insertBefore(banner, wrap);
-      // Local workspaces and shared ones are shown separately (only once something is shared).
       const isSh = c => window.SharedUI && SharedUI.isShared(c.id);
       const local = S.library.campuses.filter(c => !isSh(c)), sharedWs = S.library.campuses.filter(isSh);
       const grouped = sharedWs.length > 0;
@@ -33,7 +29,6 @@
           wrap.appendChild(btn);
         }
       }
-      // Shared workspaces on other PCs that this PC hasn't added yet
       const paintAvail = av => {
         const add = (av || []).filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id) && !SharedUI.isHidden(a.id));
         for (const inv of (S.settings.invites || [])) if (!S.library.campuses.some(c => c.id === inv.w) && !add.some(a => a.id === inv.w)) add.push({ id: inv.w, name: inv.n, color: inv.c, invite: inv });
@@ -51,7 +46,6 @@
       wrap.appendChild(h('div.campus-btn.add' + (none ? '.first' : ''), { role: 'button', tabindex: '0', onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); Home.add(); } }, onclick: () => Home.add() },
         h('div.campus-screen', null, UI.icon('plus', 28)),
         h('div.campus-info', null, h('div.campus-name', null, none ? 'Create your first workspace' : 'New workspace'), h('div.campus-sub', null, 'Or drop a logo picture here'))));
-      // New workspaces start local, so the + card sits with the local ones.
       if (grouped) { const addCard = wrap.querySelector('.campus-btn.add'), shHead = [...wrap.querySelectorAll('.campus-group')].find(g => g.textContent.startsWith('Shared') && !g.classList.contains('add-shared')); if (addCard && shHead) wrap.insertBefore(addCard, shHead); }
       if (window.SharedUI) { if (SharedUI.available) paintAvail(SharedUI.available); SharedUI.refresh().then(paintAvail); }
       Home.paintContinue();
@@ -60,8 +54,6 @@
       if (window.App && App.paintTransfer) App.paintTransfer();
       Home.tick(true);
     },
-    // Clock text for the settings chosen in Settings → Appearance → Clock and date
-    // Format with a Windows pattern such as "h:mm tt" or "dddd, d MMMM yyyy"
     winFormat(d, pat) {
       const z = n => String(n).padStart(2, '0'), h12 = d.getHours() % 12 || 12, loc = (Home.sys || {}).locale || undefined;
       const map = { dddd: () => d.toLocaleDateString(loc, { weekday: 'long' }), ddd: () => d.toLocaleDateString(loc, { weekday: 'short' }), dd: () => z(d.getDate()), d: () => d.getDate(),
@@ -86,11 +78,9 @@
       const t = Home.clockText(new Date());
       const box = document.querySelector('#home .home-clock'); if (box) box.hidden = !t.show;
       $('#homeClock').textContent = t.time; $('#homeDate').textContent = t.date; $('#homeDate').hidden = !t.date;
-      // Tick every second when seconds are shown, otherwise every 5 seconds
       const every = t.seconds ? 1000 : 5000;
       if (restart || Home.clockEvery !== every) { Home.clockEvery = every; clearInterval(Home.clock); Home.clock = setInterval(() => { if ($('#home').hidden) clearInterval(Home.clock); else Home.tick(); }, every); }
     },
-    // Small clock in the workspace top bar: the same time format as the home screen; hover shows the date
     topTick(restart) {
       const el = $('#topClock'); if (!el) return;
       const ck = Object.assign({ top: true }, S.settings.clock);
@@ -105,7 +95,6 @@
       const every = t.seconds ? 1000 : 5000;
       if (restart || !Home.topClock || Home.topEvery !== every) { Home.topEvery = every; clearInterval(Home.topClock); Home.topClock = setInterval(() => Home.topTick(), every); }
     },
-    // One short line under each workspace: where it lives and whether it's up to date.
     stateOf(c) {
       const sh = window.SharedUI && SharedUI.isShared(c.id);
       if (!sh) return h('span.cs-line', null, UI.icon('monitor', 12), c.subtitle || 'On this PC');
@@ -115,7 +104,6 @@
       const view = SharedUI.roleOf(c.id) === 'view', others = SharedUI.othersText ? SharedUI.othersText(c.id) : '';
       return h('span.cs-line.ok', { title: others }, UI.icon('sync', 12), 'Shared' + (view ? ' · view only' : '') + ' · up to date');
     },
-    // Status chips beside the clock: screens, phone remote, sync, updates. Each opens what it's about.
     paintStatus() {
       const box = $('#homeStatus'); if (!box) return; box.innerHTML = '';
       const chip = (icon, title, sub, tone, onclick) => box.appendChild(h('button.hchip' + (tone ? '.' + tone : ''), { onclick }, h('span.hchip-ico', null, UI.icon(icon, 16)), h('span.hchip-txt', null, h('span.hchip-title', null, title), h('span.hchip-sub', null, sub))));
@@ -128,9 +116,8 @@
       const up = window.SharedUI && SharedUI.update, ready = up && up.available && up.ready;
       chip('download', 'Version ' + (S.version || ''), ready ? 'Update ready: install now' : up && up.downloading ? 'Downloading ' + up.version + '…' : 'Up to date', ready ? 'accent' : '', () => ready ? SharedUI.updateNow() : Settings.open('about'));
     },
-    paintSide() { Home.paintStatus(); Home.paintStates(); },   // older callers
+    paintSide() { Home.paintStatus(); Home.paintStates(); },
     paintStates() { for (const el of document.querySelectorAll('#home [data-state]')) { const c = S.library.campuses.find(x => x.id === el.dataset.state); if (c) { el.innerHTML = ''; el.append(Home.stateOf(c)); } } },
-    // A tip at the bottom, and a "what's new" note once after an update.
     paintTip() {
       const box = $('#homeTip'); if (!box) return; box.innerHTML = '';
       const seen = (S.settings.ui || {}).seenVersion;
@@ -153,7 +140,6 @@
       const day = Math.floor(Date.now() / 864e5);
       box.append(h('span.tip-badge', null, 'Tip'), h('span', null, TIPS[day % TIPS.length]));
     },
-    // "Continue" card: the playlist used most recently, with a preview of its first slide and its run sheet.
     paintContinue() {
       const box = $('#homeContinue'); box.innerHTML = '';
       const wsById = Object.fromEntries(S.library.campuses.map(c => [c.id, c]));
@@ -166,7 +152,6 @@
         const slide = first.type === 'media' ? null : S.slidesOf(first)[0];
         requestAnimationFrame(() => { try { BPRender.render(screen, { slide, doc: first.type === 'media' ? first : null }, { mediaUrl: S.mediaUrl, thumbUrl: S.thumbUrl }); } catch (e) {} });
       }
-      // Run sheet: sections with what's in them
       const run = h('ol.hc-run');
       let shown = 0;
       for (const e of entries) {
@@ -188,7 +173,6 @@
             h('button.btn.ghost', { title: 'A new playlist in ' + c.name, onclick: async () => { await Home.enter(c.id); if (S.campus === c.id) Playlist.create(S.defaultPlaylistName(), []); } }, UI.icon('plus', 14), 'New playlist'))),
         entries.length ? h('div.hc-runbox', null, h('div.hc-label', null, 'Running order'), run) : null));
     },
-    // Open the playlist and put its first item on the audience screen.
     async goLive(wsId, plId) {
       await Home.openPlaylist(wsId, plId);
       if (S.campus !== wsId) return;
@@ -202,7 +186,6 @@
       await Home.enter(wsId);
       if (S.campus === wsId && S.playlists[plId]) Playlist.open(plId);
     },
-    // A picture becomes a new workspace's logo (its file name is the suggested name).
     async fromPicture(file) {
       const base = String(file).split(/[\\/]/).pop().replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
       const name = await ask('New workspace', base.slice(0, 40), { placeholder: 'Workspace name', ok: 'Create' }); if (!name || !name.trim()) return;
@@ -211,7 +194,6 @@
       S.library.campuses.push({ id: BPModel.uid('ws'), name: name.trim(), subtitle: '', color: COLORS.find(c => !used.includes(c)) || COLORS[0], logo });
       S.saveLibrary(); Home.show(); toast('Made “' + name.trim() + '”');
     },
-    // New workspace: make one here, or add a shared one from another PC (that section can be folded away).
     add(after) {
       const used = S.library.campuses.map(c => c.color);
       let color = COLORS.find(c => !used.includes(c)) || COLORS[0], logo = null, busy = false;
@@ -242,7 +224,6 @@
       name.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
       sub.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); create(); } });
 
-      // ---- Shared workspaces from other PCs ----
       const open = !(S.settings.ui && S.settings.ui.hideJoinShared);
       const list = h('div.nw-join-list', null, h('div.nw-join-empty', null, h('span.spin'), 'Looking for shared workspaces…'));
       const count = h('span.nw-count');
@@ -291,14 +272,11 @@
       setTimeout(() => name.focus(), 30);
       return m;
     },
-    // Is anything up on the audience screens right now (other than the logo or black)?
     showing() {
       if (!S.outputOpen) return false;
       const l = S.layers || {};
       return !!(l.slide || l.media || l.audio || l.test);
     },
-    // Safety net for leaving a workspace while something is showing: the workspace button needs a
-    // second click within 3 seconds; other routes (search command) ask first.
     async leave(fromButton) {
       if (!Home.showing()) return Home.show();
       if (fromButton) {
@@ -361,7 +339,6 @@
         { label: 'Open data folder', onClick: () => bp.call('open:dataFolder') }
       ]);
     },
-    // Ask where the output should go (unless the user ticked "remember").
     chooseScreen(ws) {
       return new Promise(async resolve => {
         let displays = S.displays || [];
@@ -396,11 +373,11 @@
       let choice = null;
       const drivingOther = window.Universal && !Universal.state.ended && (Universal.state.connected || Universal.state.problem);
       if (drivingOther) choice = 'none';
-      else if (opts.resume) choice = opts.resume;   // reopening the app: put things back as they were   // showing on another PC's screens: don't ask about this PC's
-      else if (opts.remote && !cs.rememberScreen) choice = S.outputOpen ? null : 'none'; // from the phone: never ask, keep the screens as they are
+      else if (opts.resume) choice = opts.resume;
+      else if (opts.remote && !cs.rememberScreen) choice = S.outputOpen ? null : 'none';
       else if (!opts.noAsk && S.settings.askOutputScreen !== false && !cs.rememberScreen) {
         const r = await Home.chooseScreen(ws);
-        if (!r) return; // closed the question: stay on the home screen
+        if (!r) return;
         choice = r.choice;
         cs = Object.assign({}, cs, choice === 'none' ? {} : choice === 'window' ? { outputWindowed: true } : { outputDisplayId: choice, outputWindowed: false }, r.remember ? { rememberScreen: true, rememberChoice: choice } : {});
         all[id] = cs;
@@ -454,7 +431,6 @@
     $('#homeKeys').addEventListener('click', () => App.shortcuts());
     $('#homeGuide').addEventListener('click', () => bp.call('open:url', 'https://github.com/JemIsaac/ClearStage/blob/main/How%20to%20use%20ClearStage.md'));
     home.addEventListener('contextmenu', e => { if (e.target.closest('.campus-btn:not(.add)')) return; e.preventDefault(); Home.menu(e.clientX, e.clientY); });
-    // Drag a picture onto a workspace to make it the logo, or onto empty space to make a new workspace.
     const isImg = p => BPModel.MEDIA_EXT.image.includes(String(p).split('.').pop().toLowerCase());
     home.addEventListener('dragover', e => {
       if (!Importer.isFileDrag(e.dataTransfer.types)) return;

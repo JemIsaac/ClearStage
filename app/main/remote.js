@@ -1,20 +1,3 @@
-// Phone / iPad remote: a tiny web server on the school network.
-//   GET  /                 the remote web app
-//   GET  /api/state        full snapshot (playlist, docs, live state)
-//   GET  /api/status       video / song times only (polled while something plays)
-//   GET  /api/events       Server-Sent Events stream of state changes
-//   POST /api/cmd          { action, ... } -> forwarded to the operator window
-//   GET  /media/<file>     media files (with byte-range support for video)
-//
-// Universal output (another ClearStage PC showing on THIS PC's screens), only when allowed:
-//   GET  /uo/hello          { name, allow, needsPin, version }
-//   POST /uo/live           what to show (the same message the operator sends to its own output)
-//   POST /uo/cmd            play / pause / seek / game moves…
-//   POST /uo/have           { files } -> { missing }   which media this PC still needs
-//   PUT  /uo/media/<file>   send a media file (content-named; checked before it's kept)
-//   GET  /uo/events         this PC's output status (video time, ended…) back to the controlling PC
-//   POST /uo/release        the other PC stopped using these screens
-// Pure Node (no Electron) so it can be tested on its own.
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -24,9 +7,6 @@ const MEDIA_NAME = /^[a-f0-9]{40}\.[a-z0-9]{1,6}$/;
 
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.mp4': 'video/mp4', '.webm': 'video/webm', '.mov': 'video/quicktime', '.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.m4a': 'audio/mp4', '.json': 'application/json' };
 
-// Network addresses a phone could use, best first. Virtual adapters (Hyper-V, WSL, VPNs,
-// VirtualBox/VMware, Bluetooth) and self-assigned 169.254.x addresses are left out because a
-// phone can never reach them - picking one of those makes the remote "load forever".
 const VIRTUAL = /vethernet|hyper-v|wsl|virtualbox|vmware|vbox|loopback|bluetooth|tailscale|zerotier|hamachi|docker|vpn|tap-|tun|npcap|pseudo/i;
 function lanList() {
   const out = [];
@@ -43,12 +23,12 @@ function lanList() {
 const lanAddresses = () => lanList().map(a => a.address);
 
 class RemoteServer {
-  constructor({ appDir, getMediaDir, getState, getStatus, onCommand, getPin, getPhoneEnabled, getUO, onUO }) {
-    Object.assign(this, { appDir, getMediaDir, getState, getStatus: getStatus || (() => ({})), onCommand, getPin, getPhoneEnabled: getPhoneEnabled || (() => true), getUO: getUO || (() => ({ allow: false })), onUO: onUO || (() => ({ ok: false })) });
+  constructor(o) {
+    Object.assign(this, { getStatus: () => ({}), getPhoneEnabled: () => true, getUO: () => ({ allow: false }), onUO: () => ({ ok: false }) }, o);
     this.clients = new Set();
     this.uoClients = new Set();
     this.server = null;
-    this.seen = null; // last phone/iPad that reached this PC { at, ip }
+    this.seen = null;
   }
   start(port) {
     this.stop();
@@ -118,8 +98,6 @@ class RemoteServer {
     const u = new URL(req.url, 'http://x');
     const p = decodeURIComponent(u.pathname);
     if (p.startsWith('/uo/')) return this.handleUO(req, res, p, ip);
-    // One phone link for every PC: the remote page loaded from one ClearStage PC may talk to another one
-    // on the same network. Only pages from local addresses (192.168.x, 10.x, 172.16-31.x, *.local) are allowed.
     const origin = req.headers.origin;
     if (origin && /^http:\/\/(10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|[a-z0-9-]+\.local|localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin); res.setHeader('Vary', 'Origin');
@@ -127,7 +105,6 @@ class RemoteServer {
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
       if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
     }
-    // The phone remote's pages and API only answer while the phone remote is turned on
     if (!this.getPhoneEnabled()) { res.writeHead(403, { 'Content-Type': 'text/plain' }); return res.end('The phone remote is turned off on this PC'); }
     if (p === '/' || p === '/index.html') return this.file(res, path.join(this.appDir, 'remote', 'index.html'));
     if (p.startsWith('/remote/') || p.startsWith('/shared/') || p.startsWith('/assets/')) {
@@ -141,18 +118,16 @@ class RemoteServer {
       return this.file(res, path.join(this.getMediaDir(), base, name), req);
     }
     if (p === '/api/hello') { res.writeHead(200, { 'Content-Type': 'application/json' }); return res.end(JSON.stringify({ needsPin: !!this.getPin(), ok: this.authed(req), name: this.getName ? this.getName() : '' })); }
-    // Other ClearStage PCs on this network (names and addresses only), so the phone can switch PCs without typing an IP
     if (p === '/api/peers') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify({ self: { name: this.getName ? this.getName() : 'ClearStage PC', url: 'http://' + ((lanList()[0] || {}).address || String(req.headers.host || '').replace(/:\d+$/, '')) + ':' + this.port + '/', pin: !!this.getPin() }, peers: this.getPeers ? this.getPeers() : [], names: this.getLocalNames ? this.getLocalNames() : [] })); }
     if (!this.authed(req)) { res.writeHead(401, { 'Content-Type': 'application/json' }); return res.end('{"error":"pin"}'); }
     if (p === '/api/state') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.getState())); }
-    // Just the video / song times (small): the remote asks for this every second while something plays
     if (p === '/api/status') { res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); return res.end(JSON.stringify(this.getStatus())); }
     if (p === '/api/events') {
       res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
       res.write('retry: 1500\n\n');
-      this.clients.add(res);
+      this.clients.add(res); if (this.onClients) this.onClients(this.clients.size);
       const ping = setInterval(() => { try { res.write(': ping\n\n'); } catch (e) {} }, 15000);
-      req.on('close', () => { clearInterval(ping); this.clients.delete(res); });
+      req.on('close', () => { clearInterval(ping); this.clients.delete(res); if (this.onClients) this.onClients(this.clients.size); });
       return;
     }
     if (p === '/api/cmd' && req.method === 'POST') {

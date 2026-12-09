@@ -1,5 +1,3 @@
-// Resizable panels. Drag a divider all the way to the edge to tuck that panel away into a small
-// icon strip; click the icon to bring it back. Sizes are remembered on this PC.
 (function () {
   const { h, $ } = UI;
   const P = window.Panels = {};
@@ -33,7 +31,6 @@
 
   P.init = () => {
     const cols = $('.cols');
-    // Rails shown when a side is tucked away.
     const railL = h('div.rail.rail-left', null,
       h('button.rail-btn', { title: 'Show playlist', onclick: () => P.open('playlist') }, UI.icon('slides', 18)),
       h('button.rail-btn', { title: 'Show library', onclick: () => P.open('library') }, UI.icon('folder', 18)));
@@ -59,7 +56,6 @@
       if (!st.pl && !st.lib) st.split = Math.min(0.85, Math.max(0.15, f));
       apply();
     });
-    // A tucked-away playlist / library opens again when you click its header.
     document.querySelector('.playlist-pane .pane-head').addEventListener('click', e => { if (st.pl && !e.target.closest('select,button')) { st.pl = false; apply(); } });
     document.querySelector('.library-pane .pane-head').addEventListener('click', e => { if (st.lib && !e.target.closest('button')) { st.lib = false; apply(); } });
     apply();

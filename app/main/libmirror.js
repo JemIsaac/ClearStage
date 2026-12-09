@@ -1,29 +1,10 @@
-// The Library as real folders on disk, kept in step both ways.
-//
-//   <data>/Library/<Folder>/<items>      (items not in a folder sit straight in <data>/Library)
-//
-// Make a folder or drop files in File Explorer and they appear in ClearStage within a few seconds,
-// and the other way round. Folders inside folders nest the same way on disk.
-// Locked folders (and the Backgrounds folder) are put back if they're deleted or renamed in File Explorer;
-// files in a locked folder are put back too. Adding files to a locked folder still works.
-//
-// Pictures, videos and music show as normal files with their real names. They are copies of
-// ClearStage's own stored files (never links), so editing one only changes that Library item.
-// Presentations and songs show as small ".bpres" files (copy one to another PC's Library to share it).
-// PowerPoints, PDFs and Word files you drop in through File Explorer stay as they are and are imported.
-//
-// Add, rename, move or delete folders and files in File Explorer and ClearStage follows (deleted
-// items go to the Recycle bin). Do the same in ClearStage and the folders follow.
-// Safety: if lots of files disappear at once (e.g. the whole folder was deleted), nothing is deleted
-// in ClearStage - the files are put back instead.
-// Older versions used <Library>/<Workspace>/<Folder>; that layout is moved aside once (into the bin).
 const fs = require('fs');
 const fsp = fs.promises;
 const path = require('path');
 const crypto = require('crypto');
 const M = require('../shared/model');
 
-const MAX_DEPTH = 8;   // folders inside folders are looked into this deep
+const MAX_DEPTH = 8;
 const IGNORE = /^(\.|~\$)|^(desktop\.ini|thumbs\.db)$|\.(tmp|part|crdownload)$/i;
 const safe = (s, fb) => { const n = String(s || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/[. ]+$/, '').trim().slice(0, 80); return n && !/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(n) ? n : fb; };
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
@@ -57,7 +38,6 @@ class LibraryMirror {
   stop() { try { this.watcher && this.watcher.close(); } catch (e) {} this.watcher = null; clearInterval(this.timer); clearTimeout(this.kickT); }
   kick(delay) { if (!this.enabled()) return; clearTimeout(this.kickT); this.kickT = setTimeout(() => this.run().catch(e => this.log('library folder', e)), delay === undefined ? 1200 : delay); }
 
-  // ---------- reading the disk ----------
   scan() {
     const root = this.root(), dirs = {}, files = {}, busyFiles = {}, now = Date.now();
     let busy = false;
@@ -70,7 +50,7 @@ class LibraryMirror {
         if (st.isDirectory()) { if (depth < MAX_DEPTH) { dirs[r] = { ino: String(st.ino), depth: depth + 1 }; walk(r, depth + 1); } }
         else {
           const mt = Number(st.mtimeMs);
-          if (now - mt < this.settleMs) { busy = true; busyFiles[r] = String(st.ino); continue; }      // still being copied in / just written: next time
+          if (now - mt < this.settleMs) { busy = true; busyFiles[r] = String(st.ino); continue; }
           files[r] = { ino: String(st.ino), size: Number(st.size), mtime: mt };
         }
       }
@@ -79,13 +59,11 @@ class LibraryMirror {
     return { dirs, files, busy, busyFiles, busyIno: new Set(Object.values(busyFiles)) };
   }
 
-  // ---------- where everything should be ----------
   layout(all) {
     const { library } = all;
     const dirs = {}, used = {}, files = {};
     const unique = (parent, name, isDir) => { const u = used[parent] || (used[parent] = new Set()); const ext = isDir ? '' : path.extname(name), base = isDir ? name : name.slice(0, name.length - ext.length); let n = name, i = 2; while (u.has(n.toLowerCase())) n = base + ' (' + (i++) + ')' + ext; u.add(n.toLowerCase()); return parent ? parent + '/' + n : n; };
     const folderOf = {};
-    // Folders can sit inside other folders: their directories nest the same way
     const real = (library.folders || []).filter(f => !f.type), byId = Object.fromEntries(real.map(f => [f.id, f]));
     const place = (f, trail) => {
       if (folderOf[f.id] !== undefined) return folderOf[f.id];
@@ -110,7 +88,6 @@ class LibraryMirror {
   async syncOnce() {
     const root = this.root(); fs.mkdirSync(root, { recursive: true });
     let mf = readJSON(this.mfFile(), { dirs: {}, files: {}, pending: {} });
-    // The old layout (Library/<Workspace>/<Folder>) is moved aside once; the new flat layout is written fresh.
     if (Object.keys(mf.dirs || {}).some(k => k.startsWith('ws:'))) {
       try {
         const dest = this.store.p('bin', 'Library (old layout) ' + new Date().toISOString().slice(0, 10) + ' ' + Date.now().toString(36));
@@ -120,8 +97,6 @@ class LibraryMirror {
       mf = { dirs: {}, files: {}, pending: {} };
     }
     mf.dirs = mf.dirs || {}; mf.files = mf.files || {}; mf.pending = mf.pending || {};
-    // Folders deleted in ClearStage that couldn't be removed from disk yet (e.g. open in File Explorer).
-    // They must never come back as "new" folders; they're removed as soon as Windows lets go of them.
     mf.removed = mf.removed || {};
     let retry = false;
     const disk = this.scan();
@@ -133,18 +108,13 @@ class LibraryMirror {
 
     const byIno = (map, ino) => Object.keys(map).find(r => map[r].ino === ino);
     const folderAt = rel => { const k = Object.keys(mf.dirs).find(k => k.startsWith('f:') && mf.dirs[k].rel.toLowerCase() === String(rel).toLowerCase()); return k ? k.slice(2) : null; };
-    // The deepest Library folder a path is in (e.g. "Songs/Christmas/Carol.pptx" -> Christmas)
     const folderFor = rel => { const parts = String(rel).split('/'); for (let i = parts.length - 1; i > 0; i--) { const id = folderAt(parts.slice(0, i).join('/')); if (id) return id; } return null; };
     const folderById = id => lib.folders.find(x => x.id === id);
-    const fixedFolder = f => !!(f && f.locked);                                // locked: can't be renamed or removed from File Explorer
+    const fixedFolder = f => !!(f && f.locked);
     const lockedDoc = d => { const f = d && d.folderId && folderById(d.folderId); return !!(f && f.locked); };
 
-    // Safety: count items whose files vanished (not moved). Lots at once = probably a mistake.
     const inos = new Set(Object.values(disk.files).map(f => f.ino));
     const isBusy = e => disk.busyFiles[e.rel] !== undefined || disk.busyIno.has(e.ino);
-    // Folders deleted on purpose in File Explorer (gone, not renamed or moved) take their files with them;
-    // those files don't count as "disappearing". If every folder vanished at once, though, something is wrong
-    // (a drive or OneDrive hiccup), so nothing is deleted.
     const dirInos = new Set(Object.values(disk.dirs).map(d => d.ino));
     const deletedDirs = Object.values(mf.dirs).filter(e => e && !disk.dirs[e.rel] && !dirInos.has(e.ino)).map(e => e.rel);
     const inDeletedDir = rel => deletedDirs.some(r => rel.startsWith(r + '/'));
@@ -155,12 +125,11 @@ class LibraryMirror {
     this.guard = !firstRun && ((gone >= 5 && gone > total * 0.3) || allDirsGone);
     if (this.guard) { this.log('library folder: ' + gone + ' of ' + total + ' files disappeared at once - putting them back instead of deleting'); if (this.onWarn) this.onWarn(gone); }
     if (!firstRun && !this.guard) {
-      // 1. Folders changed in File Explorer
-      for (const k of Object.keys(mf.dirs).filter(k => k.startsWith('f:')).sort((a, b) => mf.dirs[a].rel.split('/').length - mf.dirs[b].rel.split('/').length)) {   // outer folders first
+      for (const k of Object.keys(mf.dirs).filter(k => k.startsWith('f:')).sort((a, b) => mf.dirs[a].rel.split('/').length - mf.dirs[b].rel.split('/').length)) {
         const e = mf.dirs[k], id = k.slice(2), f = lib.folders.find(x => x.id === id); if (!f || !mf.dirs[k]) continue;
         if (disk.dirs[e.rel]) continue;
         const moved = e.ino && e.ino !== '0' ? byIno(disk.dirs, e.ino) : null;
-        if (fixedFolder(f)) {   // locked / Backgrounds: put back under its own name below (deleted files are written again)
+        if (fixedFolder(f)) {
           if (moved) { for (const fe of [...Object.values(mf.files), ...Object.values(mf.dirs).filter(x => x !== e)]) if (fe.rel.startsWith(e.rel + '/')) fe.rel = moved + fe.rel.slice(e.rel.length); e.rel = moved; }
           continue;
         }
@@ -170,11 +139,9 @@ class LibraryMirror {
           const pid = parentRel ? folderAt(parentRel) : null;
           if (pid && pid !== f.id) f.parentId = pid; else delete f.parentId;
           const oldRel = e.rel;
-          for (const fe of [...Object.values(mf.files), ...Object.values(mf.dirs).filter(x => x !== e)]) if (fe.rel.startsWith(oldRel + '/')) fe.rel = moved + fe.rel.slice(oldRel.length);   // its files and folders moved with it
+          for (const fe of [...Object.values(mf.files), ...Object.values(mf.dirs).filter(x => x !== e)]) if (fe.rel.startsWith(oldRel + '/')) fe.rel = moved + fe.rel.slice(oldRel.length);
           e.rel = moved; patch.folders.push(f); libChanged = true;
         } else {
-          // Deleted in File Explorer: it leaves ClearStage too. The folder, the folders inside it and their items go
-          // to ClearStage's Recycle bin together (Windows' Recycle Bin also has the files).
           const ids = new Set([id]); let grew = true;
           while (grew) { grew = false; for (const x of lib.folders) if (!x.type && x.parentId && ids.has(x.parentId) && !ids.has(x.id)) { ids.add(x.id); grew = true; } }
           const subs = lib.folders.filter(x => ids.has(x.id) && x.id !== id);
@@ -182,7 +149,7 @@ class LibraryMirror {
           const used = d => Object.values(all.playlists || {}).some(p => (p.entries || []).some(en => en.docId === d.id));
           const binned = [];
           for (const d of docs) {
-            if (used(d)) { d.scope = 'playlist'; delete d.folderId; this.store.saveDoc(d); patch.docs.push(d); }      // still in a playlist: keep it there
+            if (used(d)) { d.scope = 'playlist'; delete d.folderId; this.store.saveDoc(d); patch.docs.push(d); }
             else { binned.push(d); try { fs.unlinkSync(this.store.p('docs', d.id + '.json')); } catch (er) {} this.store.tombstone('docs/' + d.id + '.json'); patch.removeDocs.push(d.id); delete all.docs[d.id]; }
             delete mf.files[d.id];
           }
@@ -192,26 +159,23 @@ class LibraryMirror {
           this.log('library folder: "' + f.name + '" was deleted in File Explorer - moved to the Recycle bin with ' + binned.length + ' item(s)');
         }
       }
-      // 2. New folders made in File Explorer
       for (const rel of Object.keys(disk.dirs).sort((a, b) => disk.dirs[a].depth - disk.dirs[b].depth)) {
-        const ino = disk.dirs[rel].ino, realIno = ino && ino !== '0';   // some drives report no file id: then go by name only
+        const ino = disk.dirs[rel].ino, realIno = ino && ino !== '0';
         if (Object.values(mf.dirs).some(e => e.rel === rel || (realIno && e.ino === ino))) continue;
         if (mf.removed[rel] || Object.keys(mf.removed).some(r => rel.startsWith(r + '/'))) continue;
         const slash = rel.lastIndexOf('/'), parentRel = slash > 0 ? rel.slice(0, slash) : '';
         const pid = parentRel ? folderAt(parentRel) : null;
-        if (parentRel && !pid) continue;                // inside something that isn't a Library folder
-        const f = Object.assign({ id: M.uid('f'), name: rel.slice(slash + 1) }, pid ? { parentId: pid } : {});   // shows in every workspace
+        if (parentRel && !pid) continue;
+        const f = Object.assign({ id: M.uid('f'), name: rel.slice(slash + 1) }, pid ? { parentId: pid } : {});
         lib.folders.push(f); patch.folders.push(f); libChanged = true;
         mf.dirs['f:' + f.id] = { rel, ino: disk.dirs[rel].ino };
       }
       if (libChanged) { this.store.saveLibrary(lib); }
-      // 3. Files renamed, moved or deleted in File Explorer
       for (const id of Object.keys(mf.files)) {
         const e = mf.files[id], d = all.docs[id]; if (!d) continue;
-        if (!disk.files[e.rel] && isBusy(e)) continue;     // being written right now: look again next time
+        if (!disk.files[e.rel] && isBusy(e)) continue;
         const cur = disk.files[e.rel];
         if (cur && cur.ino === e.ino && e.kind !== 'json' && e.size !== undefined && (cur.size !== e.size || Math.abs(cur.mtime - (e.mtime || 0)) > 2000)) {
-          // Edited in another program: take the new version (only this Library item changes)
           try {
             const abs = path.join(root, e.rel);
             if (e.kind === 'media') { d.file = await this.importer.copyIn(abs); }
@@ -222,7 +186,7 @@ class LibraryMirror {
         }
         if (cur && cur.ino === e.ino) continue;
         const moved = disk.files[e.rel] ? e.rel : byIno(disk.files, e.ino);
-        if (lockedDoc(d)) {           // in a locked folder: renamed / moved / deleted files are put back below
+        if (lockedDoc(d)) {
           if (moved) { e.rel = moved; e.ino = disk.files[moved].ino; }
           continue;
         }
@@ -239,18 +203,17 @@ class LibraryMirror {
         }
       }
     }
-    // 4. New files dropped in through File Explorer: import them
     const known = new Set(Object.values(mf.files).map(e => e.rel)), knownIno = new Set(Object.values(mf.files).map(e => e.ino));
     const toImport = [];
     mf.ignored = mf.ignored || {};
-    if (firstRun) for (const rel of Object.keys(disk.files)) mf.ignored[rel] = disk.files[rel].ino;   // anything already there before
+    if (firstRun) for (const rel of Object.keys(disk.files)) mf.ignored[rel] = disk.files[rel].ino;
     for (const rel of Object.keys(disk.files)) {
       if (this.guard) break;
       if (known.has(rel) || knownIno.has(disk.files[rel].ino) || mf.pending[rel] || mf.ignored[rel] === disk.files[rel].ino) continue;
       if (Object.keys(mf.removed).some(r => rel.startsWith(r + '/'))) continue;
       const parts = rel.split('/');
       let folderId = null, workspaces;
-      if (parts.length > 1) { folderId = folderFor(rel); if (!folderId) continue; }    // folder not known yet: next time
+      if (parts.length > 1) { folderId = folderFor(rel); if (!folderId) continue; }
       toImport.push({ rel, folderId, workspaces });
     }
     const pdfs = [];
@@ -289,24 +252,20 @@ class LibraryMirror {
     if (toImport.length) this.onProgress({ done: true, message: added ? 'Added ' + added + ' item' + (added === 1 ? '' : 's') + ' from the Library folder' : 'Nothing new to add' });
     if (pdfs.length && this.onPdfs) this.onPdfs(pdfs);
 
-    // 5. Make the folders match ClearStage
     all = this.store.loadAll();
     const L = this.layout(all);
-    // workspace + folder directories (rename when the name changed)
     for (const key of Object.keys(L.dirs)) {
       const want = L.dirs[key], had = mf.dirs[key], absWant = path.join(root, want);
       if (had && had.rel !== want && fs.existsSync(path.join(root, had.rel)) && !fs.existsSync(absWant)) {
         try { this.ownWriteAt = Date.now(); fs.mkdirSync(path.dirname(absWant), { recursive: true }); fs.renameSync(path.join(root, had.rel), absWant); for (const fe of Object.values(mf.files)) if (fe.rel.startsWith(had.rel + '/')) fe.rel = want + fe.rel.slice(had.rel.length); for (const de of Object.values(mf.dirs)) if (de.rel.startsWith(had.rel + '/')) de.rel = want + de.rel.slice(had.rel.length); }
-        catch (e) { retry = true; continue; }      // in use (e.g. open in File Explorer): keep the old name for now, try again shortly
+        catch (e) { retry = true; continue; }
       }
       if (!fs.existsSync(absWant)) { this.ownWriteAt = Date.now(); fs.mkdirSync(absWant, { recursive: true }); }
       mf.dirs[key] = { rel: want, ino: this.inoOf(absWant) };
     }
-    // folders deleted in ClearStage: the whole folder goes (to the Windows Recycle Bin), whatever is left in it
     for (const key of Object.keys(mf.dirs)) {
       if (L.dirs[key]) continue;
       const rel = mf.dirs[key].rel;
-      // anything still wanted inside (e.g. an item used by a playlist that was moved out) is written to its new place below
       for (const [id, fe] of Object.entries(mf.files)) if (fe.rel.startsWith(rel + '/')) delete mf.files[id];
       mf.removed[rel] = Date.now();
       delete mf.dirs[key];
@@ -314,27 +273,23 @@ class LibraryMirror {
     for (const rel of Object.keys(mf.removed)) {
       const abs = path.join(root, rel);
       if (!fs.existsSync(abs)) { delete mf.removed[rel]; continue; }
-      // a folder with this name is wanted again (made again in ClearStage): keep it
       if (Object.values(mf.dirs).some(d => d.rel === rel)) { delete mf.removed[rel]; continue; }
       this.ownWriteAt = Date.now();
       if (await this.removeDir(abs)) delete mf.removed[rel];
-      else if (Date.now() - mf.removed[rel] > 5 * 60 * 1000) { delete mf.removed[rel]; this.log('library folder: couldn’t remove ' + rel + ' - showing it again'); }   // still there: the app should show what's on disk
+      else if (Date.now() - mf.removed[rel] > 5 * 60 * 1000) { delete mf.removed[rel]; this.log('library folder: couldn’t remove ' + rel + ' - showing it again'); }
       else retry = true;
     }
-    // items
     const libDocs = Object.values(all.docs).filter(d => d.scope === 'library');
     const wantRel = {};
     for (const d of libDocs) {
       const parent = d.folderId && L.folderOf[d.folderId] ? L.folderOf[d.folderId] : '';
       if (parent && !fs.existsSync(path.join(root, parent))) { this.ownWriteAt = Date.now(); fs.mkdirSync(path.join(root, parent), { recursive: true }); }
-      // A PDF handed to the app earlier: adopt its file once the presentation exists
       if (!mf.files[d.id]) { const pk = Object.keys(mf.pending).find(r => mf.pending[r].name === d.name && (mf.pending[r].folderId || null) === (d.folderId || null)); if (pk) { mf.files[d.id] = { rel: pk, ino: mf.pending[pk].ino, kind: 'own' }; delete mf.pending[pk]; } }
       wantRel[d.id] = L.unique(parent, this.fileName(d, mf.files[d.id]), false);
     }
     for (const d of libDocs) {
       const want = wantRel[d.id], e = mf.files[d.id], absWant = path.join(root, want);
       try {
-        // A file kept in a sub-folder of the right Library folder can stay where it is
         const okWhere = e && e.rel !== want && want.includes('/') && path.basename(e.rel) === path.basename(want) && folderFor(e.rel) === d.folderId && e.rel.startsWith(want.slice(0, want.lastIndexOf('/')) + '/');
         if (e && fs.existsSync(path.join(root, e.rel))) {
           if (e.rel !== want && !okWhere) { this.ownWriteAt = Date.now(); try { fs.renameSync(path.join(root, e.rel), absWant); e.rel = want; } catch (er) { retry = true; continue; } }
@@ -348,13 +303,11 @@ class LibraryMirror {
         const stw = this.statOf(absWant); Object.assign(mf.files[d.id], { ino: stw.ino, size: stw.size, mtime: stw.mtime }); if (d.type === 'media') mf.files[d.id].file = d.file;
       } catch (er) { this.log('library folder write', er); }
     }
-    // items removed from the Library in ClearStage
     for (const id of Object.keys(mf.files)) {
       if (all.docs[id] && all.docs[id].scope === 'library') continue;
       const fe = mf.files[id];
-      // Gone from the Library (deleted, or kept only by a playlist): its file leaves the Library folder too
       try { this.ownWriteAt = Date.now(); if (fs.existsSync(path.join(root, fe.rel))) fs.unlinkSync(path.join(root, fe.rel)); }
-      catch (e) { retry = true; continue; }      // open in another program: try again shortly
+      catch (e) { retry = true; continue; }
       delete mf.files[id];
     }
     for (const r of Object.keys(mf.pending)) if (Date.now() - mf.pending[r].at > 10 * 60 * 1000) delete mf.pending[r];
@@ -366,8 +319,6 @@ class LibraryMirror {
     }
   }
 
-  // Remove a whole folder: Windows Recycle Bin when possible, otherwise ClearStage's own bin folder.
-  // "Check the Library folder now": anything still on disk that ClearStage was trying to remove comes back
   rescan() {
     let mf; try { mf = JSON.parse(fs.readFileSync(this.mfFile(), 'utf8')); } catch (e) { mf = null; }
     if (mf && mf.removed) { for (const rel of Object.keys(mf.removed)) if (fs.existsSync(path.join(this.root(), rel))) delete mf.removed[rel]; fs.writeFileSync(this.mfFile(), JSON.stringify(mf)); }
@@ -383,11 +334,9 @@ class LibraryMirror {
   inoOf(p) { try { return String(fs.statSync(p, { bigint: true }).ino); } catch (e) { return ''; } }
   statOf(p) { try { const st = fs.statSync(p, { bigint: true }); return { ino: String(st.ino), size: Number(st.size), mtime: Number(st.mtimeMs) }; } catch (e) { return {}; } }
   writeJson(d, abs) { const c = Object.assign({}, d); delete c.id; delete c.scope; delete c.folderId; delete c.workspaces; fs.writeFileSync(abs, JSON.stringify(Object.assign({ betterpresenter: 1 }, c), null, 1)); }
-  // A real copy of the stored file (not a link), so editing it can never change the original.
   async place(src, dst) { fs.mkdirSync(path.dirname(dst), { recursive: true }); const tmp = dst + '.part'; await fsp.copyFile(src, tmp); fs.renameSync(tmp, dst); }
 }
 
-// Where a folder or item lives in the Library folder (null if it isn't there yet)
 LibraryMirror.prototype.pathOf = function (kind, id) {
   const mf = readJSON(this.mfFile(), { dirs: {}, files: {} });
   const e = kind === 'folder' ? (mf.dirs || {})['f:' + id] : (mf.files || {})[id];

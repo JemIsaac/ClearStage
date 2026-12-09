@@ -1,10 +1,8 @@
-// Slide editor: full editor (text, images, shapes, video, web, camera, app capture, countdown, wheel),
-// plus the Reflow editor (edit a whole presentation as text) and item settings (theme, song order, CCLI).
 (function () {
   const { h, $, $$, toast, field, select, seg, ask } = UI;
   const M = BPModel;
   const E = window.Editor = {};
-  let st = null; // { doc, idx, sel, undo:[], redo:[], root, mode, editingText }
+  let st = null;
   const FONTS = ['Segoe UI', 'Segoe UI Semibold', 'Arial', 'Arial Black', 'Calibri', 'Cambria', 'Candara', 'Century Gothic', 'Comic Sans MS', 'Consolas', 'Constantia', 'Corbel', 'Franklin Gothic Medium', 'Gabriola', 'Georgia', 'Gill Sans MT', 'Impact', 'Lucida Sans', 'Palatino Linotype', 'Segoe Print', 'Segoe Script', 'Sitka Heading', 'Tahoma', 'Times New Roman', 'Trebuchet MS', 'Verdana'];
   let localFonts = null;
   async function fonts() {
@@ -20,20 +18,18 @@
     const doc = S.docs[docId] || (Grid.previewDoc && Grid.previewDoc.id === docId ? Grid.previewDoc : null);
     if (!doc) return;
     if (doc.type === 'media') {
-      if (doc.kind !== 'image' && doc.kind !== 'video') return E.mediaOptions(doc);     // music: its playback options
-      E.toSlide(doc);                                                                   // a photo / video becomes an editable slide
+      if (doc.kind !== 'image' && doc.kind !== 'video') return E.mediaOptions(doc);
+      E.toSlide(doc);
     }
     if (st) E.close();
     st = { doc, idx: Math.max(0, Math.min(opts.slideIndex || 0, doc.slides.length - 1)), sel: null, undo: [], redo: [], mode: opts.reflow ? 'reflow' : 'slides', tab: 'element' };
     if (opts.addSlide || !doc.slides.length) { doc.slides.push(M.newSlide(S.theme(doc.themeId) || S.defaultTheme(), '')); st.idx = doc.slides.length - 1; save(); }
-    // A wheel, name picker or game: open with it selected so its settings show straight away
     { const sl = doc.slides[st.idx], one = sl && (sl.elements.find(e => e.kind === 'wheel' || e.kind === 'picker' || e.kind === 'game') || (sl.elements.length === 1 && ['image', 'video'].includes(sl.elements[0].kind) ? sl.elements[0] : null)); if (one) st.sel = one.id; }
     build();
     sideOpen(sideWanted());
     paintAll();
-    if (opts.add) setTimeout(() => addEl(opts.add), 0);   // e.g. "Add a wheel to this slide"
+    if (opts.add) setTimeout(() => addEl(opts.add), 0);
   };
-  // Borrow the real playlist / Library column while the editor is open, and put it back afterwards
   const sideWanted = () => { try { return localStorage.getItem('cs.edSide') === '1'; } catch (e) { return false; } };
   function sideOpen(on) {
     if (!st) return;
@@ -66,7 +62,6 @@
     document.removeEventListener('keydown', onKey, true);
     st = null;
     S.emit('grid'); S.emit('playlist'); S.emit('library');
-    // Refresh the output if the edited slide is live.
     if (S.live && S.layers.slide && S.docs[S.live.docId]) Live.goLive(S.live.entryId, S.live.docId, Math.min(S.live.index, S.slidesOf(S.docs[S.live.docId]).length - 1));
   };
 
@@ -81,18 +76,15 @@
   function redo() { if (!st.redo.length) return; st.undo.push(JSON.stringify(st.doc.slides.concat([{ __meta: { groups: st.doc.groups, arrangement: st.doc.arrangement } }]))); restore(st.redo.pop()); }
   const slide = () => st.doc.slides[st.idx];
   const selEl = () => st.sel && slide() ? slide().elements.find(e => e.id === st.sel) : null;
-  // Several things picked at once (Shift / Ctrl + click, or drag a box round them): they move, align and delete together
   const picks = () => { const sl = slide(); if (!sl) return []; const ids = new globalThis.Set([...(st.multi || [])]); if (st.sel) ids.add(st.sel); return sl.elements.filter(e => ids.has(e.id)); };
   const multiOn = () => picks().length > 1;
   const clearMulti = () => { if (st.multi) st.multi.clear(); };
   const togglePick = el => { st.multi = st.multi || new globalThis.Set(); if (st.sel && st.sel !== el.id) st.multi.add(st.sel); if (st.multi.has(el.id) || st.sel === el.id) { st.multi.delete(el.id); if (st.sel === el.id) st.sel = [...st.multi].pop() || null; } else { st.multi.add(el.id); st.sel = el.id; } };
   const commit = () => { save(); paintCanvas(); paintSlides(); };
 
-  // ---------- Layout ----------
   function build() {
     const doc = st.doc;
     const nameIn = h('input.ed-name', { value: doc.name, onchange: () => { doc.name = nameIn.value || doc.name; save(); } });
-    // Tool buttons: icon + label; on narrow windows only the icon shows (the label becomes the tooltip)
     const addBtn = (label, fn, title) => {
       const parts = Array.isArray(label) ? label : [label];
       const text = parts.filter(x => typeof x === 'string').join('').trim();
@@ -116,15 +108,12 @@
     st.canvasWrap.appendChild(st.canvas);
     st.reflowBox = h('div.ed-reflow');
     st.inspector = h('div.ed-inspector');
-    // Squeeze the toolbar to icons only when the labels don't fit
     const toolsEl = top.querySelector('.tools');
     const fitTools = () => { if (!toolsEl.isConnected) return; toolsEl.classList.remove('compact'); if (toolsEl.scrollWidth > toolsEl.clientWidth + 1) toolsEl.classList.add('compact'); };
     if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => requestAnimationFrame(fitTools)).observe(top);
     requestAnimationFrame(fitTools);
-    // The playlist and Library from the main window, tucked away on the left; click the strip to open them
     st.side = h('div.ed-side');
     st.sideBtn = h('button.ed-side-tab', { title: 'Show the playlist and Library', onclick: () => sideOpen(!st.sideOn) }, UI.icon('layers', 15), h('span', null, 'Playlist & Library'));
-    // Click an item in the borrowed playlist or Library to edit it here (Ctrl / Shift still select as usual)
     st.side.addEventListener('click', ev => {
       if (ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.target.closest('input, button, .count, .badge')) return;
       const pr = ev.target.closest('#playlist .row[data-id]'), lr = ev.target.closest('#library .row.lib-item[data-did]');
@@ -145,7 +134,6 @@
       finishTextEdit();
       if (!e.shiftKey && !e.ctrlKey) { st.sel = null; clearMulti(); }
       paintCanvas(); paintInspector();
-      // Drag a box to pick everything it touches
       if (e.button !== 0 || !st.canvas) return;
       const r0 = st.canvas.getBoundingClientRect(), s = st.scale, x0 = (e.clientX - r0.left) / s, y0 = (e.clientY - r0.top) / s;
       let band = null;
@@ -168,7 +156,6 @@
       };
       window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
     });
-    // Drop images/videos straight onto the canvas.
     st.canvasWrap.addEventListener('dragover', e => e.preventDefault());
     st.canvasWrap.addEventListener('drop', async e => {
       e.preventDefault(); e.stopPropagation();
@@ -196,7 +183,6 @@
 
   function paintAll() { paintSlides(); paintCanvas(); paintInspector(); st.canvasWrap.hidden = st.mode !== 'slides'; st.reflowBox.hidden = st.mode !== 'reflow'; if (st.mode === 'reflow') paintReflow(); }
 
-  // ---------- Slide list ----------
   function paintSlides() {
     const box = st.slidesBox; box.innerHTML = '';
     const doc = st.doc;
@@ -221,7 +207,6 @@
   function dupSlide(i) { snapshot(); const c = JSON.parse(JSON.stringify(st.doc.slides[i])); c.id = M.uid('s'); c.elements.forEach(e => e.id = M.uid('e')); st.doc.slides.splice(i + 1, 0, c); st.idx = i + 1; commit(); }
   function delSlide(i) { if (st.doc.slides.length <= 1) return; snapshot(); st.doc.slides.splice(i, 1); st.idx = Math.min(st.idx, st.doc.slides.length - 1); st.sel = null; commit(); paintInspector(); }
 
-  // ---------- Canvas ----------
   function paintCanvas() {
     if (!st || st.mode !== 'slides') return;
     const wrap = st.canvasWrap, c = st.canvas;
@@ -233,7 +218,6 @@
     const sl = slide(); if (!sl) return;
     const stage = BPRender.render(c, { slide: sl }, { mediaUrl: S.mediaUrl });
     st.scale = s;
-    // Make every element interactive.
     for (const node of stage.querySelectorAll('.bp-el')) {
       const el = sl.elements.find(e => e.id === node.dataset.id); if (!el) continue;
       node.style.cursor = el.locked ? 'default' : 'move';
@@ -241,7 +225,6 @@
       node.addEventListener('dblclick', ev => { if (el.kind === 'text') startTextEdit(el, node); });
       node.addEventListener('contextmenu', ev => { ev.preventDefault(); st.sel = el.id; paintCanvas(); paintInspector(); elMenu(el, ev.clientX, ev.clientY); });
     }
-    // Selection boxes: one per picked thing; handles only when a single thing is picked
     if (multiOn()) for (const p of picks()) stage.appendChild(h('div.sel-box.multi', { style: { left: p.x + 'px', top: p.y + 'px', width: p.w + 'px', height: p.h + 'px', transform: p.rotation ? `rotate(${p.rotation}deg)` : '', borderWidth: (2 / s) + 'px' } }));
     const el = multiOn() ? null : selEl();
     if (el) {
@@ -282,7 +265,6 @@
         if (mode.includes('n')) { hh = Math.max(20, o.h - dy); y = o.y + o.h - hh; }
         if (e.shiftKey && (mode.length === 2)) { const r = o.w / o.h; if (w / hh > r) w = hh * r; else hh = w / r; if (mode.includes('w')) x = o.x + o.w - w; if (mode.includes('n')) y = o.y + o.h - hh; }
       }
-      // Snap to centre and edges of the slide
       snap = { v: false, h: false };
       if (!e.altKey) {
         const T = 10;
@@ -304,7 +286,6 @@
     window.addEventListener('mousemove', onMove); window.addEventListener('mouseup', onUp);
   }
 
-  // Move several picked things together
   function startGroupDrag(ev, group) {
     const s = st.scale, x0 = ev.clientX, y0 = ev.clientY, o = group.map(g => ({ g, x: g.x, y: g.y }));
     let moved = false;
@@ -343,7 +324,6 @@
     commit(); paintInspector();
   }
 
-  // ---------- Add elements ----------
   async function addEl(kind) {
     finishTextEdit();
     const sl = slide(); const theme = S.theme(st.doc.themeId) || S.defaultTheme();
@@ -359,7 +339,7 @@
     if (kind === 'camera') { const c = await Insert.pickCamera(); if (!c) return; el = { id: M.uid('e'), kind: 'camera', x: 0, y: 0, w: 1920, h: 1080, deviceId: c.deviceId, sourceName: c.label, fit: 'fill' }; }
     if (kind === 'capture') { const c = await Insert.pickCapture(); if (!c) return; el = { id: M.uid('e'), kind: 'capture', x: 0, y: 0, w: 1920, h: 1080, sourceId: c.id, sourceName: c.name, fit: 'fit', snapshot: await Insert.snapshot(c.id) }; }
     if (kind === 'timer') el = M.newCountdown().slides[0].elements[0];
-    if (kind === 'wheel') { el = M.newWheel('', Plugins.DEFAULT_NAMES.slice()).slides[0].elements.find(e => e.kind === 'wheel'); if (sl.elements.length) Object.assign(el, { x: 1920 - 860 - 80, y: 110, w: 860, h: 860 }); }  // on a slide with things already on it: a smaller wheel to the right
+    if (kind === 'wheel') { el = M.newWheel('', Plugins.DEFAULT_NAMES.slice()).slides[0].elements.find(e => e.kind === 'wheel'); if (sl.elements.length) Object.assign(el, { x: 1920 - 860 - 80, y: 110, w: 860, h: 860 }); }
     if (!el && Plugins.makeElement) el = Plugins.makeElement(kind);
     if (!el) return;
     snapshot();
@@ -384,7 +364,6 @@
       { sep: true }, { label: 'Delete', danger: true, hint: 'Del', onClick: () => delEl(el) }
     ].filter(Boolean));
   }
-  // Copy an element; a wheel / name picker can be copied linked (copies share names and results)
   E.copyEl = (el, linked) => {
     const isWheel = el.kind === 'wheel' || el.kind === 'picker';
     if (linked && isWheel) { if (!el.link) { snapshot(); el.link = M.uid('w'); commit(); paintInspector(); } E.clip = JSON.stringify(el); }
@@ -402,7 +381,6 @@
   function delEl(el) { snapshot(); slide().elements = slide().elements.filter(e => e !== el); st.sel = null; commit(); paintInspector(); }
   function order(el, where) { snapshot(); const a = slide().elements; a.splice(a.indexOf(el), 1); if (where === 'front') a.push(el); else a.unshift(el); commit(); }
 
-  // ---------- Inspector ----------
   function num(label, obj, key, opts = {}) {
     const i = h('input.input.num', { type: 'number', value: Math.round((obj[key] || 0) * (opts.mul || 1) * 100) / 100, step: opts.step || 1, min: opts.min, max: opts.max });
     i.addEventListener('change', () => { snapshot(); obj[key] = (+i.value || 0) / (opts.mul || 1); commit(); });
@@ -441,7 +419,6 @@
     if (st.tab === 'slide') slideInspector(body);
     if (st.tab === 'item') itemInspector(body);
   }
-  // Several things picked: line them up, keep them together, or remove them
   function multiInspector(body) {
     const ps = picks();
     const L = Math.min(...ps.map(p => p.x)), T = Math.min(...ps.map(p => p.y)), R = Math.max(...ps.map(p => p.x + p.w)), B = Math.max(...ps.map(p => p.y + p.h));
@@ -459,8 +436,6 @@
       h('button.btn.small', { onclick: () => { snapshot(); const ids = []; for (const p of ps) { const c = JSON.parse(JSON.stringify(p)); c.id = M.uid('e'); c.x += 30; c.y += 30; slide().elements.push(c); ids.push(c.id); } st.multi = new globalThis.Set(ids); st.sel = ids[ids.length - 1]; commit(); paintInspector(); } }, 'Duplicate'),
       h('button.btn.small.danger', { onclick: () => { snapshot(); slide().elements = slide().elements.filter(x => !ps.includes(x)); st.sel = null; clearMulti(); commit(); paintInspector(); } }, 'Delete ' + ps.length)));
   }
-  // Layers: everything on the slide, top layer first. Click to select, drag or use the arrows to restack,
-  // hide something without deleting it, or lock it so it can't be moved by accident.
   const ICON = { text: 'text', image: 'image', video: 'film', shape: 'square', web: 'globe', camera: 'camera', capture: 'window', timer: 'timer', wheel: 'wheel', picker: 'users', ticker: 'ticker', game: 'trophy', backdrop: 'image' };
   const layerName = el => el.name || (el.kind === 'text' ? String(el.text || '').split('\n')[0].slice(0, 40) || 'Text' : (el.kind === 'image' || el.kind === 'video') && el.src ? String(el.src).replace(/^.*[\\/]/, '').replace(/^[0-9a-f]{8,}[-_]/i, '').replace(/\.[^.]+$/, '') || kindName(el) : kindName(el));
   function layersPanel(body) {
@@ -530,7 +505,6 @@
       body.appendChild(field('Fit', seg([['fit', 'Fit'], ['fill', 'Fill'], ['stretch', 'Stretch']], el.fit || 'fit', v => { snapshot(); el.fit = v; commit(); })));
       if (el.kind === 'image') body.appendChild(num('Corner radius', el, 'radius', { min: 0 }));
       if (el.kind === 'video') {
-        // Start / end: play only part of the video
         const fmt = t => UI.fmtTime(t || 0);
         body.appendChild(field('Plays', h('div.row-flex', null,
           h('span.muted', null, (el.inPoint || el.outPoint) ? fmt(el.inPoint) + ' – ' + (el.outPoint ? fmt(el.outPoint) : 'end') : 'The whole video'),
@@ -571,7 +545,6 @@
     if (el.kind === 'ticker') tickerFields(body, el);
     if (el.kind === 'game') gameFields(body, el);
     if (el.kind === 'backdrop') { backdropFields(body, el); return; }
-    // Position (all)
     body.appendChild(h('div.ins-sep'));
     body.appendChild(h('div.grid4', null, num('X', el, 'x'), num('Y', el, 'y'), num('W', el, 'w', { min: 1 }), num('H', el, 'h', { min: 1 })));
     body.appendChild(h('div.grid2', null, num('Rotate °', el, 'rotation'), num('Opacity %', el, 'opacity', { mul: 100, min: 0, max: 100 })));
@@ -596,7 +569,6 @@
   }
 
   function wheelFields(body, el) {
-    // Size and the slide behind it: the wheel is just a layer, so it can sit small on any slide
     const sizeTo = (w, pos) => { snapshot(); const hh = Math.round(w * (w >= 1920 ? 1080 / 1920 : 1)); Object.assign(el, { w, h: Math.min(1080, hh) }); el.x = pos === 'left' ? 80 : pos === 'right' ? 1920 - el.w - 80 : Math.round((1920 - el.w) / 2); el.y = Math.round((1080 - el.h) / 2); commit(); paintInspector(); };
     body.appendChild(field('Size', h('div.row-flex.wrap', null,
       h('button.btn.small', { onclick: () => { snapshot(); Object.assign(el, { x: 0, y: 0, w: 1920, h: 1080 }); commit(); paintInspector(); } }, 'Full screen'),
@@ -608,7 +580,6 @@
       h('button.btn.small', { onclick: async () => { const r = await Backgrounds.pick({ title: 'Background behind the wheel' }); if (!r) return; snapshot(); dropBackdrop(slide()); const b = slide().background = slide().background || { color: '#000000' }; b.media = r.file; b.kind = r.kind; b.scale = 'fill'; if (r.kind === 'video') b.loop = true; commit(); paintInspector(); } }, bg.media ? 'Change background…' : 'Add a background…'),
       h('button.btn.small', { onclick: async () => { const [p] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Images & video', extensions: [...M.MEDIA_EXT.image, ...M.MEDIA_EXT.video] }] }); if (!p) return; snapshot(); dropBackdrop(slide()); const b = slide().background = slide().background || { color: '#000000' }; b.media = await bp.call('media:copyIn', p); b.kind = M.kindOf(p); b.scale = 'fill'; if (b.kind === 'video') b.loop = true; commit(); paintInspector(); } }, 'From a file…'),
       bg.media || (bg.color && bg.color !== '#000000') ? h('button.btn.small', { onclick: () => { snapshot(); slide().background = { color: '#000000' }; commit(); paintInspector(); } }, 'None') : null)));
-    // Copy it to other slides: linked copies share names and results, separate copies have their own
     const links = el.link ? S.linkedWheels(el.link).length : 0;
     body.appendChild(field('Copies', h('div', null,
       h('div.row-flex.wrap', null,
@@ -634,7 +605,6 @@
     body.appendChild(field('Colour pattern (optional)', colors));
   }
 
-  // ---- One row per name: its segment colour and a winner sound ----
   const PALETTE = ['#e0457b', '#3d7bfd', '#f5a623', '#1d8a4f', '#9b5de5', '#20b2aa', '#c4322b', '#ff7a45', '#2f4f9d', '#8bc34a'];
   const fmtT = t => { t = Math.max(0, +t || 0); const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
   const parseT = v => { const m = String(v).trim().match(/^(?:(\d+):)?(\d+(?:\.\d+)?)$/); return m ? (+m[1] || 0) * 60 + (+m[2]) : null; };
@@ -644,7 +614,6 @@
     const base = el.colors && el.colors.length ? el.colors : PALETTE;
     const entries = el.entries || [];
     wrap.append(h('div.wn-head', null, h('span', null, isWheel ? 'Options' : 'Names'), h('span.hint', null, 'Drop a song on one to play when it wins')));
-    // Renaming keeps its colour, sound and "already picked" state
     const moveKey = (obj, from, to) => { if (!obj || !(from in obj)) return obj; const o = Object.assign({}, obj); if (to) o[to] = o[from]; delete o[from]; return o; };
     const rename = (i, v) => {
       const entries = el.entries || [], old = entries[i], nv = v.trim();
@@ -693,11 +662,10 @@
       }
       const inp = h('input.input.wn-input', { value: name, placeholder: isWheel ? 'Option' : 'Name', maxlength: 80 });
       inp.addEventListener('change', () => rename(i, inp.value));
-      // Enter goes to the next box (or adds another at the end)
       inp.addEventListener('keydown', e => {
         if (e.key !== 'Enter') return; e.preventDefault();
         const last = i === (el.entries || []).length - 1;
-        if (inp.value.trim() !== name) rename(i, inp.value);     // repaints the list
+        if (inp.value.trim() !== name) rename(i, inp.value);
         if (last) return addAnother();
         requestAnimationFrame(() => { const nx = st.inspector.querySelectorAll('.wn-input')[i + 1]; if (nx) { nx.focus(); nx.select(); } });
       });
@@ -722,7 +690,6 @@
     trimSound(el, name);
   }
 
-  // Pick the part of the song that plays: a waveform with a draggable start and end
   function trimSound(el, name) {
     const s0 = (el.winSounds || {})[name]; if (!s0) return;
     const st = { start: +s0.start || 0, end: +s0.end || 0, fade: s0.fade !== false, volume: s0.volume !== undefined ? s0.volume : 1 };
@@ -756,7 +723,6 @@
       if (mx) for (let x = 0; x < W; x++) peaks[x] /= mx;
       if (!dur) { dur = ab.duration; } draw();
     }).catch(() => { peaks = new Float32Array(cv.width).fill(0.05); draw(); });
-    // Drag the green (start) or red (end) line; click anywhere else to hear from there
     const tAt = ev => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(dur, (ev.clientX - r.left) / r.width * dur)); };
     cv.addEventListener('pointerdown', ev => {
       if (!dur) return; const t = tAt(ev), e = st.end || dur, tol = dur * 0.015;
@@ -795,11 +761,9 @@
     ] });
   }
 
-  // Settings for game plugins come from each game's field list (shared/games.js).
   function gameFields(body, el) {
     const T = window.BPGames && BPGames.TYPES[el.game]; if (!T) return;
     body.appendChild(h('p.hint', null, T.desc));
-    // A game can bring its own, friendlier setup panel
     if (T.setup) { T.setup(body, el, { h, snapshot, commit: () => { if (T.onEdit) T.onEdit(el); commit(); }, repaint: paintInspector, check: (label, key, def) => { if (def && el[key] === undefined) el[key] = true; return check(label, el, key, () => { if (T.onEdit) T.onEdit(el); }); }, field }); return; }
     for (const f of T.fields) {
       if (f.type === 'text' && f.reset) { const i = h('input.input', { value: el[f.key] || '' }); i.addEventListener('change', () => { snapshot(); el[f.key] = i.value; if (T.onEdit) T.onEdit(el); i.value = el[f.key]; commit(); }); body.appendChild(field(f.label, i)); }
@@ -826,7 +790,6 @@
     body.appendChild(check('Reduced motion (no animations)', el, 'reducedMotion'));
   }
 
-  // The plugin's default background layer: colour and glow, or delete it to use the slide background.
   function backdropFields(body, el) {
     body.appendChild(h('p.hint', null, 'The plugin\'s starting look. Change it here, or delete it to use the slide background (a colour, photo or video) instead.'));
     body.appendChild(color('Colour', el, 'fill', true));
@@ -840,7 +803,6 @@
     }
     body.appendChild(h('div.row-flex.wrap', null, h('button.btn.small.danger', { onclick: () => delEl(el) }, 'Delete background')));
   }
-  // Picking a photo or video for the slide takes away a plugin Background layer, which would cover it.
   const dropBackdrop = sl => { const n = sl.elements.length; sl.elements = sl.elements.filter(e => e.kind !== 'backdrop'); if (sl.elements.length !== n) { if (st.sel && !sl.elements.some(e => e.id === st.sel)) st.sel = null; toast('Removed the plugin background so the new one shows'); } };
 
   function tickerFields(body, el) {
@@ -915,7 +877,6 @@
     if (doc.sourceKind === 'powerpoint') body.appendChild(h('p.hint', null, 'Imported from PowerPoint (' + (doc.importMode === 'exact' ? 'Exact — slides are pictures' : 'Editable') + '). Right-click the item in the playlist to re-import the other way.'));
   }
 
-  // ---------- Reflow ----------
   function paintReflow() {
     const box = st.reflowBox; box.innerHTML = '';
     const ta = h('textarea.reflow-text', { spellcheck: true });
@@ -934,7 +895,6 @@
     setTimeout(() => ta.focus(), 30);
   }
 
-  // ---------- Keys ----------
   function onKey(e) {
     if (!st || UI.modalOpen()) return;
     const t = e.target;
@@ -966,8 +926,6 @@
     else if (e.key === 'Enter' && el && el.kind === 'text') { e.preventDefault(); const node = st.canvas.querySelector(`.bp-el[data-id="${el.id}"]`); if (node) startTextEdit(el, node); }
   }
 
-  // ---------- Media options (image / video / audio items) ----------
-  // Pick the part of a video that plays: the video, a timeline with a green start and red end line, exact times
   function trimVideo(el) {
     const st = { a: +el.inPoint || 0, b: +el.outPoint || 0 };
     const v = h('video.trim-video', { src: S.mediaUrl(el.src), preload: 'auto', playsInline: true });
@@ -1022,8 +980,6 @@
   }
   E.trimVideo = trimVideo;
 
-  // A photo or video item opened in the editor becomes a one-slide presentation with the picture/video as a
-  // full-screen element, so text, shapes, logos and more can be added (and the picture itself moved or removed).
   E.toSlide = doc => {
     const kind = doc.kind;
     const el = { id: M.uid('e'), kind, x: 0, y: 0, w: 1920, h: 1080, src: doc.file, fit: ['fit', 'fill', 'stretch'].includes(doc.scale) ? doc.scale : 'fit', loop: !!(doc.loop || doc.end === 'loop') };

@@ -1,6 +1,3 @@
-// Music playlist: a folder of songs as one tile. Click it to play; skip, shuffle and repeat from the
-// controls on the right; double-click it for the full list (tick songs, drag to reorder, sort, add more).
-// Songs play one at a time on the Music (audio) layer, so Clear Audio, fades and the sound meters all just work.
 (function () {
   const { h, $, toast, menu } = UI;
   const M = BPModel;
@@ -14,8 +11,6 @@
   const enabled = d => (d.tracks || []).filter(t => !t.off && t.file);
   const playable = d => enabled(d).filter(t => !t.bad);
 
-  // ---- Making playlists ----
-  // Copies the songs in (never moves or links the originals) and returns the new playlist doc (not saved yet).
   Music.fromFiles = async (paths, name) => {
     const audio = paths.filter(isAudio);
     if (!audio.length) { toast('No music files found there.', 'warn'); return null; }
@@ -25,8 +20,6 @@
     probe(doc);
     return doc;
   };
-  // Song lengths, worked out in the background
-  // Song lengths (and whether each one can actually play), checked in the background a few at a time
   const probing = new Set();
   function probe(doc) {
     const todo = (doc.tracks || []).filter(t => (!t.dur || t.bad === undefined) && t.file && !probing.has(t.id));
@@ -47,7 +40,6 @@
     pump();
   }
   Music.probe = probe;
-  // Add songs to an existing playlist
   Music.addFiles = async (doc, paths) => {
     const audio = paths.filter(isAudio);
     if (!audio.length) return toast('No music files there.', 'warn');
@@ -61,7 +53,6 @@
   const pickFolder = async () => { const f = await bp.call('dialog:folder'); if (!f) return null; const ex = await expand([f]); return { name: songName(f), files: (ex[0] && ex[0].files) || [] }; };
   const pickFiles = () => bp.call('dialog:open', { title: 'Choose songs', filters: [{ name: 'Music', extensions: M.MEDIA_EXT.audio }] });
 
-  // The plugin's "add": choose a folder or some songs
   Music.create = (o = {}) => {
     const make = async (paths, name) => { const d = await Music.fromFiles(paths, name); if (!d) return; S.insertDocs([d], o.where); toast('Made “' + d.name + '” with ' + d.tracks.length + ' song' + (d.tracks.length === 1 ? '' : 's')); };
     menu(o.x || 400, o.y || 200, [
@@ -70,8 +61,6 @@
       { label: 'Empty playlist', onClick: () => { const d = Music.newDoc('Playlist', []); S.insertDocs([d], o.where); Music.open(d.id); } }]);
   };
 
-  // Files or folders dropped/pasted into the playlist or slide area. Music can become one playlist tile.
-  // Returns the docs to insert (already saved), or [] if cancelled.
   Importer.importForPlaylist = async (paths, opts = {}) => {
     let ex = [];
     try { ex = await expand(paths); } catch (e) { ex = paths.map(p => ({ dir: false, path: p })); }
@@ -104,12 +93,9 @@
       { label: 'One music playlist', primary: true, onClick: c => { picked = 'playlist'; c(); } }] });
   });
 
-  // ---- Playing ----
-  // What's queued: the playlist's songs in order (or shuffled), and where we are in it.
   const Q = Music.queue = { docId: null, ids: [], pos: 0 };
   let rev = 0;
   const shuffled = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-  // Songs cued to play next (from the playlist view), per playlist, in order
   const cues = Music.cues = {};
   const cuesOf = doc => (cues[doc.id] = (cues[doc.id] || []).filter(id => playable(doc).some(t => t.id === id)));
   function buildQueue(doc, firstId) {
@@ -120,30 +106,25 @@
     Q.docId = doc.id;
   }
   const trackDoc = (doc, t) => ({ id: doc.id + ':' + t.id, type: 'media', kind: 'audio', name: t.name, file: t.file, tempo: t.tempo || null, volume: doc.volume !== undefined ? doc.volume : 1, loop: doc.repeat === 'one', loopMode: 'normal', inPoint: 0, outPoint: 0, playlistId: doc.id });
-  // The Music layer for the song at the current spot
   function layerFor(doc, mix) {
     const t = (doc.tracks || []).find(x => x.id === Q.ids[Q.pos]);
     if (!t) return null;
     return { crossfade: mix || 0, tempoMatch: !!doc.match, key: 'a-' + doc.id + '-' + t.id + '-' + (++rev), doc: trackDoc(doc, t), playlist: { docId: doc.id, trackId: t.id, pos: Q.pos, count: Q.ids.length } };
   }
-  // Called by Live.goLive: start the playlist (from a chosen song, or the top)
   Music.startLayer = (doc, trackId) => {
     if (!playable(doc).length) { toast(enabled(doc).length ? 'None of the songs in “' + doc.name + '” can play — double-click it to check them' : '“' + doc.name + '” has no songs ticked — double-click it to add or pick some', 'warn'); return null; }
-    if (!trackId && cuesOf(doc).length) trackId = cues[doc.id].shift(); // a cued song goes first
+    if (!trackId && cuesOf(doc).length) trackId = cues[doc.id].shift();
     failRun = 0;
     buildQueue(doc, trackId);
     setTimeout(() => prepare(doc), 0);
     return layerFor(doc);
   };
-  // Auto mix needs to know where each song's sound really ends (and its tempo): the output works it out
-  // for the song playing and the next one, and it's saved on the playlist so it's only done once.
   function prepare(doc) {
     if (!(+doc.mix) || Q.docId !== doc.id) return;
     const ids = [Q.ids[Q.pos], Q.ids[Q.pos + 1] || Q.ids[0]];
     const files = ids.map(id => (doc.tracks || []).find(t => t.id === id)).filter(t => t && !t.tempo && t.file).map(t => t.file);
     for (const f of new Set(files)) analyse(f);
   }
-  // Worked out here (not on the output screen, so its pictures never stutter), one song at a time
   const queue = [], busy = new Set(); let running = false;
   function analyse(file) {
     if (busy.has(file) || !window.BPTempo) return;
@@ -162,7 +143,7 @@
           const buf = await ctx.decodeAudioData(bytes);
           Music.gotTempo(file, await BPTempo.beatInfo(buf));
         }
-      } catch (e) { /* can't read that one: it just blends without the extra smarts */ }
+      } catch (e) {  }
       busy.delete(file);
     }
     running = false;
@@ -181,12 +162,10 @@
   Music.current = () => { const a = S.layers.audio; if (!a || !a.playlist) return null; const doc = S.docs[a.playlist.docId]; return doc ? { doc, track: (doc.tracks || []).find(t => t.id === a.playlist.trackId), layer: a } : null; };
   Music.playingDoc = () => { const c = Music.current(); return c ? c.doc.id : null; };
   function go(doc, mix) {
-    // Pass over songs that were unticked or found unplayable since the queue was made
     const ok = new Set(playable(doc).map(t => t.id));
     while (Q.ids.length && Q.pos < Q.ids.length && !ok.has(Q.ids[Q.pos])) Q.ids.splice(Q.pos, 1);
     if (Q.pos >= Q.ids.length) { if (doc.repeat === 'off' || !ok.size) { S.layers.audio = null; Live.push(); paintOpen(); return; } buildQueue(doc); }
     const a = layerFor(doc, mix); if (!a) { S.layers.audio = null; } else S.layers.audio = a; Live.push(); paintOpen(); prepare(doc); }
-  // Auto mix: how long songs overlap (0 = off). Skipping by hand also blends, but quicker.
   const mixFor = (doc, o) => { const m = +doc.mix || 0; if (!m) return 0; const st = (S.status || {}).audio; if (!st || st.paused) return 0; return o.auto ? m : Math.min(m, 2); };
   Music.next = (o = {}) => {
     const c = Music.current(); if (!c) return;
@@ -194,7 +173,6 @@
     const mix = o.mix !== undefined ? o.mix : mixFor(doc, o);
     if (Q.docId !== doc.id) buildQueue(doc, c.layer.playlist.trackId);
     if (!o.noCue && cuesOf(doc).length) {
-      // A cued song plays next: it goes in right after this one (and isn't played twice later on)
       const id = cues[doc.id].shift();
       const later = Q.ids.indexOf(id, Q.pos + 1); if (later > -1) Q.ids.splice(later, 1);
       Q.ids.splice(Q.pos + 1, 0, id); Q.pos++;
@@ -213,17 +191,15 @@
     Q.pos = Q.pos > 0 ? Q.pos - 1 : Q.ids.length - 1;
     go(c.doc, mixFor(c.doc, {}));
   };
-  // Play a particular song now (from the full list)
   Music.playTrack = (doc, trackId) => {
     const t = (doc.tracks || []).find(x => x.id === trackId); if (!t) return;
-    if (t.off || t.bad) { t.off = false; t.bad = undefined; changed(doc); } // asked for by name: give it another go
+    if (t.off || t.bad) { t.off = false; t.bad = undefined; changed(doc); }
     failRun = 0;
     if (cues[doc.id]) cues[doc.id] = cues[doc.id].filter(x => x !== trackId);
     const en = S.playlist() && S.playlist().entries.find(e => e.docId === doc.id);
     if (Music.playingDoc() === doc.id) { const i = Q.ids.indexOf(trackId); if (i >= 0 && Q.docId === doc.id && !doc.shuffle) { Q.pos = i; return go(doc); } buildQueue(doc, trackId); return go(doc); }
     Live.goLive(en ? en.id : null, doc.id, 0, { trackId });
   };
-  // Cue a song to play next (or first, if the playlist isn't playing yet). Cue several and they play in that order.
   Music.cue = (doc, trackId) => {
     const t = (doc.tracks || []).find(x => x.id === trackId); if (!t) return;
     if (t.off || t.bad) { t.off = false; t.bad = undefined; S.saveDoc(doc); }
@@ -239,7 +215,6 @@
     const id = Q.pos + 1 < Q.ids.length ? Q.ids[Q.pos + 1] : (doc.repeat === 'off' ? null : Q.ids[0]);
     return id ? (doc.tracks || []).find(t => t.id === id) : null;
   };
-  // A song couldn't play: mark it, say so, and move on to the next one (stops if several fail in a row)
   let failRun = 0;
   Music.trackFailed = st => {
     const c = Music.current(); if (!c || st.docId !== c.layer.doc.id || !c.track) return false;
@@ -251,24 +226,21 @@
     Music.next({ auto: true, mix: 0, force: true });
     return true;
   };
-  // A song finished on the output
   Music.ended = st => { const c = Music.current(); if (c && st.docId === c.layer.doc.id) { failRun = 0; Music.next({ auto: true }); return true; } return false; };
 
-  // Shuffle / repeat / list changes keep the song that's playing, and carry on from there
   function changed(doc) {
     S.saveDoc(doc);
     if (Music.playingDoc() === doc.id) {
       const cur = S.layers.audio.playlist.trackId;
       const ids = playable(doc).map(t => t.id), stillThere = ids.includes(cur);
       if (doc.shuffle && Q.docId === doc.id && Q.shuffled) {
-        // Keep the shuffled order: drop songs that went, add new ones at random places still to come
         const keep = Q.ids.filter(id => ids.includes(id) || id === cur), fresh = shuffled(ids.filter(id => !keep.includes(id)));
         for (const id of fresh) { const at = Math.max(keep.indexOf(cur) + 1, 0); keep.splice(at + Math.floor(Math.random() * (keep.length - at + 1)), 0, id); }
         Q.ids = keep.filter(id => id !== cur || stillThere); Q.pos = stillThere ? Q.ids.indexOf(cur) : Math.max(-1, keep.indexOf(cur) - 1);
       } else {
         buildQueue(doc, stillThere ? cur : null);
         if (stillThere && !doc.shuffle) Q.pos = Q.ids.indexOf(cur);
-        if (!stillThere) Q.pos = -1; // the song playing was unticked or removed: the next one is the first
+        if (!stillThere) Q.pos = -1;
       }
       S.layers.audio.playlist.count = Q.ids.length; S.layers.audio.playlist.pos = Math.max(0, Q.pos);
       if (doc.repeat === 'one' !== !!S.layers.audio.doc.loop) { S.layers.audio.doc.loop = doc.repeat === 'one'; bp.call('output:cmd', { action: 'audio', op: 'loop', value: doc.repeat === 'one', mode: 'normal' }); }
@@ -288,21 +260,18 @@
   Music.setMix = (doc, secs) => { doc.mix = secs; if (secs) doc.mixLast = secs; changed(doc); if (Music.playingDoc() === doc.id) prepare(doc); toast(secs ? 'Auto mix on: songs blend over ' + secs + ' s' : 'Auto mix off'); };
   Music.toggleMatch = doc => { doc.match = !doc.match; changed(doc); toast(doc.match ? 'Match tempo on: the next song is nudged to the same speed and starts on the beat' : 'Match tempo off'); };
   Music.toggleMix = doc => Music.setMix(doc, doc.mix ? 0 : (doc.mixLast || 6));
-  // Start the next song a little before this one ends, so they blend
   let mixedKey = null;
   function autoMix(st) {
     const c = Music.current(); if (!c) return;
     const a = st && st.audio, m = +c.doc.mix || 0;
     if (!m || !a || a.paused || !a.dur || c.doc.repeat === 'one' || mixedKey === c.layer.key) return;
-    if (a.dur < m * 2 + 2) return;                                   // too short to blend
-    if (c.doc.repeat === 'off' && Q.docId === c.doc.id && Q.pos + 1 >= Q.ids.length) return; // last song: let it finish
-    // Blend before the sound actually stops (songs often end with silence), with a little room to spare
+    if (a.dur < m * 2 + 2) return;
+    if (c.doc.repeat === 'off' && Q.docId === c.doc.id && Q.pos + 1 >= Q.ids.length) return;
     const tp = c.track && c.track.tempo, end = tp && tp.end > m && tp.end <= a.dur + 0.5 ? tp.end : a.dur;
     if (end - a.t <= m + 0.4 && a.t > 1) { mixedKey = c.layer.key; Music.next({ auto: true, mix: m }); }
   }
   Music.cycleRepeat = doc => Music.setRepeat(doc, doc.repeat === 'all' ? 'one' : doc.repeat === 'one' ? 'off' : 'all');
 
-  // Controls under the music on the right (prev / next / shuffle / repeat / open the list)
   Music.controls = () => {
     const c = Music.current(); if (!c) return null;
     const { doc, layer } = c;
@@ -318,7 +287,6 @@
       h('button.icon-btn', { title: 'See the whole playlist', onclick: () => Music.open(doc.id) }, UI.icon('layers', 14)));
   };
 
-  // The "now playing" line on the playlist tile
   Music.paintNow = () => {
     const c = Music.current();
     document.querySelectorAll('[data-mp-now]').forEach(el => {
@@ -329,7 +297,6 @@
     });
   };
 
-  // ---- The full playlist view ----
   let openView = null;
   function paintOpen() { if (openView) openView.paint(); }
   Music.open = docId => {
@@ -498,6 +465,5 @@
     }, { wide: true, noFocus: true, onClose: () => { openView = null; } });
     m.el.classList.add('mp-modal');
   };
-  // Live calls this with each status update (cheap: only the now-playing line)
   Music.onStatus = st => { autoMix(st); if (openView) openView.tick(); };
 })();

@@ -1,10 +1,9 @@
-// ClearStage – Electron main process.
 const { app, BrowserWindow, ipcMain, dialog, screen, desktopCapturer, powerSaveBlocker, Menu, shell, session, clipboard } = require('electron');
 const fs = require('fs');
 const path = require('path');
 const { pathToFileURL } = require('url');
 const { Store, BG_FOLDER, BG_STOCK, BG_STOCK_NAME, BG_PHOTOS, BG_VIDEOS, writeAtomic: writeAtomicStore } = require('./store');
-const stockFolderFor = kind => kind === 'video' ? BG_VIDEOS : BG_PHOTOS;   // STOCK › PHOTOS or STOCK › VIDEOS
+const stockFolderFor = kind => kind === 'video' ? BG_VIDEOS : BG_PHOTOS;
 const { UserBackups } = require('./userbackup');
 const { Importer } = require('./media');
 const { Bible } = require('./bible');
@@ -17,9 +16,6 @@ const { Updater } = require('./updater');
 const T = require('./importers');
 
 const APP_DIR = path.join(__dirname, '..');
-// A second, separate copy (e.g. "ClearStage Test", made by the test installer) has an instance.json
-// next to its .exe: it gets its own data folder, settings, PC identity and phone-remote port, and can
-// run at the same time as the normal copy - handy for trying Shared workspaces on one computer.
 const INSTANCE = (() => { try { const j = JSON.parse(fs.readFileSync(path.join(path.dirname(process.execPath), 'instance.json'), 'utf8')); return j && j.id && j.name ? j : null; } catch (e) { return null; } })();
 const APP_NAME = INSTANCE ? INSTANCE.name.replace(/BetterPresenter/g, 'ClearStage') : 'ClearStage';
 app.setName(APP_NAME);
@@ -27,8 +23,6 @@ app.setPath('userData', path.join(app.getPath('appData'), APP_NAME));
 if (INSTANCE && process.platform === 'win32') app.setAppUserModelId('ClearStage.' + INSTANCE.id);
 migrateOldName();
 
-// ClearStage used to be called BetterPresenter. Move the old data folder across (the installer
-// normally does this already) and point saved folder paths at the renamed folders.
 function migrateOldName() {
   const OLD = /([\\/])BetterPresenter(?=( Test)?([\\/]|$| Shared workspaces))/g;
   const ud = app.getPath('userData');
@@ -36,10 +30,9 @@ function migrateOldName() {
   try {
     if (!fs.existsSync(path.join(ud, 'settings.json')) && fs.existsSync(path.join(oldUd, 'settings.json'))) {
       try { if (fs.existsSync(ud)) fs.rmdirSync(ud); fs.renameSync(oldUd, ud); }
-      catch (e) { app.setPath('userData', oldUd); return; }   // still in use: keep using the old folder this time
+      catch (e) { app.setPath('userData', oldUd); return; }
     }
   } catch (e) {}
-  // Saved paths (shared folder, backup folders, data folder) that pointed into a "BetterPresenter" folder
   const file = path.join(app.getPath('userData'), 'settings.json');
   try {
     const s = JSON.parse(fs.readFileSync(file, 'utf8')); let changed = false;
@@ -59,9 +52,6 @@ function migrateOldName() {
 }
 if (!app.requestSingleInstanceLock()) { app.quit(); process.exit(0); }
 
-// ---- Invites -------------------------------------------------------------------------------------
-// "Share with…" emails a link to a small web page that opens clearstage://join#d=… . Clicking it opens
-// ClearStage (or passes the link to the one already open), which offers to add the workspace.
 const INVITE_PAGE = 'https://jemisaac.github.io/ClearStage/join.html';
 let pendingInvite = null;
 function parseInvite(argv) {
@@ -76,14 +66,10 @@ pendingInvite = parseInvite(process.argv);
 try { if (process.defaultApp && process.argv[1]) app.setAsDefaultProtocolClient('clearstage', process.execPath, [require('path').resolve(process.argv[1])]); else app.setAsDefaultProtocolClient('clearstage'); } catch (e) {}
 const defaultPort = () => (INSTANCE && INSTANCE.remotePort) || 8765;
 
-// Let ClearStage's own pages treat its media files as their own, so video thumbnails and the
-// sound meters can read them. Websites shown inside ClearStage are not affected.
 app.commandLine.appendSwitch('allow-file-access-from-files');
-// Windows hands videos straight to the graphics card ("overlays"). Screen capture can't see those, so the
-// Live preview (a capture of the output window) flashed black every few seconds on video slides.
 if (process.platform === 'win32') app.commandLine.appendSwitch('disable-direct-composition-video-overlays');
 let store, importer, bible, remote, ub, shared, mirror, libBackup, uo, sessionTimer = null;
-let uoController = null, uoLive = null, uoBlocked = null, lastOut = null, uoOutputOff = false;   // lastOut: whatever the screens show now (from this PC or the other one)   // universal output: another PC using THIS PC's screens
+let uoController = null, uoLive = null, uoBlocked = null, lastOut = null, uoOutputOff = false;
 let updateInfo = null, forceClose = false;
 let operatorWin = null, outputWin = null, appClosing = false;
 let liveState = { payload: null, at: 0 };
@@ -115,7 +101,6 @@ function createOperator() {
     webPreferences: { preload: path.join(APP_DIR, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, spellcheck: true }
   });
   operatorWin.removeMenu();
-  // Spelling: Australian English, and a right-click menu with suggestions in any text box
   try { const langs = operatorWin.webContents.session.availableSpellCheckerLanguages || []; const want = ['en-AU', 'en-GB', 'en-US'].filter(l => !langs.length || langs.includes(l)); if (want.length) operatorWin.webContents.session.setSpellCheckerLanguages([want[0]]); } catch (e) {}
   operatorWin.webContents.on('context-menu', (e, params) => {
     if (!params.isEditable) return;
@@ -128,7 +113,6 @@ function createOperator() {
     items.push({ role: 'cut', label: 'Cut' }, { role: 'copy', label: 'Copy' }, { role: 'paste', label: 'Paste' }, { type: 'separator' }, { role: 'selectAll', label: 'Select all' });
     Menu.buildFromTemplate(items).popup({ window: operatorWin });
   });
-  // A link or picture dropped from a browser must never replace the app with a web page
   operatorWin.webContents.on('will-navigate', e => { if (!/operator\.html/.test(e.url || '')) e.preventDefault(); });
   operatorWin.loadFile(path.join(APP_DIR, 'ui', 'operator.html'));
   operatorWin.once('ready-to-show', () => { operatorWin.maximize(); operatorWin.show(); });
@@ -137,16 +121,13 @@ function createOperator() {
   operatorWin.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.control && input.shift && input.key.toLowerCase() === 'i') operatorWin.webContents.toggleDevTools();
   });
-  // Ask before closing, then make sure the last edits are saved.
   let closeConfirmed = false, askingClose = false;
   operatorWin.on('close', e => {
     if (closeConfirmed) { if (outputWin && !outputWin.isDestroyed()) outputWin.destroy(); return; }
     e.preventDefault();
-    if (forceClose) return finishClose();               // closing for an update: just save and go
+    if (forceClose) return finishClose();
     const showing = outputWin && !outputWin.isDestroyed();
     const wc = operatorWin.webContents;
-    // Ask inside the app (matches the rest of ClearStage). If the window isn't responding,
-    // fall back to the standard Windows question so you can always close it.
     if (wc.isCrashed() || wc.isLoading()) return nativeAsk();
     if (askingClose) return;
     askingClose = true;
@@ -155,8 +136,7 @@ function createOperator() {
     wc.executeJavaScript('window.App && App.confirmClose ? App.confirmClose(' + (showing ? 'true' : 'false') + ') : true')
       .then(yes => { answered = true; clearTimeout(fallback); askingClose = false; if (yes) finishClose(); })
       .catch(() => { answered = true; clearTimeout(fallback); askingClose = false; nativeAsk(); });
-    // The in-app question answers within a moment; the timer only matters if the page is frozen.
-    wc.executeJavaScript('1').then(() => { /* page alive: wait for the person, not the timer */ clearTimeout(fallback); }).catch(() => {});
+    wc.executeJavaScript('1').then(() => {  clearTimeout(fallback); }).catch(() => {});
     function nativeAsk() {
       const choice = dialog.showMessageBoxSync(operatorWin, {
         type: 'question', buttons: ['Close ClearStage', 'Cancel'], defaultId: 1, cancelId: 1, noLink: true,
@@ -169,7 +149,7 @@ function createOperator() {
   function finishClose() {
     closeConfirmed = true;
     appClosing = true;
-    try { store.saveSettings({ resumeOutput: outputWin && !outputWin.isDestroyed() }); } catch (e) {}   // reopen with the output on if it was on
+    try { store.saveSettings({ resumeOutput: outputWin && !outputWin.isDestroyed() }); } catch (e) {}
     const done = () => { if (operatorWin && !operatorWin.isDestroyed()) operatorWin.close(); };
     Promise.race([operatorWin.webContents.executeJavaScript('window.S && S.flush ? S.flush() : true').catch(() => {}), new Promise(r => setTimeout(r, 1500))])
       .then(() => setTimeout(done, 150));
@@ -184,7 +164,6 @@ function outputBounds() {
   const opDisplay = operatorWin && !operatorWin.isDestroyed() ? screen.getDisplayMatching(operatorWin.getBounds()) : screen.getPrimaryDisplay();
   let target = all.find(d => d.id === s.outputDisplayId);
   if (!target && all.length > 1) target = all.find(d => d.id !== opDisplay.id);
-  // Never cover the control window: if the output would land on the same screen, show it in a window instead.
   const sameScreen = target && target.id === opDisplay.id;
   return { target, windowed: s.outputWindowed || !target || sameScreen, sameScreen };
 }
@@ -201,7 +180,7 @@ function createOutput() {
   if (windowed) Object.assign(opts, { width: 960, height: 540 + 30, useContentSize: true });
   else Object.assign(opts, { x: target.bounds.x, y: target.bounds.y, width: target.bounds.width, height: target.bounds.height, fullscreen: true, skipTaskbar: true, alwaysOnTop: true });
   outputWin = new BrowserWindow(opts);
-  if (!store.settings.resumeOutput) try { store.saveSettings({ resumeOutput: true }); } catch (e) {}   // reopen with it on, however ClearStage ends
+  if (!store.settings.resumeOutput) try { store.saveSettings({ resumeOutput: true }); } catch (e) {}
   const thisOut = outputWin;
   outputWin.removeMenu();
   outputWin.loadFile(path.join(APP_DIR, 'ui', 'output.html'));
@@ -220,16 +199,10 @@ function createOutput() {
   });
   return outputWin;
 }
-// The person turned the output off (not ClearStage closing): next start opens without it
 function outputOff() { closeOutput(); if (store.settings.resumeOutput) try { store.saveSettings({ resumeOutput: false }); } catch (e) {} }
 function closeOutput() { if (outputWin && !outputWin.isDestroyed()) outputWin.destroy(); outputWin = null; setTimeout(syncPreview, 60); }
 
-// ---------- Output off: media still plays on this PC ----------
-// A hidden copy of the output keeps videos, songs and timers running (sound comes out of this PC),
-// so the transport, the level meters and the Live preview keep working with no screen showing anything.
-// Not while another PC is using this PC's screens, or while this PC sends its output to another PC (the sound plays there).
 let previewWin = null;
-// Frames of that hidden copy, sent to the Live preview while it asks for them (at most 25 a second)
 let pvFrames = false, pvFrameImg = null, pvFrameTimer = null, pvFrameAt = 0;
 function sendPvFrame() {
   pvFrameTimer = null; const img = pvFrameImg; pvFrameImg = null;
@@ -247,7 +220,6 @@ function createPreviewOut() {
   });
   const me = previewWin;
   me.removeMenu();
-  // Drawn off screen: its picture goes to the Live preview, so it moves just like a real output
   try { me.webContents.setFrameRate(30); } catch (e) {}
   me.webContents.on('paint', (e, dirty, img) => { if (previewWin !== me || !pvFrames) return; pvFrameImg = img; if (!pvFrameTimer) pvFrameTimer = setTimeout(sendPvFrame, Math.max(0, 40 - (Date.now() - pvFrameAt))); });
   me.loadFile(path.join(APP_DIR, 'ui', 'output.html'), { query: { preview: '1' } });
@@ -266,8 +238,6 @@ function closePreviewOut() { const w = previewWin; previewWin = null; if (w && !
 function syncPreview() { if (previewWanted()) createPreviewOut(); else if (previewWin) closePreviewOut(); }
 function closeOutputIfNotWanted() { if (uo && uo.target && !store.settings.uoAlsoHere) { outputOff(); sendOp('output:state', { open: false }); } }
 
-// ---------- Universal output: another PC showing on this PC's screens ----------
-// What this PC's output looks like right now, so the controlling PC can see (and set) the same size/screen.
 function outInfo() {
   const open = !!(outputWin && !outputWin.isDestroyed());
   const b = outputBounds(), win = open ? outputWin.getContentBounds() : null;
@@ -282,21 +252,19 @@ function handleUO(type, msg, from) {
   if (!uoController || uoController.name !== name) { uoController = { name, at: Date.now() }; sendOp('uo:controlled', uoController); syncPreview(); }
   if (type === 'live') {
     uoLive = msg.payload || null; lastOut = uoLive;
-    if (!outputWin || outputWin.isDestroyed()) { if (!uoOutputOff) createOutput(); }   // shown once the window has loaded (unless the other PC turned the output off)
+    if (!outputWin || outputWin.isDestroyed()) { if (!uoOutputOff) createOutput(); }
     else sendOut('live:set', uoLive);
-    if (uoLive) sendOp('uo:mirror', uoLive);                         // this PC's window shows what the other PC put up
+    if (uoLive) sendOp('uo:mirror', uoLive);
     return { ok: true };
   }
   if (type === 'cmd') {
     const c = msg.cmd || {};
-    // The other PC can turn this PC's output on and off too
     if (c.action === 'window') {
       uoOutputOff = c.op === 'close';
       if (c.op === 'close') { outputOff(); sendOp('output:state', { open: false }); remote.uoBroadcast('outstate', outInfo()); }
       else if (!outputWin || outputWin.isDestroyed()) createOutput();
       return { ok: true, open: c.op !== 'close' };
     }
-    // ...and choose which of this PC's screens it uses, full screen or in a window (same as its own Settings)
     if (c.action === 'screen') {
       const patch = { outputWindowed: !!c.windowed };
       if (!c.windowed) patch.outputDisplayId = c.displayId || null;
@@ -311,7 +279,6 @@ function handleUO(type, msg, from) {
   }
   return { ok: false };
 }
-// Let PCs that share a folder find this one: a small note in the shared folder while it's allowed
 function publishScreen() {
   try {
     const root = (store.settings.shared || {}).root; if (!root || !fs.existsSync(root)) return;
@@ -341,8 +308,6 @@ function sendOut(ch, data) {
   else if (previewWin && !previewWin.isDestroyed()) previewWin.webContents.send(ch, data);
 }
 
-
-// ---------- Watched folders ----------
 function setWatches(list) {
   for (const [id, w] of watchers) if (!list.some(l => l.id === id && l.folder === w.folder)) { clearInterval(w.timer); watchers.delete(id); }
   for (const l of list) {
@@ -361,14 +326,12 @@ function setWatches(list) {
   }
 }
 
-// ---------- Remote ----------
 let discovery = null;
 async function startRemote() {
   const r = store.settings.remote || {};
   if (!r.enabled && !(store.settings.uo || {}).allow) { remote.stop(); if (discovery) discovery.stop(); return remote.info(); }
   try {
     const info = await remote.start(r.port || defaultPort());
-    // Let phones find this PC by name, and see the other ClearStage PCs on the network
     try {
       if (!discovery) { const { Discovery } = require('./discovery'); const { lanList } = require('./remote'); discovery = new Discovery({ lanList, log, getInfo: () => ({ name: shared.pcName(), port: remote.port, version: app.getVersion(), pin: !!(store.settings.remote || {}).pin }) }); remote.getPeers = () => discovery.list(); remote.getLocalNames = () => discovery.names(); remote.getNameState = () => discovery.mdnsState || 'starting'; }
       if (r.enabled) discovery.start(); else discovery.stop();
@@ -378,7 +341,6 @@ async function startRemote() {
   catch (e) { log('remote', e); return Object.assign(remote.info(), { error: 'Port ' + (r.port || defaultPort()) + ' is busy. Choose another in Settings.' }); }
 }
 
-// Windows Firewall: is the remote allowed in, and a one-click fix (asks for admin).
 function runPS(script, timeout) {
   return new Promise(resolve => {
     if (process.platform !== 'win32') return resolve(null);
@@ -418,11 +380,6 @@ New-NetFirewallRule -DisplayName 'ClearStage Remote (finding PCs)' -Direction In
   return Object.assign({ result: out === 'ok' ? 'ok' : 'cancelled' }, after);
 }
 
-// ---------- IPC ----------
-// ---------- App updates ----------
-// New versions come from GitHub Releases (see updater.js and "updateRepo" in package.json).
-// A newer version is downloaded in the background, then installed when you press Update now
-// or, by itself, when ClearStage closes.
 let updater = null;
 function getUpdater() {
   if (!updater) {
@@ -439,9 +396,6 @@ async function checkUpdate() {
   if (updateInfo.available && updateInfo.ready && !(was.ready && was.version === updateInfo.version)) sendOp('update:available', updateInfo);
   return updateInfo;
 }
-// Run the installer from the downloaded update. It's started through
-// "cmd start" so it's completely separate from ClearStage (it keeps going after the app closes),
-// and the script is passed encoded so no quoting can break it.
 function runInstaller(quiet) {
   if (!updateInfo || !updateInfo.source || process.platform !== 'win32') return false;
   const setup = path.join(updateInfo.source, 'app', 'setup');
@@ -452,9 +406,7 @@ function runInstaller(quiet) {
   delete env.BP_FRESH;
   const script = "& ([scriptblock]::Create([IO.File]::ReadAllText($env:BP_SETUP + '\\install.ps1')))";
   const enc = Buffer.from(script, 'utf16le').toString('base64');
-  // Always hidden: the installer shows its own progress window (or nothing at all when updating on close)
   const line = '/d /c start "ClearStage update" /min powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand ' + enc;
-  // Start it OUTSIDE the install folder - Windows won't let the installer replace a folder a program is sitting in
   const cwd = process.env.LOCALAPPDATA || require('os').tmpdir();
   try {
     const child = spawn(process.env.ComSpec || 'cmd.exe', [line], { env, cwd, detached: true, stdio: 'ignore', windowsHide: true, windowsVerbatimArguments: true });
@@ -463,7 +415,6 @@ function runInstaller(quiet) {
     return true;
   } catch (e) { log('update: could not start installer', e); updateInfo.started = false; return false; }
 }
-// Close ClearStage for an update (saves first, no "are you sure?")
 function quitForUpdate() { forceClose = true; if (operatorWin && !operatorWin.isDestroyed()) operatorWin.close(); else app.quit(); }
 
 function ipc() {
@@ -474,14 +425,11 @@ function ipc() {
   h('save:doc', d => { store.saveDoc(d); kick(); if (d && d.scope === 'library') kickLib(); });
   h('delete:doc', (id, noBin) => { store.deleteDoc(id, noBin); kick(); kickLib(); });
   h('save:playlist', (p, opts) => {
-    // Editing a playlist that's open on screen always keeps it, even if it was marked deleted (e.g. by another PC):
-    // clear the mark and save, so changes are never silently thrown away.
     if (store.savePlaylist(p, opts) === false) { log('playlist was marked deleted but is being edited: keeping it', p.name, p.id); p.restoredAt = Date.now(); store.savePlaylist(p, { restore: true }); }
     kick(); return true;
   });
   h('delete:playlist', id => { store.deletePlaylist(id); kick(); });
   h('save:library', l => { store.saveLibrary(l); sendOut('library', l); kick(); kickLib(); });
-  // The Library as real folders (Data\Library) - open it, check it, or catch up now
   h('libfolder:open', async () => { fs.mkdirSync(mirror.root(), { recursive: true }); await mirror.run(); return shell.openPath(mirror.root()); });
   h('libfolder:reveal', async (kind, id) => {
     if (store.settings.libraryFolder === false) return 'The Library folder is turned off (Settings → Backups & data)';
@@ -512,7 +460,6 @@ function ipc() {
   h('bible:translations', () => bible.translations());
   h('bible:apiList', key => bible.listApiBibles(key));
   h('bible:freeList', () => bible.freeList());
-  // ---- Built-in backgrounds (photos and looping videos that come with ClearStage) ----
   const bgDir = path.join(APP_DIR, 'assets', 'backgrounds');
   h('log', (...a) => { log('app:', ...a.map(x => String(x).slice(0, 300))); return true; });
   h('libfolder:rescan', () => { if (mirror) mirror.rescan(); return true; });
@@ -532,10 +479,9 @@ function ipc() {
   h('bg:use', async id => {
     let man = { items: [] }; try { man = JSON.parse(fs.readFileSync(path.join(bgDir, 'manifest.json'), 'utf8')); } catch (e) {}
     const it = (man.items || []).find(i => i.id === id); if (!it) throw new Error('That background is missing');
-    const file = await importer.copyIn(path.join(bgDir, it.file));      // stored like any other media, so it works offline and syncs
+    const file = await importer.copyIn(path.join(bgDir, it.file));
     return { file, kind: it.kind, title: it.title, path: path.join(bgDir, it.file) };
   });
-  // Windows' own time and date formats (Settings → Time & language → Region), for the "Automatic" clock
   let sysClock = null;
   h('clock:system', async () => {
     if (sysClock) return sysClock;
@@ -552,8 +498,6 @@ function ipc() {
   h('bible:download', async () => { await bible.loadKjv(); return bible.translations(); });
   h('bible:importFile', p => { bible.importKjvFile(p); return bible.translations(); });
   h('capture:sources', async () => (await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 320, height: 180 }, fetchWindowIcons: false })).map(s => ({ id: s.id, name: s.name, thumb: s.thumbnail.toDataURL() })));
-  // A still picture of a window (used for slide thumbnails of live app windows).
-  // One file per window element, overwritten each time (so it never piles up).
   h('capture:snapshot', async (sourceId, elId) => {
     const list = await desktopCapturer.getSources({ types: ['window', 'screen'], thumbnailSize: { width: 1280, height: 720 }, fetchWindowIcons: false });
     const s = list.find(x => x.id === sourceId); if (!s || s.thumbnail.isEmpty()) return null;
@@ -561,12 +505,10 @@ function ipc() {
     fs.writeFileSync(store.p('media', name), s.thumbnail.toJPEG(85));
     return name;
   });
-  // The output window as a video source, so the live preview can show exactly what's on the screens.
   h('preview:frames', on => { pvFrames = !!on; if (!pvFrames) pvFrameImg = null; else if (previewWin && !previewWin.isDestroyed()) previewWin.webContents.invalidate(); return !!(previewWin && !previewWin.isDestroyed()); });
   h('output:preview', () => { syncPreview(); return !!(previewWin && !previewWin.isDestroyed()); });
   h('output:sourceId', () => (outputWin && !outputWin.isDestroyed() && outputWin.isVisible()) ? outputWin.getMediaSourceId() : null);
   h('displays', () => displays());
-  // While this PC drives another PC's screens, its own output window only opens if asked to ("also show here").
   const localOutputWanted = () => !(uo && uo.target) || !!store.settings.uoAlsoHere;
   h('output:open', () => { if (localOutputWanted()) createOutput(); return true; });
   h('output:close', () => { outputOff(); return true; });
@@ -574,18 +516,13 @@ function ipc() {
   h('live:set', payload => {
     liveState = { payload, at: Date.now() };
     if (uo && uo.target) uo.live(payload);
-    // This PC and a PC using its screens can both control them: the latest change shows, and the other PC's window follows along
     if (localOutputWanted()) { lastOut = payload; sendOut('live:set', payload); }
     if (uoController) remote.uoBroadcast('live', payload);
     remote.broadcast('live', payload);
-    // Remember what's live for crash recovery — written a moment later so clicking slides never waits on the disk.
     clearTimeout(sessionTimer);
     sessionTimer = setTimeout(() => store.saveSession({ live: payload, at: Date.now(), playlistId: payload && payload.playlistId, campus: payload && payload.campus }), 600);
     return true;
   });
-  // What was dropped: files as they are, folders with every file inside them (looked into a few levels deep).
-  // Only read here - files are copied in by the import, the originals are never moved, changed or linked.
-  // Files or a folder copied in File Explorer (Ctrl C there, Ctrl V here)
   h('clipboard:files', () => {
     const out = [];
     try {
@@ -599,7 +536,6 @@ function ipc() {
     } catch (e) {}
     return out;
   });
-  // Copying inside ClearStage: forget what was copied in File Explorer, so Ctrl V pastes ours
   h('clipboard:mark', () => { try { clipboard.writeText('ClearStage items'); } catch (e) {} return true; });
   h('paths:expand', async list => {
     const out = [], skip = /^(\.|~\$)|^(desktop\.ini|thumbs\.db)$/i;
@@ -607,10 +543,8 @@ function ipc() {
     for (const p of list || []) { let st; try { st = fs.statSync(p); } catch (e) { continue; } if (st.isDirectory()) { const files = []; walk(p, 0, files); out.push({ dir: true, path: p, name: path.basename(p), files }); } else out.push({ dir: false, path: p }); }
     return out;
   });
-  // Read a stored media file (e.g. to draw a song's waveform)
   h('media:read', async f => { try { return await fs.promises.readFile(store.p('media', path.basename(String(f)))); } catch (e) { return null; } });
   h('output:cmd', cmd => { if (uo && uo.target && cmd && cmd.action !== 'preload') uo.cmd(cmd); if (localOutputWanted()) sendOut('output:cmd', cmd); if (cmd && cmd.action !== 'preload') remote.broadcast('cmd', cmd); return true; });
-  // ---- Universal output ----
   h('uo:state', () => Object.assign({}, uo.state, { receiving: uoController }));
   h('uo:hello', t => uo.hello(t));
   h('uo:connect', async t => { const r = await uo.connect(t); store.saveSettings({ uoTarget: { url: t.url, pin: t.pin || '', name: r.name } }); closeOutputIfNotWanted(); syncPreview(); return r; });
@@ -626,7 +560,6 @@ function ipc() {
   h('remote:info', () => remote.info());
   h('remote:firewall', () => firewallCheck());
   h('remote:firewallFix', () => firewallFix());
-  // ---- Shared workspaces ----
   h('shared:status', () => { shared.publishStatus(); return shared.status; });
   h('shared:available', () => shared.available());
   h('shared:share', (campus, pin, base) => { const r = shared.share(campus, pin, base || null); shared.start(); return r; });
@@ -642,18 +575,15 @@ function ipc() {
     store.saveSettings({ shared: Object.assign({}, store.settings.shared, { root }) }); shared.start();
     return root;
   });
-  // ---- First-run setup ----
   h('setup:info', () => {
-    // Suggested Library backup folder: next to the shared folder, or in OneDrive (never next to the installer)
     const sh = (store.settings.shared || {}).root, base = Shared.cloudBases()[0];
-    const suggestedBackup = null;   // Library backups stay on each PC now
+    const suggestedBackup = null;
     return {
       suggestedBackup,
       hostname: require('os').hostname(), pcName: (store.settings.shared || {}).pcName || '', sharedRoot: (store.settings.shared || {}).root || null,
       backupDir: libBackup.root(), localBackups: ub.dir, displays: displays(), instance: INSTANCE
     };
   });
-  // Easy sharing: where could the shared folder go, is there one already, and how to share it
   h('shared:suggest', async () => {
     const found = await Shared.findRoots([]);
     return { bases: Shared.cloudBases(), found: found.map(f => Object.assign(f, Shared.kindOf(f.path), { team: (shared.team(f.path) || {}).name || null })), root: (store.settings.shared || {}).root || null };
@@ -666,7 +596,6 @@ function ipc() {
   h('shared:reveal', () => { const root = (store.settings.shared || {}).root; if (!root || !fs.existsSync(root)) return 'The shared folder can’t be found'; shell.showItemInFolder(root); return null; });
   h('shared:setRoot', p => { if (!p) { store.saveSettings({ shared: Object.assign({}, store.settings.shared, { root: null }) }); shared.start(); return null; } const root = Shared.resolveRoot(p); fs.mkdirSync(root, { recursive: true }); store.saveSettings({ shared: Object.assign({}, store.settings.shared, { root }) }); shared.start(); return root; });
   h('libbackup:setDir', p => { store.saveSettings({ libraryBackupDir: p || null }); if (p) { fs.mkdirSync(p, { recursive: true }); libBackup.run(true); } return libBackup.root(); });
-  // ---- App updates from GitHub ----
   h('update:check', () => checkUpdate());
   h('update:info', () => updateInfo || null);
   h('update:now', async () => {
@@ -683,19 +612,9 @@ function ipc() {
     w.removeMenu(); w.loadURL(url); return true;
   });
   h('spell:learn', w => { try { operatorWin.webContents.session.addWordToSpellCheckerDictionary(String(w)); return true; } catch (e) { return false; } });
-  h('runsheet:parse', async input => {
-    if (input && input.path) {
-      const p = input.path;
-      if (/\.docx$/i.test(p)) return T.parseRunSheet(T.parseDocx(fs.readFileSync(p)));
-      return T.parseRunSheet(fs.readFileSync(p, 'utf8'));
-    }
-    return T.parseRunSheet(String(input && input.text || ''));
-  });
   h('csv:parse', p => T.parseCsvList(fs.readFileSync(p, 'utf8')));
   h('song:parseText', text => importer.textToDoc(text, 'Song', store.loadAll().library, { scope: 'playlist' }, false));
   h('open:dataFolder', () => shell.openPath(store.dataDir));
-  // Where each workspace is saved: shared ones in their folder in the shared folder, the rest in this PC's data folder
-  // Move this PC's data folder: copy everything, check it, then switch. The old folder is kept.
   h('data:move', async dest => {
     if (!dest) return { error: 'No folder chosen' };
     const from = store.dataDir;
@@ -719,15 +638,12 @@ function ipc() {
     sendOp('data:reload', Object.assign(store.loadAll(), { mediaBase: mediaBase(), thumbsBase: thumbsBase() }));
     return { from, to };
   });
-  // Share with…: the invite link, and an email ready to send in the PC's mail app (Outlook)
   const inviteLink = ws => {
     const root = (store.settings.shared || {}).root; if (!root || !ws || !ws.id) return { error: 'Share the workspace first' };
     const d = { w: ws.id, n: String(ws.name || 'Workspace'), c: ws.color || null, f: shared.pcName(), r: root, h: require('os').homedir(), i: ws.invite || undefined, v: ws.role === 'view' ? 1 : undefined };
     return { url: INVITE_PAGE + '#d=' + Buffer.from(JSON.stringify(d)).toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') };
   };
   h('invite:taken', () => { pendingInvite = null; return true; });
-  // Write the invite email in Outlook (HTML, with a Join button). Uses classic Outlook through PowerShell;
-  // if that isn't there, falls back to a plain-text email in whatever mail app the PC uses.
   h('invite:email', async ({ to, ws, role }) => {
     let inv; try { inv = shared.addInvite(ws.id, to, role); } catch (e) { return { error: e.message }; }
     const mk = inviteLink(Object.assign({}, ws, { invite: inv.id, role: inv.role })); if (mk.error) return mk;
@@ -746,21 +662,16 @@ function ipc() {
     }
     return shell.openExternal('mailto:' + encodeURIComponent(to || '').replace(/%40/g, '@').replace(/%2C/gi, ',').replace(/%3B/gi, ';') + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(text)).then(() => ({ ok: true }), e => ({ error: e.message }));
   });
-  // Find the shared folder an invite points to on this PC. OneDrive paths differ between people,
-  // so try the same place under this user's folders, and under shortcuts made with "Add shortcut to My files".
   const resolveInvite = (inv, picked) => {
-    // The workspace's own folder (workspace.json with this id) in `d` or one of its sub-folders
     const isWs = d => { try { return JSON.parse(fs.readFileSync(path.join(d, 'workspace.json'), 'utf8')).id === inv.w; } catch (e) { return false; } };
     const inside = d => { if (isWs(d)) return d; try { for (const n of fs.readdirSync(d)) { const c = path.join(d, n); if (isWs(c)) return c; } } catch (e) {} return null; };
     const seen = new Set(), tryDir = d => { if (!d || seen.has(d)) return null; seen.add(d); return fs.existsSync(d) ? inside(d) : null; };
     if (picked) return { dir: tryDir(picked) };
-    // 1) the same place as on the PC that shared it, or the same path under this user's folders
     const home = require('os').homedir(), bases = [home];
     try { for (const n of fs.readdirSync(home)) { if (n.startsWith('.') || /^(AppData|Downloads|Music|Videos|Saved Games|Searches|Links|Contacts|Favorites)$/i.test(n)) continue; const b = path.join(home, n); bases.push(b); if (!/^OneDrive/i.test(n)) try { for (const m of fs.readdirSync(b)) bases.push(path.join(b, m)); } catch (e) {} } } catch (e) {}
     let found = tryDir(inv.r);
     const rel = inv.h && inv.r && isInside(inv.r, inv.h) ? path.relative(inv.h, inv.r).split(/[\\/]/) : null;
     if (!found && rel) for (const b of bases) { for (let i = 0; i < rel.length && !found; i++) found = tryDir(path.join(b, ...rel.slice(i))); if (found) break; }
-    // 2) a shortcut to just this workspace's folder ("Add shortcut to My files" in OneDrive), a couple of levels down
     if (!found) for (const b of bases.filter(x => /OneDrive/i.test(x))) {
       try { for (const n of fs.readdirSync(b)) { const c = path.join(b, n); if (isWs(c)) { found = c; break; } try { for (const m of fs.readdirSync(c)) if (isWs(path.join(c, m))) { found = path.join(c, m); break; } } catch (e) {} if (found) break; } } catch (e) {}
       if (found) break;
@@ -769,7 +680,6 @@ function ipc() {
   };
   h('invite:resolve', (inv, picked) => resolveInvite(inv, picked));
   h('invite:decline', inv => { try { const r = resolveInvite(inv); if (r.dir && inv.i) shared.decline(inv.w, inv.i, r.dir); } catch (e) { log('decline', e); } pendingInvite = null; return true; });
-  // Manage access: who can edit, who can only view, invites sent
   const tryIt = fn => { try { const r = fn(); shared.publishStatus(); return r === undefined ? { ok: true } : r; } catch (e) { return { error: e.message }; } };
   h('access:folder', id => { const d = shared.dirOf(id); if (!d) return { error: 'That shared workspace can’t be found' }; shell.showItemInFolder(d); return { dir: d, name: path.basename(d) }; });
   h('access:list', id => tryIt(() => shared.accessList(id) || { error: 'That workspace isn’t shared' }));
@@ -779,7 +689,6 @@ function ipc() {
   h('access:cancelInvite', (id, inv) => tryIt(() => shared.cancelInvite(id, inv)));
   h('shared:setTeam', (on, name) => { try { shared.setTeam(on, name); shared.start(); shared.publishStatus(); return { ok: true }; } catch (e) { return { error: e.message }; } });
   h('shared:autoAdd', on => { store.saveSettings({ shared: Object.assign({}, store.settings.shared, { autoAdd: !!on }) }); shared.start(); return true; });
-  // Where one workspace lives, and moving it
   h('ws:where', id => {
     const joined = shared.joined().includes(id), dir = joined ? shared.dirOf(id) : null, root = shared.root();
     return { shared: joined, dir, inRoot: !!(dir && root && path.resolve(path.dirname(dir)) === path.resolve(root)), root, team: (shared.team() || {}).name || null, dataDir: store.dataDir, role: joined ? shared.roleOf(id) : null };
@@ -793,12 +702,10 @@ function ipc() {
   h('bin:delete', id => store.binDelete(id));
   h('bin:empty', () => store.binEmpty());
   h('delete:playlistWithDocs', (id, docs) => { store.deletePlaylist(id, docs); kick(); });
-  // Clipboard: what is on it, and save a copied picture into the media store.
   h('clipboard:info', () => {
     const img = clipboard.readImage();
     return { text: clipboard.readText() || '', hasImage: !img.isEmpty() };
   });
-  // Pictures from the web (dragged out of a browser, or Copy image): saved to a temporary file, then imported like any other file
   let webSwept = false;
   const sweepWeb = () => { if (webSwept) return; webSwept = true; const t = path.join(store.dataDir, 'tmp'); try { for (const n of fs.readdirSync(t)) if (/^web-(\d+)-/.test(n) && Date.now() - +n.split('-')[1] > 86400e3) fs.rmSync(path.join(t, n), { recursive: true, force: true }); } catch (e) {} };
   const webDir = () => { sweepWeb(); const d = path.join(store.dataDir, 'tmp', 'web-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6)); fs.mkdirSync(d, { recursive: true }); return d; };
@@ -851,13 +758,11 @@ function ipc() {
   h('data:factoryReset', () => { fs.writeFileSync(RESET_MARKER(), JSON.stringify({ action: 'reset' })); closeOutput(); try { fs.unlinkSync(lockFile()); } catch (e) {} app.relaunch(); app.exit(0); });
   h('data:restoreReset', folder => { fs.writeFileSync(RESET_MARKER(), JSON.stringify({ action: 'restore', folder })); closeOutput(); try { fs.unlinkSync(lockFile()); } catch (e) {} app.relaunch(); app.exit(0); });
   h('open:userData', () => shell.openPath(app.getPath('userData')));
-  // User backups + share setup
   h('ub:list', () => ({ dir: ub.dir, list: ub.list() }));
   h('ub:make', label => ub.make(label || 'manual'));
   h('ub:delete', name => ub.remove(name));
   h('ub:open', () => shell.openPath(ub.dir));
   h('ub:chooseDir', async () => { const r = await dialog.showOpenDialog(operatorWin, { title: 'Choose where backups are kept', properties: ['openDirectory', 'createDirectory'] }); const f = r.filePaths[0]; if (!f) return null; store.saveSettings({ backupDir: f }); return ub.dir; });
-  // Library backups kept off this PC (in the shared ClearStage folder)
   h('libbackup:list', () => Object.assign(libBackup.status(), { list: libBackup.list() }));
   h('libbackup:now', () => libBackup.run(true));
   h('libbackup:open', () => { const d = libBackup.dir(); if (!d) return false; fs.mkdirSync(d, { recursive: true }); return shell.openPath(d); });
@@ -878,10 +783,7 @@ function ipc() {
   h('ui:zoom', f => { const z = Math.max(0.6, Math.min(1.6, +f || 1)); if (operatorWin) operatorWin.webContents.setZoomFactor(z); return z; });
   h('log:renderer', msg => { log('renderer', String(msg).slice(0, 2000)); return true; });
 
-  // Output window -> operator (playback times, wheel results etc.)
   ipcMain.on('output:requestClose', () => { outputOff(); sendOp('output:state', { open: false }); });
-  // Taps on a game's keys on a touch-screen output. Only key presses are accepted; focus goes straight
-  // back to the control window so the PC keyboard and clickers keep working.
   ipcMain.on('output:gameInput', (e, d) => {
     if (!d || d.op !== 'key' || !d.args || typeof d.args.k !== 'string' || d.args.k.length > 8) return;
     sendOp('output:gameInput', { elId: String(d.elId), op: 'key', args: { k: d.args.k } });
@@ -896,8 +798,6 @@ function ipc() {
   });
 }
 
-// ---------- Factory reset / undo (done at start-up, before any file is open) ----------
-// Nothing is ever deleted: the old data and settings are moved into a "Before reset …" folder.
 const RESET_MARKER = () => path.join(app.getPath('userData'), 'reset-pending.json');
 function stampNow() { const d = new Date(); const z = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}`; }
 function moveIfThere(from, to) { if (fs.existsSync(from)) { fs.mkdirSync(path.dirname(to), { recursive: true }); fs.renameSync(from, to); return true; } return false; }
@@ -925,12 +825,6 @@ function handlePendingReset() {
   } catch (e) { log('reset failed', e); }
 }
 
-// ---------- The built-in Backgrounds folder in the Library ----------
-// Each bundled background becomes a normal Library item (rename it, delete it, edit it - it's yours).
-// Every background is added once only (remembered in library.bgSeeded), so deleting one keeps it gone,
-// and backgrounds added in a later version show up after updating. Fixed ids keep PCs from making copies.
-// New backgrounds (first run, or an update that ships more) need the folder; if it was deleted, it's made again.
-// The backgrounds that ship with ClearStage live in their own folder, BACKGROUNDS › STOCK.
 function ensureBgFolder() {
   const lib = store.loadAll().library;
   lib.folders = lib.folders || [];
@@ -939,12 +833,11 @@ function ensureBgFolder() {
   const stock = lib.folders.find(f => f.id === BG_STOCK);
   if (!stock) { const i = lib.folders.findIndex(f => f.id === BG_FOLDER); lib.folders.splice(i + 1, 0, { id: BG_STOCK, name: BG_STOCK_NAME, builtin: true, parentId: BG_FOLDER }); changed = true; }
   else if (stock.parentId !== BG_FOLDER && lib.folders.some(f => f.id === BG_FOLDER)) { stock.parentId = BG_FOLDER; changed = true; }
-  if (stock && stock.name === 'Stock') { stock.name = BG_STOCK_NAME; changed = true; }   // was 'Stock' in 0.36
+  if (stock && stock.name === 'Stock') { stock.name = BG_STOCK_NAME; changed = true; }
   for (const [id, name] of [[BG_PHOTOS, 'PHOTOS'], [BG_VIDEOS, 'VIDEOS']]) {
     if (!lib.folders.some(f => f.id === id)) { const at = lib.folders.findIndex(f => f.id === BG_STOCK); lib.folders.splice(at + 1, 0, { id, name, builtin: true, parentId: BG_STOCK }); changed = true; }
   }
   if (changed) store.saveLibrary(lib);
-  // Once: stock backgrounds added by older versions move from BACKGROUNDS into BACKGROUNDS › STOCK › PHOTOS or VIDEOS
   if (!lib.bgStockSplit) {
     for (const f of fs.readdirSync(store.p('docs')).filter(n => n.startsWith('bg-') && n.endsWith('.json'))) {
       const d = require('./store').readJSON(store.p('docs', f), null);
@@ -953,7 +846,6 @@ function ensureBgFolder() {
     const cur = store.loadAll().library; cur.bgStockMoved = true; cur.bgStockSplit = true; store.saveLibrary(cur);
   }
 }
-// Stock backgrounds: from this install, or downloaded again from GitHub if the install is missing them.
 const STOCK_URL = 'https://raw.githubusercontent.com/JemIsaac/ClearStage/main/app/assets/backgrounds/';
 async function stockFile(rel) {
   const local = path.join(APP_DIR, 'assets', 'backgrounds', rel);
@@ -966,8 +858,6 @@ async function stockFile(rel) {
   fs.writeFileSync(cached + '.part', Buffer.from(await res.arrayBuffer())); fs.renameSync(cached + '.part', cached);
   return cached;
 }
-// Settings → Backups & data → Refresh stock backgrounds: put back any that were deleted, and fetch any
-// missing video or picture files again. Your own backgrounds and any you renamed or moved are left alone.
 async function refreshStock(onProgress) {
   const bgDir = path.join(APP_DIR, 'assets', 'backgrounds');
   let man = null;
@@ -991,7 +881,7 @@ async function refreshStock(onProgress) {
       if (it.kind === 'video' && it.thumb) { try { fs.copyFileSync(await stockFile(it.thumb), store.p('thumbs', id + '.jpg')); thumb = id + '.jpg'; } catch (e) {} }
       const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: stockFolderFor(it.kind), scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
       d.id = id; d.builtinBg = it.id; if (thumb) d.thumb = thumb;
-      d.created = d.modified = Date.now();   // newer than the deletion, so sharing brings it back everywhere too
+      d.created = d.modified = Date.now();
       writeAtomicStore(docFile, JSON.stringify(d)); added++;
     } catch (e) { log('stock background', it.id, e); }
   }
@@ -1016,16 +906,14 @@ async function seedBackgrounds() {
         if (it.kind === 'video' && it.thumb) { try { fs.copyFileSync(path.join(bgDir, it.thumb), store.p('thumbs', id + '.jpg')); thumb = id + '.jpg'; } catch (e) {} }
         const d = M.newMediaDoc(file, it.title, it.kind, { scope: 'library', folderId: stockFolderFor(it.kind), scale: 'fill', loop: it.kind === 'video', end: it.kind === 'video' ? 'loop' : 'stop', volume: it.kind === 'video' ? 0 : 1, duration: it.seconds || 0 });
         d.id = id; d.builtinBg = it.id; if (thumb) d.thumb = thumb;
-        d.created = d.modified = 1;      // older than any real edit, so a change or delete on another PC always wins
+        d.created = d.modified = 1;
         writeAtomicStore(docFile, JSON.stringify(d));
       }
       done.add(it.id);
     }
-    { const cur = store.loadAll().library; cur.bgSeeded = [...done]; store.saveLibrary(cur); }   // fresh copy: keeps the folder just made
+    { const cur = store.loadAll().library; cur.bgSeeded = [...done]; store.saveLibrary(cur); }
     log('backgrounds: added ' + todo.length + ' to the Library');
   } catch (e) { log('backgrounds seed', e); } })();
-  // Anything extra put in assets\backgrounds (not in the manifest) is added once too, with fixed ids
-  // so every PC that installs from the same folder ends up with the same items (no duplicates when shared).
   try {
     const bgDir = path.join(APP_DIR, 'assets', 'backgrounds');
     let man = { items: [] }; try { man = JSON.parse(fs.readFileSync(path.join(bgDir, 'manifest.json'), 'utf8')); } catch (e) {}
@@ -1055,7 +943,6 @@ async function seedBackgrounds() {
   } catch (e) { log('backgrounds seed', e); }
 }
 
-// ---------- App lifecycle ----------
 app.whenReady().then(async () => {
   try { if (app.isPackaged || /Programs[\\/]ClearStage/i.test(process.cwd())) process.chdir(app.getPath('userData')); } catch (e) {}
   Menu.setApplicationMenu(null);
@@ -1067,10 +954,11 @@ app.whenReady().then(async () => {
   remote = new RemoteServer({
     appDir: APP_DIR,
     getMediaDir: () => store.dataDir,
+    onClients: n => sendOp('remote:clients', n),
     getState: () => Object.assign({}, remoteSnapshot, { live: liveState.payload, output: lastOutputStatus }),
     getStatus: () => lastOutputStatus || {},
     getPin: () => (store.settings.remote || {}).pin || '',
-    getName: () => shared.pcName(),
+    getName: () => shared ? shared.pcName() : '',
     onCommand: cmd => { sendOp('remote:cmd', cmd); return { ok: true }; },
     getPhoneEnabled: () => !!(store.settings.remote || {}).enabled,
     getUO: () => ({ allow: !!(store.settings.uo || {}).allow, pin: (store.settings.uo || {}).pin || '', name: shared ? shared.pcName() : '', version: app.getVersion() }),
@@ -1078,7 +966,6 @@ app.whenReady().then(async () => {
   });
   uo = new UniversalOutput({
     store, log, version: app.getVersion(),
-    // Showing on both PCs: the controls follow this PC's own output only (two players' times would fight)
     onStatus: st => { if (store.settings.uoAlsoHere && outputWin && !outputWin.isDestroyed()) return; sendOp('output:status', st); },
     onLive: payload => sendOp('uo:mirror', payload),
     onState: st => sendOp('uo:state', Object.assign({}, st, { receiving: uoController })),
@@ -1086,7 +973,6 @@ app.whenReady().then(async () => {
   });
   setInterval(publishScreen, 60 * 1000); setTimeout(publishScreen, 5000);
   if (store.settings.uoTarget && store.settings.uoTarget.url) setTimeout(() => uo.connect(store.settings.uoTarget).catch(e => { log('universal output reconnect', e.message); uo.state = { connected: false, problem: e.message, name: store.settings.uoTarget.name, url: store.settings.uoTarget.url }; uo.target = Object.assign({}, store.settings.uoTarget); uo.lost(e.message); }), 1500);
-  // Whenever settings change in here (shared folder, PC name, backups…), the window gets the same copy
   { const orig = store.saveSettings.bind(store); store.saveSettings = patch => { const r = orig(patch); try { sendOp('settings:changed', store.settings); } catch (e) {} return r; }; }
   shared = new Shared({ store, log, version: app.getVersion(), onApply: patch => { sendOp('shared:apply', patch); if (mirror) mirror.kick(); }, onStatus: st => sendOp('shared:status', st), onRemoved: w => sendOp('shared:removed', w) });
   mirror = new LibraryMirror({
@@ -1098,8 +984,6 @@ app.whenReady().then(async () => {
     onProgress: ev => sendOp('import:progress', Object.assign({ job: 'libfolder', label: 'Adding from the Library folder' }, ev)),
     trash: p => shell.trashItem(p)
   });
-  // Library backups used to go in the shared folder (or next to the installer). Each PC now keeps its
-  // own with its other ClearStage data: bring this PC's backups home and tidy them out of the shared folder.
   {
     const old = store.settings.libraryBackupDir;
     if (old && /Library backups$/i.test(old) && !isInside(old, store.userDataDir)) {
@@ -1114,45 +998,35 @@ app.whenReady().then(async () => {
     }
   }
   libBackup = new LibraryBackup({ store, log });
-  // The old folder sync (one folder for everything) is replaced by shared workspaces.
   if ((store.settings.sync || {}).enabled) store.saveSettings({ sync: Object.assign({}, store.settings.sync, { enabled: false, retired: true }) });
-  // A brand-new install starts completely fresh: nothing points at anyone's folders until the
-  // first-run setup (or Settings) chooses them.
   if (store.fresh) store.saveSettings({ freshInstall: true, setupNeeded: true });
-  // The test copy shows up as "<PC name> (Test)" to other PCs, so the two copies can be told apart
   if (INSTANCE && !store.settings.instanceSetup) store.saveSettings({ instanceSetup: true, remote: Object.assign({}, store.settings.remote, { port: INSTANCE.remotePort || 8766 }) });
   if (INSTANCE && !(store.settings.shared || {}).pcName) store.saveSettings({ shared: Object.assign({}, store.settings.shared, { pcName: require('os').hostname() + ' (' + INSTANCE.name.replace(/^ClearStage\s*/, '') + ')' }) });
   if (fs.existsSync(lockFile())) { recovered = store.loadSession(); log('recovering after unclean exit'); }
   fs.writeFileSync(lockFile(), String(Date.now()));
 
-  // Webcams / capture: allow media permissions for our own windows.
   session.defaultSession.setPermissionRequestHandler((wc, perm, cb) => cb(['media', 'display-capture', 'fullscreen', 'clipboard-sanitized-write', 'local-fonts'].includes(perm)));
   session.defaultSession.setPermissionCheckHandler((wc, perm) => ['media', 'local-fonts', 'clipboard-sanitized-write', 'fullscreen'].includes(perm));
   powerSaveBlocker.start('prevent-display-sleep');
 
-  // Keep a daily backup of all content and clear out recycle-bin items older than 30 days.
   try { store.backup(); store.binEmpty(30); } catch (e) { log('backup', e); }
-  // Full user backup when something changed since the last one, then every 30 minutes while open.
   setTimeout(() => { try { ub.make('auto'); } catch (e) { log('user backup', e); } }, 8000);
   setInterval(() => { try { ub.make('auto'); } catch (e) { log('user backup', e); } }, 30 * 60 * 1000);
-  // Library backup off this PC: a minute after opening, then every 30 minutes (only when something changed)
   setTimeout(() => libBackup.run(), 60 * 1000);
   setInterval(() => libBackup.run(), 30 * 60 * 1000);
   try { ensureBgFolder(); } catch (e) { log('backgrounds folder', e); }
   await seedBackgrounds();
   ipc();
   createOperator();
-  // The output window opens only once a workspace is chosen (see Home.enter), so the screens stay dark at start-up.
   await startRemote();
   shared.start();
   mirror.start();
-  setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 20 * 60 * 1000);   // GitHub: at start-up, then every 20 minutes (so closing installs the newest)
+  setTimeout(checkUpdate, 5000); setInterval(checkUpdate, 20 * 60 * 1000);
   const onDisplays = () => { sendOp('displays', displays()); if (outputWin) { closeOutput(); createOutput(); } };
   screen.on('display-added', onDisplays);
   screen.on('display-removed', onDisplays);
 });
 app.on('second-instance', (e, argv) => { const inv = parseInvite(argv); if (inv) sendOp('invite', inv); if (operatorWin) { if (operatorWin.isMinimized()) operatorWin.restore(); operatorWin.focus(); } });
 app.on('before-quit', () => {
-  // A downloaded update installs quietly as ClearStage closes (unless turned off in Settings)
   try { if (!forceClose && updateInfo && updateInfo.ready && !updateInfo.started && store && store.settings.autoUpdate !== false) runInstaller(true); } catch (e) { log('update on close', e); } try { remote.uoBroadcast('bye', { reason: 'closed' }); if (uo && uo.target) uo.disconnect(); } catch (e) {} try { if (ub) ub.make('auto'); } catch (e) { log('user backup', e); } try { fs.unlinkSync(lockFile()); } catch (e) {} if (remote) remote.stop(); if (shared) shared.stop(); if (mirror) mirror.stop(); if (updateInfo && updateInfo.available && !updateInfo.started && (store.settings.autoUpdate !== false)) runInstaller(true); });
 app.on('window-all-closed', () => app.quit());

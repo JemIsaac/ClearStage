@@ -1,8 +1,6 @@
-// Minimal ZIP reader (enough for .pptx/.docx) using Node's built-in zlib.
 const zlib = require('zlib');
 
 function readZip(buf) {
-  // Find End Of Central Directory record.
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
     if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }

@@ -1,24 +1,14 @@
-// Bible text providers.
-//  KJV  - public domain, downloaded once and kept on the PC (works offline afterwards).
-//  ESV  - Crossway's free non-commercial API (needs a free key from api.esv.org).
-//  NIV / NKJV / others - API.Bible (needs a free key from scripture.api.bible and the
-//         translation's Bible ID). Passages are cached so a reading works offline once fetched.
-//  BSB, WEB and 1000+ more - the Free Use Bible API (bible.helloao.org): openly licensed and
-//         public-domain translations, no key needed. The NIV isn't one of them (it's copyrighted).
 const fs = require('fs');
 const path = require('path');
 const https = require('https');
 const R = require('../shared/bibleref');
 
 const FREE_API = 'https://bible.helloao.org';
-const FREE_BUILTIN = { BSB: { id: 'BSB', name: 'Berean Standard Bible' } };   // modern and easy to read, public domain
+const FREE_BUILTIN = { BSB: { id: 'BSB', name: 'Berean Standard Bible' } };
 const KJV_URLS = [
   'https://raw.githubusercontent.com/thiagobodruk/bible/master/json/en_kjv.json'
 ];
 
-// Web requests go through Chromium's network stack when running in Electron, so they use the
-// Windows certificate store and proxy settings - school firewalls that inspect HTTPS re-sign
-// traffic with their own certificate, which Node's own https rejects ("unable to get local issuer certificate").
 let enet = null; try { enet = require('electron').net; } catch (e) {}
 async function get(url, headers = {}) {
   if (!enet || !enet.fetch) return nodeGet(url, headers);
@@ -48,7 +38,6 @@ function nodeGet(url, headers = {}) {
   });
 }
 
-// API.Bible moved to rest.api.bible in 2026; keys made on the old portal still work on the old address.
 const API_BASES = ['https://rest.api.bible', 'https://api.scripture.api.bible'];
 
 class Bible {
@@ -72,9 +61,7 @@ class Bible {
     for (const [code, t] of Object.entries(this.freeIds())) if (!list.some(l => l.id === code)) list.push({ id: code, name: t.name + ' (free, no key)', ready: true });
     return list;
   }
-  // Free translations in use: BSB built in, plus any picked in Settings
   freeIds() { return Object.assign({}, FREE_BUILTIN, ((this.getSettings().bible || {}).freeIds) || {}); }
-  // Everything the Free Use Bible API offers in English
   async freeList() {
     const body = JSON.parse(await get(FREE_API + '/api/available_translations.json'));
     return (body.translations || []).filter(t => /^(en|eng)$/i.test(t.language || '') || /^eng/i.test(t.id || ''))
@@ -97,7 +84,6 @@ class Bible {
     const out = [];
     const lastCh = ref.endChapter || ref.chapter;
     for (let ch = ref.chapter; ch <= lastCh; ch++) {
-      // The chapter address comes from the book list, so it works whether the API names books by id or by name
       const tries = [];
       if (book.firstChapterApiLink) tries.push(FREE_API + String(book.firstChapterApiLink).replace(/\/\d+\.json$/, '/' + ch + '.json'));
       tries.push(FREE_API + '/api/' + encodeURIComponent(t.id) + '/' + ref.code + '/' + ch + '.json');
@@ -144,7 +130,6 @@ class Bible {
     const tr = translation || (this.getSettings().bible || {}).translation || 'KJV';
     const key = tr + '|' + R.label(ref);
     if (this.cache[key]) return this.cache[key];
-    // Already have every verse this asks for from earlier lookups (e.g. James 2 then James 2:1-5)? No new call.
     const saved = tr !== 'KJV' && this.fromSaved(tr, ref);
     if (saved) return { reference: R.label(ref), translation: tr, verses: saved };
     const fetch = r => tr === 'KJV' ? this.fromKjv(r)
@@ -156,14 +141,11 @@ class Bible {
       if (!verses.length) throw new Error('No verses found for ' + R.label(ref) + '.');
       return { reference: R.label(ref), translation: tr, verses };
     }
-    // Ask for whole chapters, even for a verse or two: the same one call, and the rest of the chapter
-    // is saved for next time. Only the verses asked for are shown.
-    // Only the chapters not already saved in full
     const book = ((this.cache.__v || {})[tr] || {})[ref.code] || {};
     const missing = this.spans(ref).map(sp => sp.ch).filter(ch => !(book[ch] && book[ch].have.some(r => r[0] <= 1 && r[1] >= 999)));
     const whole = missing.length ? Object.assign({}, ref, { chapter: missing[0], endChapter: missing[missing.length - 1], verse: null, endVerse: null }) : null;
     let got = null;
-    if (whole && (ref.verse || missing.length < this.spans(ref).length)) { try { const v = await fetch(whole); if (v.length) { this.remember(tr, whole, v); got = this.fromSaved(tr, ref); } } catch (e) { /* fall back to just the verses asked for */ } }
+    if (whole && (ref.verse || missing.length < this.spans(ref).length)) { try { const v = await fetch(whole); if (v.length) { this.remember(tr, whole, v); got = this.fromSaved(tr, ref); } } catch (e) {  } }
     if (!got) {
       const v = await fetch(ref);
       if (!v.length) throw new Error('No verses found for ' + R.label(ref) + '.');
@@ -173,9 +155,6 @@ class Bible {
     return { reference: R.label(ref), translation: tr, verses: got };
   }
 
-  // ---- Saved verses: every passage looked up is kept verse by verse, so later lookups that fall
-  // inside it (or across several earlier ones) are answered without asking the Bible service again.
-  // this.cache.__v[translation][BOOK][chapter] = { v: { verse: text }, have: [[from, to], ...] }  (to 999 = end of chapter)
   spans(ref) {
     const out = [], last = ref.endChapter || ref.chapter;
     for (let ch = ref.chapter; ch <= last; ch++) out.push({ ch, from: ch === ref.chapter ? (ref.verse || 1) : 1, to: ch === last && ref.endVerse ? ref.endVerse : 999 });
@@ -204,7 +183,6 @@ class Bible {
     }
     return out.length ? out : null;
   }
-  // Passages saved the old way (one entry per reference) become saved verses too
   migrateCache() {
     let n = 0;
     for (const k of Object.keys(this.cache)) {
@@ -237,20 +215,18 @@ class Bible {
     return splitNumbered((body.passages || []).join(' '), ref);
   }
 
-  // Ask API.Bible, trying the new address first and the old one if the key isn't recognised there
   async apiGet(pathAndQuery, key) {
     const bases = this.apiBase ? [this.apiBase].concat(API_BASES.filter(b => b !== this.apiBase)) : API_BASES;
     const isAuth = e => !!e && /\b40[13]\b/.test(e.message);
     let lastErr;
     for (const base of bases) {
       try { const body = await get(base + pathAndQuery, { 'api-key': key, 'Content-Type': 'text/plain' }); this.apiBase = base; return body; }
-      catch (e) { if (!isAuth(lastErr)) lastErr = e; }   // a 'key not accepted' answer says more than a network error
+      catch (e) { if (!isAuth(lastErr)) lastErr = e; }
     }
     if (isAuth(lastErr)) throw new Error('API.Bible didn’t accept that key. Check you copied all of it, and that your app on api.bible is active.');
     throw lastErr;
   }
 
-  // Which Bibles an API.Bible key can use (so nobody has to hunt for Bible IDs)
   async listApiBibles(key) {
     key = String(key || (this.getSettings().bible || {}).apiBibleKey || '').trim();
     if (!key) throw new Error('Paste your API.Bible key first.');
@@ -271,7 +247,6 @@ class Bible {
   }
 }
 
-// "[16] For God so loved ... [17] For God sent ..." -> verses
 function splitNumbered(text, ref) {
   const out = [];
   const parts = String(text).replace(/\s+/g, ' ').split(/\[(\d+)(?::(\d+))?\]/);

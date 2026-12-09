@@ -1,8 +1,11 @@
-// Keeps the phone / iPad remote in step with the operator, and runs its commands.
 (function () {
   const RB = window.RemoteBridge = {};
 
-  RB.push = UI.debounce(() => {
+  RB.clients = 0; let stale = true;
+  bp.on('remote:clients', n => { const was = RB.clients; RB.clients = n; if (n > was && stale) send(); });
+  RB.push = () => { stale = true; if (RB.clients) send(); };
+  const send = UI.debounce(() => {
+    stale = false;
     const pl = S.playlist();
     const docs = {};
     if (pl) for (const e of pl.entries) if (e.type === 'doc' && S.docs[e.docId]) docs[e.docId] = S.docs[e.docId];
@@ -23,12 +26,11 @@
     }).catch(() => {});
   }, 120);
 
-  // Phone commands run one at a time and never open anything on the PC (see UI.quietly).
   let queue = Promise.resolve(), switching = false;
   const ALLOWED = new Set(['next', 'prev', 'goto', 'clear', 'logo', 'black', 'test', 'media', 'audio', 'spin', 'wheelReset', 'restartTimer', 'select', 'playlist', 'add', 'addLive', 'bible', 'text', 'editText', 'game', 'plugin', 'campus']);
   RB.handle = cmd => {
     if (!cmd || !ALLOWED.has(cmd.action)) return;
-    if (cmd.action === 'campus' && switching) return; // already switching: ignore repeat taps
+    if (cmd.action === 'campus' && switching) return;
     if (cmd.action === 'campus') switching = true;
     queue = queue.then(() => UI.quietly(() => run(cmd))).catch(e => console.warn('remote', e)).finally(() => { if (cmd.action === 'campus') switching = false; });
     return queue;
@@ -74,7 +76,6 @@
     }
     RB.push();
   }
-  // Numbers a phone may send with play/pause commands: jump to a time, skip, fade length
   function tpArgs(c) { const o = {}; for (const k of ['t', 'by', 'seconds']) if (typeof c[k] === 'number' && isFinite(c[k])) o[k] = Math.max(-3600, Math.min(86400, c[k])); return o; }
   const $app = () => document.getElementById('app');
   S.on('playlist', RB.push); S.on('grid', RB.push); S.on('campus', RB.push);

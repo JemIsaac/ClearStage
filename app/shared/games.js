@@ -1,12 +1,8 @@
-// Game & classroom plugins. Each one is a single slide element (kind 'game').
-// The operator decides every result (so the live preview, the output and any second PC agree) and
-// sends it to the output, which animates it. Animations only move/rotate/fade things (GPU friendly),
-// sounds only play on the output, and everything respects Reduce motion.
 (function (root) {
   const G = {};
-  G.reduced = false;   // Settings → Reduce motion (set by the output)
-  G.isOutput = false;  // true only in the output window (sounds play there)
-  G.celebrate = null;  // output sets this to its full-screen confetti
+  G.reduced = false;
+  G.isOutput = false;
+  G.celebrate = null;
   const rnd = n => Math.floor(Math.random() * n);
   const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -16,12 +12,10 @@
   const reduced = el => G.reduced || !!(el && el.reducedMotion);
   const isLive = opts => !!(opts && opts.live);
   const animOK = (el, opts) => isLive(opts) && !reduced(el);
-  // One look for every counter: −10 −5 −1 [value] +1 +5 +10. `set` lets the operator click the value and type an exact number.
   const steps = (op, args, key, list) => list.map(n => ({ label: (n > 0 ? '+' : '−') + Math.abs(n), op, args: Object.assign({}, args, { [key]: n }), primary: n === 1 }));
   const STEPS = [-5, -1, 1, 5], STEPS10 = [-10, -5, -1, 1, 5, 10];
   const splitPair = s => String(s || '').split('|').map(x => x.trim());
 
-  // ---------- small helpers ----------
   function mk(tag, style, parent, text) {
     const e = document.createElement(tag);
     if (style) e.style.cssText = style;
@@ -30,13 +24,11 @@
     return e;
   }
   function hex(c) { let m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c || ''); if (!m) return [61, 123, 253]; let s = m[1]; if (s.length === 3) s = s.replace(/./g, x => x + x); const n = parseInt(s, 16); return [n >> 16, (n >> 8) & 255, n & 255]; }
-  // k > 0 lightens, k < 0 darkens
   const shade = (c, k) => 'rgb(' + hex(c).map(v => Math.round(k >= 0 ? v + (255 - v) * k : v * (1 + k))).join(',') + ')';
   const alpha = (c, a) => 'rgba(' + hex(c).join(',') + ',' + a + ')';
   const glass = r => `background:linear-gradient(180deg,rgba(255,255,255,.15),rgba(255,255,255,.05));border:1px solid rgba(255,255,255,.16);border-radius:${px(r)};box-shadow:0 30px 80px rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.18)`;
   const title = (box, el, size) => el.title ? mk('div', `font:800 ${px(el.h * (size || 0.072))} ${FONT};letter-spacing:.01em;text-align:center;max-width:90%;margin-bottom:${px(el.h * 0.035)};text-shadow:0 6px 30px rgba(0,0,0,.45)`, box, el.title) : null;
   const ease = { out3: k => 1 - Math.pow(1 - k, 3), out4: k => 1 - Math.pow(1 - k, 4), out5: k => 1 - Math.pow(1 - k, 5), inOut: k => k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2 };
-  // requestAnimationFrame tween; returns a cancel function
   function tween(dur, fn, done, e) {
     const t0 = performance.now(); let id = 0, stop = false; const f = e || ease.out3;
     const step = now => { if (stop) return; const k = Math.min(1, (now - t0) / dur); fn(f(k), k); if (k < 1) id = requestAnimationFrame(step); else if (done) done(); };
@@ -55,7 +47,6 @@
     check: '<path d="M5 12.5l4.2 4.2L19 7" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>'
   };
 
-  // ---------- sounds (output only; tiny synthesised effects, no files) ----------
   let AC = null;
   G.sfx = (name, el) => {
     if (!G.isOutput || (el && el.sound === false)) return;
@@ -89,7 +80,6 @@
     }
   };
 
-  // ---------- soft moving colour glow behind every game ----------
   function backdrop(box, el, opts, cols) {
     if (el.backdrop === false) return;
     const b = mk('div', 'position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0', box);
@@ -100,14 +90,12 @@
     mk('div', 'position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 50%,rgba(0,0,0,.42) 100%)', b);
   }
 
-  // The Background layer (element kind 'backdrop'): a colour plus, optionally, the same moving glow.
   G.drawBackdrop = (box, el, opts) => {
     box.style.overflow = 'hidden';
-    box.style.background = el.fill || 'transparent'; // no colour = just the glow, over the slide background
+    box.style.background = el.fill || 'transparent';
     if (el.glow) backdrop(box, Object.assign({}, el, { backdrop: true }), opts || {}, el.colors && el.colors.length ? el.colors : null);
   };
 
-  // ---------- slot-machine reel (random number, random letter) ----------
   function reel(parent, symbols, fs, w, reps) {
     reps = reps || 4;
     const cellH = fs * 1.2, N = symbols.length, off = cellH * 0.3;
@@ -131,11 +119,6 @@
     };
   }
 
-  // =====================================================================
-  // GAMES
-  // =====================================================================
-
-  // ---------------- Scoreboard ----------------
   const scoreboard = {
     name: 'Scoreboard', icon: 'trophy', cat: 'Games', bg: '#0b1f3a', setupFirst: true, accent: ['#3d7bfd', '#e0457b', '#f5a623'],
     desc: 'Team scores you change from the control screen, with the leader lifted and crowned — house points, quizzes, carnivals.',
@@ -184,7 +167,6 @@
     }
   };
 
-  // ---------------- Dice (real 3D cubes) ----------------
   const PIPS = { 1: [[50, 50]], 2: [[28, 28], [72, 72]], 3: [[27, 27], [50, 50], [73, 73]], 4: [[28, 28], [72, 28], [28, 72], [72, 72]], 5: [[27, 27], [73, 27], [50, 50], [27, 73], [73, 73]], 6: [[28, 24], [72, 24], [28, 50], [72, 50], [28, 76], [72, 76]] };
   const pipSvg = v => svg(PIPS[v].map(([x, y]) => `<circle cx="${x}" cy="${y + 1.2}" r="9.5" fill="rgba(255,255,255,.7)"/><circle cx="${x}" cy="${y}" r="9.5" fill="#1a2133"/>`).join(''), '0 0 100 100');
   const FACE_T = { 1: 'rotateY(0deg)', 6: 'rotateY(180deg)', 2: 'rotateY(90deg)', 5: 'rotateY(-90deg)', 3: 'rotateX(90deg)', 4: 'rotateX(-90deg)' };
@@ -213,7 +195,7 @@
           face.innerHTML = pipSvg(f);
         }
         const [ax, ay] = SHOW[v];
-        const d = { cube, hop, shadow, ax: ax - 18, ay: ay + 22 }; // a slight tilt so it reads as a cube
+        const d = { cube, hop, shadow, ax: ax - 18, ay: ay + 22 };
         cube.style.transform = `rotateX(${d.ax}deg) rotateY(${d.ay}deg)`;
         if (animOK(el, opts) && !opts.again) enter(cell, i, 'translateY(-60px) scale(.8)');
         return d;
@@ -247,7 +229,6 @@
     }
   };
 
-  // ---------------- Coin flip ----------------
   const coin = {
     name: 'Coin flip', icon: 'coin', cat: 'Games', bg: '#1d2440', accent: ['#f5a623', '#e0a92a', '#3d7bfd'],
     desc: 'Toss a thick golden 3D coin that spins in the air and lands. Rename the sides to anything you like.',
@@ -290,7 +271,6 @@
     }
   };
 
-  // ---------------- Random number (slot reels) ----------------
   const DIGITS = '0123456789'.split('');
   const number = {
     name: 'Random number', icon: 'hash', cat: 'Games', bg: '#1b1033', accent: ['#9b5de5', '#3d7bfd', '#e0457b'],
@@ -339,7 +319,6 @@
     }
   };
 
-  // ---------------- Random letter ----------------
   const ALPHA = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
   const letter = {
     name: 'Random letter', icon: 'letter', cat: 'Games', bg: '#14213d', accent: ['#f5a623', '#3d7bfd', '#20b2aa'],
@@ -377,7 +356,6 @@
     }
   };
 
-  // ---------------- Quiz ----------------
   const LETTERS = 'ABCD';
   const QCOL = ['#e0457b', '#3d7bfd', '#f5a623', '#1d8a4f'];
   const quiz = {
@@ -440,7 +418,6 @@
     }
   };
 
-  // ---------------- Team maker ----------------
   const teams = {
     name: 'Team maker', icon: 'users', cat: 'Classroom', bg: '#0b1f3a', setupFirst: true, accent: ['#3d7bfd', '#1d8a4f', '#e0457b'],
     desc: 'Shuffle a class list into random teams and deal the names onto the screen like cards.',
@@ -483,7 +460,6 @@
     }
   };
 
-  // ---------------- Bingo caller ----------------
   const BINGO_COL = ['#3d7bfd', '#e0457b', '#1d8a4f', '#f5a623', '#9b5de5', '#20b2aa', '#c4322b', '#ff7a45', '#4fc3f7', '#8bc34a'];
   const bingoGroup = (n, max) => max === 75 ? Math.floor((n - 1) / 15) : Math.floor((n - 1) / 10);
   const bingo = {
@@ -542,7 +518,6 @@
     }
   };
 
-  // ---------------- Noise meter ----------------
   const noise = {
     name: 'Noise meter', icon: 'mic', cat: 'Classroom', bg: '#140d26', accent: ['#1d8a4f', '#f5a623', '#e0457b'],
     desc: '“Who can cheer the loudest?” Uses the PC’s microphone to show how loud the room is, with a high-score marker.',
@@ -601,7 +576,6 @@
     }
   };
 
-  // ---------------- Word scramble ----------------
   const scramble = {
     name: 'Word scramble', icon: 'text', cat: 'Games', bg: '#0e2a3a', setupFirst: true, accent: ['#20b2aa', '#3d7bfd', '#f5a623'],
     desc: 'The letters of a word, all mixed up. Reveal it with a smooth unscramble, then move to the next word.',
@@ -648,7 +622,6 @@
     }
   };
 
-  // ---------------- Countdown ring ----------------
   const cdTotal = el => Math.max(1, (+el.minutes || 0) * 60 + (+el.seconds || 0)) * 1000;
   const cdLeft = el => { const base = el.left !== null && el.left !== undefined ? el.left : cdTotal(el); return el.running && el.startedAt ? base - (Date.now() - el.startedAt) : base; };
   const fmt = ms => { const s = Math.max(0, Math.ceil(ms / 1000)), m = Math.floor(s / 60); return (m >= 60 ? Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0') : m) + ':' + String(s % 60).padStart(2, '0'); };
@@ -697,7 +670,6 @@
     }
   };
 
-  // ---------------- Traffic light ----------------
   const LAMP = { red: '#ff3b3b', amber: '#ffb020', green: '#22d36a' };
   const traffic = {
     name: 'Traffic light', icon: 'traffic', cat: 'Classroom', bg: '#111827', accent: ['#3d5afe', '#5b6b8c', '#2a3a6b'],
@@ -730,7 +702,6 @@
     }
   };
 
-  // ---------------- Word guess (friendly hangman with hearts) ----------------
   const wgWord = el => { const w = (el.words || [])[(+el.index || 0) % Math.max(1, (el.words || []).length)] || ''; const [word, hint] = splitPair(w); return { word: (word || '').toUpperCase(), hint }; };
   const wgState = el => { const { word } = wgWord(el), g = el.guessed || []; const letters = [...new Set(word.replace(/[^A-Z]/g, ''))]; const wrong = g.filter(l => !word.includes(l)); const lives = Math.max(1, +el.lives || 7); return { word, wrong, left: lives - wrong.length, lives, solved: letters.length > 0 && letters.every(l => g.includes(l)), lost: wrong.length >= lives }; };
   const wordguess = {
@@ -803,7 +774,6 @@
     }
   };
 
-  // ---------------- Noughts & crosses ----------------
   const LINES = [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]];
   const XCOL = '#ff5a8a', OCOL = '#4da3ff';
   const ttt = {
@@ -890,7 +860,6 @@
     }
   };
 
-  // ---------------- Higher or lower ----------------
   const SUITS = ['♠', '♥', '♦', '♣'].map(s => s + '︎');
   const RANKS = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
   const hilo = {
@@ -944,7 +913,6 @@
     }
   };
 
-  // ---------------- Rock, paper, scissors ----------------
   const RPS = [
     { name: 'Rock', art: '<path d="M12 56c-3-12 3-24 13-31 7-5 15-7 23-5 10 2 18 9 20 19 2 11-3 21-13 26-11 6-26 6-35 1-4-2-7-5-8-10z" fill="#8f98ab"/><path d="M25 25c7-5 15-7 23-5 10 2 18 9 20 19-6-6-13-9-21-9-9 0-16 3-22 8z" fill="#b9c1d0"/><path d="M14 58c8 6 22 8 34 4 8-3 14-8 17-15-1 9-6 16-14 20-11 6-26 6-35 1z" fill="#6f788c"/>' },
     { name: 'Paper', art: '<path d="M20 10h30l14 14v46H20z" fill="#fff"/><path d="M50 10v14h14" fill="#dfe4ee"/><path d="M28 34h28M28 42h28M28 50h28M28 58h18" stroke="#9fb3d9" stroke-width="2.5" stroke-linecap="round"/>' },
@@ -983,7 +951,6 @@
     }
   };
 
-  // ---------------- Hands-up poll ----------------
   const pollNorm = el => { el.options = el.options || []; el.votes = (el.votes || []).slice(0, el.options.length); while (el.votes.length < el.options.length) el.votes.push(0); };
   const poll = {
     name: 'Hands-up poll', icon: 'bars', cat: 'Classroom', bg: '#102a43', setupFirst: true, accent: ['#3d7bfd', '#20b2aa', '#f5a623'],
@@ -1025,7 +992,6 @@
     }
   };
 
-  // ---------------- Countdown to a date ----------------
   const dateTarget = el => { const d = String(el.date || ''), t = /^\d{1,2}:\d{2}$/.test(el.time || '') ? el.time : '00:00'; const v = new Date(d + 'T' + t.padStart(5, '0')); return isNaN(v) ? null : v; };
   const daysuntil = {
     name: 'Countdown to a date', icon: 'calendar', cat: 'Presentation', bg: '#1b263b', accent: ['#3d7bfd', '#9b5de5', '#20b2aa'],
@@ -1062,7 +1028,6 @@
     }
   };
 
-  // ---------------- Mystery reveal ----------------
   const GRIDS = { '4x3': [4, 3], '6x4': [6, 4], '8x5': [8, 5] };
   const mystery = {
     name: 'Mystery reveal', icon: 'eye', cat: 'Games', bg: '#14142b', setupFirst: true, accent: ['#9b5de5', '#3d7bfd', '#f5a623'],
@@ -1107,7 +1072,6 @@
     }
   };
 
-  // ---------------- Prompt cards ----------------
   const prompts = {
     name: 'Prompt cards', icon: 'cards', cat: 'Games', bg: '#2b1d3f', setupFirst: true, accent: ['#e0457b', '#9b5de5', '#f5a623'],
     desc: 'A deck of cards that flip over one at a time — charades, Pictionary words, discussion starters, “would you rather”, brain-break challenges.',
@@ -1144,7 +1108,6 @@
     }
   };
 
-  // ---------------- Would you rather ----------------
   const wyr = {
     name: 'Would you rather', icon: 'split', cat: 'Games', bg: '#14213d', setupFirst: true, accent: ['#e0457b', '#3d7bfd', '#9b5de5'],
     desc: 'Two choices side by side with a big “OR”. Count the hands for each side, then reveal which side won.',
@@ -1185,7 +1148,6 @@
     }
   };
 
-  // ---------------- Celebration ----------------
   const celebrate = {
     name: 'Celebration', icon: 'party', cat: 'Presentation', bg: '#0b0f24', accent: ['#f5a623', '#e0457b', '#9b5de5'],
     desc: 'A big golden headline with fireworks or confetti — winners, birthdays, awards, the end of a great term. Fire it again any time.',
@@ -1229,8 +1191,6 @@
     }
   };
 
-  // ---------------- Wordle ----------------
-  // Standard scoring, including repeated letters: greens first, then yellows from what's left.
   const wordleScore = (guess, word) => {
     const res = Array(guess.length).fill('x'), left = {};
     for (let i = 0; i < word.length; i++) if (guess[i] === word[i]) res[i] = 'g'; else left[word[i]] = (left[word[i]] || 0) + 1;
@@ -1352,7 +1312,6 @@
     }
   };
 
-  // ---------------- Wheel of Fortune (puzzle board, spinning wheel, teams, vowels, solve) ----------------
   const WOF_ROWS = [12, 14, 14, 12];
   const WOF_COLS = ['#e0457b', '#f5a623', '#3d7bfd', '#1d8a4f', '#9b5de5', '#20b2aa', '#c4322b', '#ff7a45'];
   const VOWELS = 'AEIOU'.split('');
@@ -1363,7 +1322,6 @@
   const wofMoney = (el, n) => (el.currency || '') + Math.round(n || 0).toLocaleString();
   const wofLetters = t => [...new Set(t.replace(/[^A-Z]/g, ''))];
   const wofSolved = el => { const { text } = wofPuzzle(el), g = el.guessed || []; const L = wofLetters(text); return el.solvedBy !== null && el.solvedBy !== undefined || (L.length > 0 && L.every(l => g.includes(l))); };
-  // Puzzle onto the classic board: 4 rows (12, 14, 14, 12 tiles), words never split, each line centred
   function wofLayout(text) {
     const words = text.split(' ').filter(Boolean);
     const tryRows = rows => { const out = rows.map(() => []); let r = 0; for (const w of words) { for (;;) { if (r >= rows.length) return null; const cur = out[r].join(' '); if ((cur ? cur.length + 1 : 0) + w.length <= rows[r].cap) { out[r].push(w); break; } r++; } } return out.map((ws, i) => ({ row: rows[i].row, text: ws.join(' ') })); };
@@ -1432,13 +1390,11 @@
         { buttons: [{ label: 'Reveal', op: 'show', disabled: over }, { label: 'Next puzzle ›', op: 'next', primary: over }, { label: 'Reset scores', op: 'scores', confirm: 'Reset every team’s score to 0?' }] }
       ];
     },
-    // The editor's setup panel: puzzles and teams as rows, wheel presets, plain on/off rules
     setup(body, el, ui) {
       const { h, snapshot, commit, repaint, check, field } = ui;
       const head = t => body.appendChild(h('div.gs-head', null, t));
       const on = (node, ev, fn) => { node.addEventListener(ev, fn); return node; };
       const save = (key, val) => { snapshot(); el[key] = val; commit(); };
-      // Puzzles
       head('Puzzles');
       const rows = (el.puzzles || []).map(r => { const p = splitPair(r); return p.length > 1 && p[1] ? { cat: p[0], text: p[1] } : { cat: '', text: p[0] || '' }; });
       const store = () => save('puzzles', rows.filter(r => r.text.trim()).map(r => (r.cat.trim() ? r.cat.trim().toUpperCase() + ' | ' : '') + r.text.trim().toUpperCase().replace(/\s+/g, ' ')));
@@ -1454,7 +1410,6 @@
         list.append(h('div.gs-row', null, h('span.gs-n', null, String(i + 1)), cat, txt, on(h('button.wn-x', { title: 'Remove this puzzle' }, '✕'), 'click', () => { rows.splice(i, 1); store(); repaint(); })), warn);
       });
       list.append(on(h('button.btn.small', null, '＋ Add puzzle'), 'click', () => { snapshot(); el.puzzles = [...(el.puzzles || []), 'CATEGORY | NEW PUZZLE']; commit(); repaint(); setTimeout(() => { const all = body.ownerDocument.querySelectorAll('.gs-txt'); const last = all[all.length - 1]; if (last) { last.focus(); last.select(); } }, 30); }));
-      // Teams
       head('Teams');
       const tl = body.appendChild(h('div.gs-list'));
       (el.teams || []).forEach((tm, i) => {
@@ -1463,7 +1418,6 @@
         tl.append(h('div.gs-row', null, col, nm, (el.teams || []).length > 1 ? on(h('button.wn-x', { title: 'Remove this team' }, '✕'), 'click', () => { snapshot(); el.teams.splice(i, 1); commit(); repaint(); }) : null));
       });
       if ((el.teams || []).length < 6) tl.append(on(h('button.btn.small', null, '＋ Add team'), 'click', () => { snapshot(); const n = (el.teams || []).length; el.teams = [...(el.teams || []), { name: 'Team ' + (n + 1), color: WOF_COLS[n % WOF_COLS.length], score: 0 }]; commit(); repaint(); }));
-      // Wheel
       head('Wheel');
       const cur = JSON.stringify(el.wedges || []);
       body.appendChild(h('div.gs-presets', null, ...WOF_PRESETS.map(p => on(h('button.btn.small' + (JSON.stringify(p.wedges) === cur ? '.primary' : ''), null, p.name), 'click', () => { snapshot(); el.wedges = p.wedges.slice(); el.currency = p.currency; if (/Friendly/.test(p.name)) el.bankrupt = false; commit(); repaint(); }))));
@@ -1473,7 +1427,6 @@
       const numIn = (label, key, step) => { const i = on(h('input.input.num', { type: 'number', value: el[key] === undefined ? '' : el[key], step: step || 1 }), 'change', e => save(key, +e.target.value || 0)); return field(label, i); };
       const money = on(h('input.input', { value: el.currency || '', placeholder: 'e.g. $ (empty = points)', maxlength: 3 }), 'change', e => save('currency', e.target.value));
       body.appendChild(h('div.gs-grid', null, field('Money sign', money), numIn('Vowel costs', 'vowelCost', 50), numIn('Spin time (sec)', 'spinSeconds')));
-      // Rules
       head('Rules');
       for (const f of wof.fields.filter(f => f.type === 'check')) body.appendChild(check(f.label, f.key, f.def));
       if (el.title !== undefined) { head('Title'); const ti = on(h('input.input', { value: el.title || '', placeholder: 'Optional, shown above the board' }), 'change', e => save('title', e.target.value)); body.appendChild(ti); }
@@ -1520,7 +1473,6 @@
       const lines = wofLayout(text);
       const teams = el.teams || [];
       const W = el.w, H = el.h;
-      // ---- the puzzle board ----
       const boardH = H * (el.showScores !== false ? 0.5 : 0.6) * (el.title ? 0.9 : 1);
       const tile = Math.min(W * 0.86 / 14, boardH / 4) * 0.94, gap = tile * 0.07;
       const frame = mk('div', `position:relative;padding:${px(tile * 0.32)};border-radius:${px(tile * 0.35)};background:linear-gradient(180deg,#1a3f8f,#0b2459);box-shadow:0 ${px(tile * 0.3)} ${px(tile)} rgba(0,0,0,.5),inset 0 0 0 ${px(tile * 0.07)} #f5c542,inset 0 0 0 ${px(tile * 0.14)} #0b2459`, box);
@@ -1537,17 +1489,14 @@
         const face = mk('div', `position:absolute;inset:0;border-radius:${px(tile * 0.08)};background:linear-gradient(180deg,#ffffff,#e6e9f0);display:flex;align-items:center;justify-content:center;font:800 ${px(tile * 0.78)} ${FONT};color:#0d1630;box-shadow:inset 0 -${px(tile * 0.06)} 0 rgba(0,0,0,.12);transition:background .25s`, d);
         cells.push({ ch, face, letter: /[A-Z]/.test(ch) });
       }
-      // ---- category + called letters ----
       const info = mk('div', `display:flex;align-items:center;gap:${px(W * 0.02)};margin-top:${px(H * 0.03)};min-height:${px(H * 0.06)}`, box);
       const catEl = cat && el.showCategory !== false ? mk('div', `padding:${px(H * 0.012)} ${px(H * 0.04)};border-radius:99px;background:linear-gradient(180deg,#f5c542,#d99a12);color:#2b1a00;font:800 ${px(H * 0.042)} ${FONT};letter-spacing:.08em;text-transform:uppercase;box-shadow:0 8px 24px rgba(0,0,0,.35)`, info, cat) : null;
       const used = el.showUsed !== false ? mk('div', `display:flex;gap:${px(W * 0.003)};flex-wrap:nowrap`, box) : null;
       const usedEls = used ? ALPHA.map(l => mk('div', `width:${px(H * 0.034)};text-align:center;font:800 ${px(H * 0.028)} ${FONT};transition:opacity .3s,color .3s`, used, l)) : [];
       if (used) used.style.marginTop = px(H * 0.015);
-      // ---- scores ----
       const scoreRow = el.showScores !== false && teams.length ? mk('div', `display:flex;gap:${px(W * 0.018)};margin-top:${px(H * 0.035)}`, box) : null;
       const chips = scoreRow ? teams.map(tm => { const c = mk('div', `min-width:${px(W * 0.12)};padding:${px(H * 0.014)} ${px(H * 0.03)};border-radius:${px(H * 0.025)};background:${alpha(tm.color || '#3d7bfd', 0.22)};border:${px(H * 0.005)} solid ${alpha(tm.color || '#3d7bfd', 0.55)};text-align:center;transition:transform .4s cubic-bezier(.2,1.3,.4,1),box-shadow .4s,background .4s`, scoreRow); const n = mk('div', `font:700 ${px(H * 0.03)} ${FONT};opacity:.9`, c, tm.name); const v = mk('div', `font:800 ${px(H * 0.055)} ${FONT};font-variant-numeric:tabular-nums`, c, wofMoney(el, tm.score)); return { c, v, tm }; }) : [];
       const spunEl = mk('div', `margin-top:${px(H * 0.02)};font:800 ${px(H * 0.04)} ${FONT};min-height:1.2em;letter-spacing:.04em`, box);
-      // ---- the wheel (pops up over the board while spinning) ----
       let wheelLayer = null, wheelImg = null, angle = 0;
       const ws = wofWedges(el);
       const drawWheel = size => {
@@ -1583,7 +1532,6 @@
       const hideWheel = delay => setTimeout(() => { const L = wheelLayer; if (!L) return; L.style.opacity = '0'; wheelLayer = null; setTimeout(() => L.remove(), 350); }, delay || 0);
       let cancelSpin = null, timers = [];
       const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.push(t); };
-      // ---- paint everything from the current state ----
       const paint = m => {
         const g = m.guessed || [], solved = wofSolved(m), all = solved || m.shown;
         cells.forEach(cl => { const vis = !cl.letter || g.includes(cl.ch) || all; if (vis && !cl.face.textContent) cl.face.textContent = cl.ch; if (!vis) cl.face.textContent = ''; cl.face.style.background = solved && cl.letter ? 'linear-gradient(180deg,#fff6cc,#ffd76a)' : 'linear-gradient(180deg,#ffffff,#e6e9f0)'; });
@@ -1594,7 +1542,6 @@
       };
       paint(el);
       if (animOK(el, opts) && !opts.again) cells.forEach((cl, i) => enter(cl.face.parentElement, i * 0.15, 'scale(.6)'));
-      // reveal letters one tile at a time: blue flash, then the letter (like the show)
       const reveal = (m, l, done) => {
         const hits = cells.filter(cl => cl.ch === l); if (!hits.length) { done && done(); return; }
         hits.forEach(cl => { cl.face.textContent = ''; });
@@ -1641,9 +1588,7 @@
   };
 
   G.TYPES = { wof, scoreboard, dice, coin, number, letter, quiz, teams, bingo, noise, scramble, countdown, traffic, wordguess, ttt, hilo, rps, poll, daysuntil, mystery, prompts, wyr, wordle, celebrate };
-  // Build the element for a new game slide.
   G.newElement = (type, id) => Object.assign({ id, kind: 'game', game: type, x: 0, y: 0, w: 1920, h: 1080 }, G.TYPES[type].defaults());
-  // Draw a game element into its box. Returns a controller (update/destroy) for live use.
   G.render = (box, el, opts) => {
     const t = G.TYPES[el.game]; if (!t) { box.textContent = 'Unknown game'; return null; }
     opts = opts || {};

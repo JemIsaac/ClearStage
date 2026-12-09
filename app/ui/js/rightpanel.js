@@ -1,7 +1,3 @@
-// The right-hand panel: fixed sections that never jump around, each with a heading.
-// Sections can be shown / hidden, reordered, and Notes resized (drag the line under it). Live tools always
-// grows to fit its controls so nothing is cut off; the whole panel scrolls if it runs out of room.
-// Saved on this PC. Right-click a heading, or use the ⋯ button, to change it.
 (function () {
   const { h } = UI;
   const KEY = 'cs.rightpanel';
@@ -15,7 +11,7 @@
   ];
   const DEF = { order: SECTIONS.map(s => s.id), hidden: [], heights: { notes: 96 }, nextSize: 'half', noteSize: 'normal' };
   let cfg;
-  const load = () => { try { cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { cfg = Object.assign({}, DEF); } cfg.heights = Object.assign({}, DEF.heights, cfg.heights || {}); delete cfg.heights.tools; /* Live tools always fits its controls */ for (const s of SECTIONS) if (!cfg.order.includes(s.id)) cfg.order.push(s.id); cfg.order = cfg.order.filter(id => SECTIONS.some(s => s.id === id)); };
+  const load = () => { try { cfg = Object.assign({}, DEF, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch (e) { cfg = Object.assign({}, DEF); } cfg.heights = Object.assign({}, DEF.heights, cfg.heights || {}); delete cfg.heights.tools;  for (const s of SECTIONS) if (!cfg.order.includes(s.id)) cfg.order.push(s.id); cfg.order = cfg.order.filter(id => SECTIONS.some(s => s.id === id)); };
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch (e) {} };
   const secs = {};
 
@@ -26,7 +22,6 @@
       notesWrap = aside.querySelector('.notes-wrap'), controls = aside.querySelector('.live-controls');
     const transport = document.getElementById('transport'), extras = document.getElementById('liveExtras');
     if (!pv || !clears || !nextWrap || !notesWrap || !controls) return;
-    // Old inline labels give way to section headings
     pv.querySelector('.preview-label') && pv.querySelector('.preview-label').remove();
     nextWrap.querySelector('.preview-label') && nextWrap.querySelector('.preview-label').remove();
     const nextNotes = h('div#nextNotes.rp-nextnotes');
@@ -58,11 +53,9 @@
       }
       secs[s.id] = { el, body };
     }
-    // A clear button at the bottom for the panel's settings
     const foot = h('div.rp-foot', null, h('button.btn.rp-settings', { title: 'Choose what this panel shows', onclick: e => { const r = e.currentTarget.getBoundingClientRect(); menu(r.left, r.top - 8, null, true); } }, UI.icon('sliders', 15), h('span', null, 'Panel settings')));
     secs.__foot = foot;
     apply();
-    // Watch the live areas so their "nothing here" note shows when they're empty
     const watch = () => { aside.classList.toggle('rp-has-media', !!transport.children.length); aside.classList.toggle('rp-has-tools', !!extras.children.length); };
     new MutationObserver(watch).observe(transport, { childList: true }); new MutationObserver(watch).observe(extras, { childList: true }); watch();
   }
@@ -76,7 +69,6 @@
   function move(id, by) { const i = cfg.order.indexOf(id), j = i + by; if (j < 0 || j >= cfg.order.length) return; cfg.order.splice(i, 1); cfg.order.splice(j, 0, id); apply(); save(); }
   function menu(x, y, focus, above) {
     if (!focus) {
-      // The panel's settings, short and plain; everything else is in Settings › Appearance
       const items = [
         { label: 'Show in this panel', disabled: true },
         ...SECTIONS.filter(s => !s.fixed).map(s => ({ label: s.title, checked: !cfg.hidden.includes(s.id), keepOrder: true, onClick: () => { cfg.hidden = cfg.hidden.includes(s.id) ? cfg.hidden.filter(q => q !== s.id) : cfg.hidden.concat(s.id); apply(); save(); } })),
@@ -108,7 +100,6 @@
     items.push({ sep: true }, { label: 'Reset this panel', icon: 'undo', onClick: () => { cfg = JSON.parse(JSON.stringify(DEF)); apply(); save(); } });
     UI.menu(x, y, items.filter(Boolean));
   }
-  // For Settings › Appearance › Control panel
   window.RightPanel = {
     build, menu, SECTIONS, DEF,
     get: () => { if (!cfg) load(); return cfg; },

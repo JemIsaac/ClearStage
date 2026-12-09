@@ -1,5 +1,3 @@
-// Data model shared by the main process, operator, output and phone remote.
-// Every slide is 1920x1080 "stage pixels"; renderers scale it to fit.
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.BPModel = factory();
@@ -21,7 +19,6 @@
     if (ext === 'txt' || ext === 'usr' || ext === 'rtf') return 'text';
     if (ext === 'key') return 'keynote';
     if (ext === 'csv') return 'csv';
-    // Claude artifact downloads and similar
     if (ext === 'html' || ext === 'htm') return 'html';
     if (ext === 'md' || ext === 'markdown') return 'markdown';
     if (ext === 'jsx' || ext === 'tsx') return 'react';
@@ -54,12 +51,9 @@
   function newPresentation(name, opts) {
     return Object.assign({ id: uid('d'), type: 'presentation', name: name || 'Untitled', scope: 'playlist', folderId: null, themeId: null, slides: [], groups: [], arrangement: null, loop: false, created: Date.now(), modified: Date.now() }, opts || {});
   }
-  // A media item is a one-slide document whose content is a single image, video or audio file.
   function newMediaDoc(file, name, kind, opts) {
     return Object.assign({ id: uid('d'), type: 'media', kind, name, file, scope: 'playlist', folderId: null, loop: false, scale: 'fit', volume: 1, inPoint: 0, outPoint: 0, end: 'stop', duration: 0, seconds: 0, created: Date.now(), modified: Date.now() }, opts || {});
   }
-  // The look a plugin slide starts with, as its own bottom layer (a colour, optionally with a soft moving glow).
-  // It's locked so it can't be dragged by accident; delete or hide it to use the slide background instead.
   function backdropLayer(fill, colors, glow) {
     return { id: uid('e'), kind: 'backdrop', name: 'Background', x: 0, y: 0, w: W, h: H, fill: fill === null ? null : (fill || '#0b1f3a'), glow: !!glow, colors: (colors || ['#3d7bfd', '#e0457b', '#20b2aa']).slice(0, 3), locked: true };
   }
@@ -79,7 +73,6 @@
     });
   }
 
-  // Slides of a doc in display order (applies song arrangement if one is set).
   function orderedSlides(doc) {
     if (!doc) return [];
     if (doc.type === 'media') return [{ id: doc.id + '-m', media: true, notes: doc.notes || '' }];
@@ -89,8 +82,6 @@
     return out.length ? out : doc.slides;
   }
 
-  // Plain-text <-> slides (used by the reflow editor and text imports).
-  // A blank line starts a new slide. A line like [Chorus] starts a group.
   function slidesToReflow(doc) {
     const lines = [];
     let lastGroup = null;

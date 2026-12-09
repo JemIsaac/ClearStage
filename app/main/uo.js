@@ -1,7 +1,3 @@
-// Universal output — the sending side. This PC's operator window drives ANOTHER PC's screens:
-// everything that would go to this PC's output window is sent to that PC instead (over the school
-// network, through its ClearStage on the phone-remote port). Pictures and videos it doesn't have
-// yet are sent first (content-named, so each file only ever travels once).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
@@ -12,13 +8,12 @@ const MEDIA_RE = /[a-f0-9]{40}\.[a-z0-9]{1,6}/g;
 class UniversalOutput {
   constructor({ store, log, onStatus, onState, onProgress, onLive, version }) {
     Object.assign(this, { store, log: log || (() => {}), onStatus, onState, onProgress, onLive, version });
-    this.target = null;      // { url, name, pin }
+    this.target = null;
     this.queue = Promise.resolve();
     this.state = { connected: false };
     this.sse = null;
     this.lastLive = null;
   }
-  // ---- small HTTP helpers ----
   req(method, url, body, headers = {}, timeout = 8000) {
     return new Promise((resolve, reject) => {
       const u = new URL(url);
@@ -35,7 +30,6 @@ class UniversalOutput {
   base(t = this.target) { let u = String(t.url || '').trim(); if (!/^https?:\/\//.test(u)) u = 'http://' + u; if (!/:\d+/.test(u.replace(/^https?:\/\//, ''))) u = u.replace(/\/?$/, ':8765'); return u.replace(/\/+$/, ''); }
   q(t = this.target) { return t.pin ? '?pin=' + encodeURIComponent(t.pin) : ''; }
 
-  // Check a PC before using it
   async hello(t) { const j = await this.req('GET', this.base(t) + '/uo/hello', null, {}, 4000); if (j.app !== 'ClearStage') throw new Error('That address isn’t a ClearStage PC'); return j; }
 
   async connect(t) {
@@ -61,7 +55,6 @@ class UniversalOutput {
     if (!quiet) this.publish();
   }
   publish() { if (this.onState) this.onState(Object.assign({}, this.state)); }
-  // The other PC is gone for good (disconnected us, closed, or stopped allowing): go back to this PC's screens
   end(reason) {
     if (!this.target && !this.state.problem) return;
     const name = this.state.name || (this.target && this.target.name) || 'The other PC';
@@ -71,7 +64,6 @@ class UniversalOutput {
     this.publish();
   }
 
-  // Output status coming back (video time, ended…), so the transport and auto-advance work as normal
   listen() {
     const t = this.target; if (!t) return;
     const u = new URL(this.base(t) + '/uo/events' + this.q(t));
@@ -88,7 +80,7 @@ class UniversalOutput {
           let d; try { d = JSON.parse(data); } catch (e) { continue; }
           if (ev === 'status' && this.onStatus) this.onStatus(d);
           if (ev === 'outstate') { this.state.remoteOpen = !!d.open; if (d.displays) this.state.screen = d; this.publish(); }
-          if (ev === 'live') { this.lastLive = d; if (this.onLive) this.onLive(d); }   // the host PC changed its own screens
+          if (ev === 'live') { this.lastLive = d; if (this.onLive) this.onLive(d); }
           if (ev === 'taken' && d.by !== this.myName()) { this.state.takenBy = d.by; this.publish(); }
           if (ev === 'kicked' && d.name === this.myName()) return this.end((this.state.name || 'The other PC') + ' disconnected you');
           if (ev === 'bye') return this.end((this.state.name || 'The other PC') + (d.reason === 'off' ? ' stopped sharing its screens' : ' closed ClearStage'));
@@ -108,7 +100,6 @@ class UniversalOutput {
     this.retryTimer = setTimeout(() => { if (this.target) { this.req('POST', this.base() + '/uo/take' + this.q(), { name: this.myName() }).then(() => { this.listen(); if (this.lastLive) this.live(this.lastLive); }).catch(() => this.lost(why)); } }, 3000);
   }
 
-  // ---- what to show ----
   run(fn) {
     this.queue = this.queue.then(fn).then(r => {
       if (r && r.error === 'taken') this.end(r.message);
@@ -122,7 +113,7 @@ class UniversalOutput {
     return this.run(async () => {
       if (this.target !== t) return;
       await this.sendMedia(t, JSON.stringify(payload));
-      if (this.lastLive !== payload) return;                       // something newer came while files were sending
+      if (this.lastLive !== payload) return;
       const r = await this.req('POST', this.base(t) + '/uo/live' + this.q(t), { payload });
       if (r && r.error) return r;
       if (this.state.problem) { this.state.problem = null; this.publish(); }

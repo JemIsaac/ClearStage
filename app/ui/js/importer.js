@@ -1,13 +1,8 @@
-// Drag & drop + importing. Files are copied into ClearStage by the main process.
-// PDFs are rendered here (pdf.js), video thumbnails are grabbed here too.
 (function () {
   const M = BPModel;
   const Importer = window.Importer = {};
 
   Importer.pathsFromDrop = e => [...(e.dataTransfer.files || [])].map(f => bp.pathForFile(f)).filter(Boolean);
-  // Drops from a web browser (e.g. a photo dragged out of Google Images) have no file on disk:
-  // keep the picture itself, or download it from its address, and hand back a normal file path.
-  // Everything is read from the drop straight away, because the browser empties it after the event.
   const IMG_URL = /\.(jpe?g|png|gif|webp|bmp|avif)(\?|#|$)/i;
   Importer.webFromDrop = dt => {
     if (!dt) return null;
@@ -15,7 +10,6 @@
     const html = dt.getData('text/html') || '', uri = (dt.getData('text/uri-list') || '').split(/\r?\n/).find(l => l && !l.startsWith('#')) || '';
     const m = html.match(/<img[^>]+src\s*=\s*["']([^"']+)["']/i);
     const src = m ? m[1].replace(/&amp;/g, '&') : (IMG_URL.test(uri) || /^data:image\//.test(uri) ? uri : '');
-    // Google Images links to its own page; the full-size picture's address is in "imgurl="
     let full = ''; try { const u = new URL(uri); full = u.searchParams.get('imgurl') || ''; } catch (e) {}
     const web = { full: full ? [full] : [], blobs, urls: src ? [src] : [] };
     return web.full.length || blobs.length || web.urls.length ? web : null;
@@ -23,7 +17,6 @@
   const tryUrls = async list => { for (const url of list) { try { const r = await bp.call('web:download', url); if (r && r.path) return r.path; } catch (e) {} } return null; };
   Importer.saveWeb = async web => {
     const out = [];
-    // Best first: the full-size picture, then the picture the browser handed over, then its address on the page
     const full = await tryUrls(web.full || []);
     if (full) out.push(full);
     else {
@@ -33,7 +26,6 @@
     if (!out.length) UI.toast('Couldn’t get that picture from the web page. Try right-click › Copy image, then Ctrl V here.', 'warn');
     return out;
   };
-  // Like pathsFromDrop, but also takes pictures dragged in from a web browser
   Importer.dropPaths = e => {
     const paths = Importer.pathsFromDrop(e);
     if (paths.length) return Promise.resolve(paths);
@@ -44,7 +36,6 @@
   };
   Importer.isFileDrag = types => [...types].some(t => t === 'Files' || t === 'text/uri-list');
 
-  // ---- Photos & videos become slides of one presentation ----
   const isVisual = d => d && d.type === 'media' && (d.kind === 'image' || d.kind === 'video');
   Importer.slideFromMedia = d => ({
     id: M.uid('s'), background: { color: '#000000' }, notes: '', label: d.name,
@@ -54,7 +45,6 @@
     autoAdvance: d.kind === 'image' && d.seconds ? d.seconds : 0,
     advanceOnVideoEnd: d.kind === 'video' && d.end === 'next' ? true : undefined
   });
-  // Several dropped files -> one presentation for all the photos/videos; anything else stays separate.
   Importer.combine = (docs, opts = {}) => {
     const vis = docs.filter(isVisual);
     if (!vis.length) return docs;
@@ -65,14 +55,11 @@
     for (const d of docs) { if (isVisual(d)) { if (!placed) { out.push(pres); placed = true; } } else out.push(d); }
     return out;
   };
-  // Which items can take extra slides dropped on them.
   const NO_DROP = ['ticker', 'clock', 'stopwatch', 'countdown', 'web', 'capture', 'camera'];
   Importer.canTakeSlides = d => !!d && d.type === 'presentation' && !d.isSong && !NO_DROP.includes(d.subtype);
-  // What's being dragged right now (dataTransfer can't be read until the drop).
   Importer.drag = null;
   document.addEventListener('dragend', () => { Importer.drag = null; }, true);
   document.addEventListener('drop', () => setTimeout(() => { Importer.drag = null; }, 0), true);
-  // Would this drag add slides to a presentation?
   Importer.dragAddsSlides = (ev, target) => {
     if (!Importer.canTakeSlides(target)) return false;
     const types = [...ev.dataTransfer.types];
@@ -84,17 +71,15 @@
     if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]) && id !== target.id);
     return false;
   };
-  // Drop onto a presentation: files, Library photos/videos, playlist photos/videos (moved in) or slides.
-  // at: put the new slides at this position (otherwise at the end)
   Importer.dropOnPresentation = async (target, ev, at) => {
     let pos = at == null ? null : Math.max(0, Math.min(at, target.slides.length));
-    if (Importer.drag && Importer.drag.kind === 'slides') {   // several picked slides (maybe from several presentations)
+    if (Importer.drag && Importer.drag.kind === 'slides') {
       const r = Select.takeBundle(Importer.drag, target, pos == null ? target.slides.length : pos);
       target.slides.splice(Math.min(r.at, target.slides.length), 0, ...r.slides); S.saveDoc(target);
       UI.toast('Moved ' + r.slides.length + ' slides into “' + target.name + '”', '', { label: 'Undo', fn: () => History.doUndo() }); S.emit('playlist'); S.emit('grid');
       return r.slides.length;
     }
-    if (Importer.drag && Importer.drag.kind === 'itemcopy') {   // an item dragged by its name: a copy of all its slides goes in
+    if (Importer.drag && Importer.drag.kind === 'itemcopy') {
       const d = S.docs[Importer.drag.docId]; if (!d || d.id === target.id) return 0;
       const copies = isVisual(d) ? [Importer.slideFromMedia(d)] : JSON.parse(JSON.stringify(S.slidesOf(d))).map(s => { s.id = M.uid('s'); (s.elements || []).forEach(e => e.id = M.uid('e')); if (s.groupId && !(target.groups || []).some(g => g.id === s.groupId)) delete s.groupId; return s; });
       if (pos == null) target.slides.push(...copies); else target.slides.splice(pos, 0, ...copies);
@@ -120,7 +105,7 @@
         const en = S.entry(id); const d = en && S.docs[en.docId];
         if (!isVisual(d) || d.id === target.id) continue;
         n += add([Importer.slideFromMedia(d)]);
-        pl.entries = pl.entries.filter(x => x.id !== id); // moved into the presentation
+        pl.entries = pl.entries.filter(x => x.id !== id);
       }
       S.savePlaylist(pl);
     } else if (docIds.length) {
@@ -136,21 +121,16 @@
     if (n) { UI.toast('Added ' + n + ' slide' + (n === 1 ? '' : 's') + ' to “' + target.name + '”'); S.emit('playlist'); S.emit('grid'); }
     return n;
   };
-  // ---- The same drag-and-drop inside a Library folder (the big folder view) ----
-  // Middle of a photo/video: what you drag goes behind it as a layer. Left / right of it: both become slides of
-  // one presentation. Onto a presentation: added as slides (left = at the start). The item you drop on keeps its
-  // name, folder and links; the dragged Library items are used up (to the Recycle bin) unless a playlist uses them.
   Importer.libDropOk = (ev, target, zone) => {
     const g = Importer.drag; if (!g || target.scope === 'playlist') return false;
     const ids = (g.docIds || []).filter(id => id !== target.id && S.docs[id]);
     if (g.kind !== 'doc' || !ids.length) return false;
-    const usable = d => isVisual(d) || (d.type === 'presentation' && S.slidesOf(d).length > 0);   // anything with pictures or slides
+    const usable = d => isVisual(d) || (d.type === 'presentation' && S.slidesOf(d).length > 0);
     if (!ids.every(id => usable(S.docs[id]))) return false;
     if (isVisual(target)) return zone === 'merge' ? ids.some(id => isVisual(S.docs[id])) : true;
-    if (zone === 'merge') return Importer.canTakeSlides(target) && !target.arrangement && S.slidesOf(target).length >= 1 && ids.some(id => isVisual(S.docs[id]));   // layer behind that slide
+    if (zone === 'merge') return Importer.canTakeSlides(target) && !target.arrangement && S.slidesOf(target).length >= 1 && ids.some(id => isVisual(S.docs[id]));
     return Importer.canTakeSlides(target);
   };
-  // Why a drop isn't allowed, in plain words (shown on the tile while you hover)
   Importer.libDropWhy = target => {
     const g = Importer.drag;
     if (!g || g.kind !== 'doc') return 'Drag Library items here';
@@ -169,7 +149,7 @@
     const toPres = d => { if (d.type === 'presentation') return; const sl = Importer.slideFromMedia(d); delete d.file; delete d.kind; delete d.scale; delete d.loop; delete d.seconds; delete d.end; d.type = 'presentation'; d.slides = [sl]; d.groups = d.groups || []; };
     let what;
     if (zone === 'merge') {
-      srcs.splice(0, srcs.length, ...srcs.filter(isVisual));   // only photos / videos can be layers
+      srcs.splice(0, srcs.length, ...srcs.filter(isVisual));
       const layers = srcs.filter(isVisual).map(d => { const el = Importer.slideFromMedia(d).elements[0]; el.name = d.name; return el; });
       toPres(target); const base = target.slides[idx] || target.slides[0]; base.elements = base.elements || []; if (base.elements[0] && target.type === 'media') base.elements[0].name = base.elements[0].name || target.name;
       base.elements.unshift(...layers); what = 'Put ' + srcs.length + ' behind “' + target.name + '”';
@@ -190,7 +170,6 @@
     return true;
   };
 
-  // Drop a photo/video beside another photo/video item: both become slides of one presentation, side by side
   Importer.combineBeside = async (target, entryId, ev, side) => {
     const pres = M.newPresentation(target.name, { scope: 'playlist' });
     pres.slides = [Importer.slideFromMedia(target)]; pres.transition = target.transition;
@@ -205,9 +184,6 @@
     return true;
   };
 
-  // ---- Layer a photo or video on top of another one ----
-  // Dropping onto a photo/video item turns it into a one-slide presentation with both as layers:
-  // what was dropped goes to the back, the item it landed on stays in front. Restack in the editor's Layers list.
   Importer.canMerge = d => isVisual(d) && !(window.Music && Music.isPlaylist && Music.isPlaylist(d));
   Importer.dragMerges = (ev, target) => {
     if (!Importer.canMerge(target)) return false;
@@ -223,7 +199,6 @@
     const entryIds = (ev.dataTransfer.getData('application/x-bp-entries') || ev.dataTransfer.getData('application/x-bp-entry') || '').split(',').filter(Boolean);
     const docIds = (ev.dataTransfer.getData('application/x-bp-docs') || ev.dataTransfer.getData('application/x-bp-doc') || '').split(',').filter(Boolean);
     let tops = [], moved = [];
-    // A slide dragged out of a presentation: all of its layers go behind
     const slideRef = ev.dataTransfer.getData('application/x-bp-slide');
     if (slideRef) {
       const taken = takeSlide(slideRef); if (!taken) return false;
@@ -242,7 +217,6 @@
       const rest = docs.filter(d => !isVisual(d)); if (rest.length) S.insertDocs(rest);
     }
     if (!tops.length) return false;
-    // What you dragged goes to the back; the item you dropped it on stays in front (restack in the editor's Layers list)
     const base = Importer.slideFromMedia(target); base.elements[0].name = target.name; delete base.elements[0].locked;
     base.elements.unshift(...tops.map(layerOf));
     return finishMerge(target, entryId, base, tops.map(d => '“' + d.name + '”').join(', '), moved);
@@ -259,7 +233,6 @@
     S.emit('playlist'); S.emit('grid');
     return true;
   }
-  // Take a slide out of its presentation (the item goes if that was its last slide); returns copies of its layers
   function takeSlide(ref, keepDoc) {
     const [did, si] = String(ref).split(':'); const src = S.docs[did]; const sl = src && src.slides[+si]; if (!sl) return null;
     const out = { label: sl.label, background: sl.background, elements: (sl.elements || []).map(e => { const c = JSON.parse(JSON.stringify(e)); c.id = M.uid('e'); delete c.locked; return c; }) };
@@ -267,10 +240,9 @@
     if (!src.slides.length && src.id !== keepDoc) { const en = S.playlist() && S.playlist().entries.find(x => x.docId === src.id); if (en) S.removeEntry(en.id); }
     return out;
   }
-  // Drop onto the middle of a slide: what you dragged (a slide, photo or video) goes behind that slide's layers
   Importer.dragMergesSlide = (ev, doc, idx) => {
     const g = Importer.drag; if (!g || !Importer.canTakeSlides(doc) || !doc.slides[idx]) return false;
-    if (g.kind === 'slide') { const sl = S.docs[g.docId] && S.docs[g.docId].slides[g.index]; return !(g.docId === doc.id && g.index === idx) && !!sl && ((sl.elements || []).length > 0 || !!(sl.background && (sl.background.image || sl.background.media))); }   // an empty slide has nothing to layer: it just moves
+    if (g.kind === 'slide') { const sl = S.docs[g.docId] && S.docs[g.docId].slides[g.index]; return !(g.docId === doc.id && g.index === idx) && !!sl && ((sl.elements || []).length > 0 || !!(sl.background && (sl.background.image || sl.background.media))); }
     if (g.kind === 'doc' || g.kind === 'entry') return (g.docIds || []).some(id => isVisual(S.docs[id]));
     return Importer.isFileDrag(ev.dataTransfer.types);
   };
@@ -302,7 +274,6 @@
     return true;
   };
 
-  // Files dropped into the playlist or slide area: photos/videos are combined into one presentation.
   Importer.importCombined = async (paths, opts = {}) => {
     const docs = Importer.combine(await Importer.importPaths(paths, Object.assign({}, opts, { noSave: true })), opts);
     for (const d of docs) { S.saveDoc(d); if (d.type === 'media' && d.kind === 'video') Importer.videoInfo(d); }
@@ -311,9 +282,6 @@
     return docs;
   };
 
-  // Main entry: import files and return created docs (already saved unless opts.noSave).
-  // A progress bar stays up for the whole import: each file is one share of the bar, and big
-  // files (PowerPoint slide by slide, PDF page by page, large videos while copying) fill their share as they go.
   const jobs = {};
   bp.on('import:progress', ev => { const j = jobs[ev.job] || (ev.label ? Importer.track(ev.job, ev.label, ev.total) : null); if (!j) return; if (ev.done) { j.finish(ev.message); return; } j.file(ev.i, ev.frac, ev.name, ev.stage, ev.total); });
   Importer.track = (job, title, total) => {
@@ -333,7 +301,6 @@
     return j;
   };
   const shortName = p => String(p).split(/[\\/]/).pop();
-  // The same files asked for twice at once (e.g. one drop reported twice) are imported once.
   const inFlight = new Map();
   Importer.importPaths = (paths, opts = {}) => {
     if (!paths || !paths.length) return Promise.resolve([]);
@@ -343,7 +310,6 @@
     inFlight.set(key, p);
     return p;
   };
-  // PowerPoint: Exact or Editable? Asks each time unless "Remember my choice" was ticked (Settings → General).
   Importer.askPptx = names => new Promise(resolve => {
     const { h } = UI;
     const d = S.settings.importDefaults || {};
@@ -371,7 +337,6 @@
     }
     const job = 'imp' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const j = Importer.track(job, opts.progressTitle || 'Importing', paths.length);
-    // PDFs are drawn here (after the main import), so their share of the bar fills during that step
     paths.forEach((p, i) => { if (/\.pdf$/i.test(p)) j.skip.add(i); });
     j.file(0, 0, shortName(paths[0]), 'Starting');
     let res;
@@ -388,13 +353,11 @@
     const added = docs.length + ' item' + (docs.length === 1 ? '' : 's');
     if (res.errors.length) { j.finish(docs.length ? 'Added ' + added + ', ' + res.errors.length + ' couldn\'t be imported' : 'Couldn\'t import ' + (res.errors.length === 1 ? 'that file' : 'those files'), 'error'); UI.toast(res.errors.map(e => e.file + ': ' + e.message).join('\n'), 'error'); }
     else j.finish('Added ' + added);
-    // Keep original order of the dropped files
     const order = paths.map(p => p.split(/[\\/]/).pop().replace(/\.[^.]+$/, ''));
     docs.sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name));
     return docs;
   };
 
-  // Duration + poster frame for videos.
   Importer.videoInfo = doc => new Promise(resolve => {
     const v = document.createElement('video');
     v.muted = true; v.preload = 'auto'; v.src = S.mediaUrl(doc.file);
@@ -411,7 +374,6 @@
     setTimeout(resolve, 15000);
   });
 
-  // PDF -> one image slide per page.
   let pdfjs = null;
   async function loadPdfJs() {
     if (pdfjs) return pdfjs;
@@ -420,28 +382,6 @@
     pdfjs.GlobalWorkerOptions.workerSrc = '../node_modules/pdfjs-dist/build/pdf.worker.min.js';
     return pdfjs;
   }
-  // The words in a PDF, line by line (for run sheets). Lines are rebuilt from where the text sits on the page.
-  Importer.pdfText = async path => {
-    const lib = await loadPdfJs();
-    const b64 = await bp.call('read:file', path);
-    const pdf = await lib.getDocument({ data: Uint8Array.from(atob(b64), c => c.charCodeAt(0)) }).promise;
-    const out = [];
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const tc = await (await pdf.getPage(i)).getTextContent();
-      const rows = [];
-      for (const it of tc.items) {
-        if (!it.str || !it.str.trim()) { if (it.hasEOL && rows.length) rows[rows.length - 1].eol = true; continue; }
-        const y = Math.round(it.transform[5]), x = it.transform[4];
-        let r = rows.find(r => Math.abs(r.y - y) <= 3);
-        if (!r) { r = { y, parts: [] }; rows.push(r); }
-        r.parts.push({ x, s: it.str });
-      }
-      rows.sort((a, b) => b.y - a.y);
-      for (const r of rows) out.push(r.parts.sort((a, b) => a.x - b.x).map(p => p.s).join(' ').replace(/\s+/g, ' ').trim());
-      out.push('');
-    }
-    return out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  };
   Importer.pdf = async (path, name, opts, onPage) => {
     const lib = await loadPdfJs();
     const b64 = await bp.call('read:file', path);
@@ -463,12 +403,11 @@
     return doc;
   };
 
-  // Global drop overlay so the user can see where things will land.
   let depth = 0;
   window.addEventListener('dragenter', e => { if (e.dataTransfer && Importer.isFileDrag(e.dataTransfer.types)) { depth++; document.body.classList.add('dragging-files'); } });
   window.addEventListener('dragleave', () => { depth = Math.max(0, depth - 1); if (!depth) document.body.classList.remove('dragging-files'); });
   const dragDone = () => { depth = 0; document.body.classList.remove('dragging-files'); };
-  window.addEventListener('drop', dragDone, true);           // capture: a drop handled (and stopped) by a list still clears it
+  window.addEventListener('drop', dragDone, true);
   window.addEventListener('dragend', dragDone, true);
   window.addEventListener('blur', () => setTimeout(() => { if (!document.hasFocus()) dragDone(); }, 300));
   window.addEventListener('dragover', e => e.preventDefault());

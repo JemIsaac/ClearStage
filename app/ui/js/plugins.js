@@ -1,6 +1,3 @@
-// Plugins: optional extras you can install, turn on or off, and add from the Plugins menu.
-// Which plugins are installed / turned off is saved with your content (library.plugins), so it
-// survives updates and syncs between PCs.
 (function () {
   const { h, $, toast, menu, ask } = UI;
   const M = BPModel;
@@ -9,7 +6,6 @@
   const DEFAULT_NAMES = ['Option 1', 'Option 2', 'Option 3', 'Option 4', 'Option 5', 'Option 6'];
   Plugins.DEFAULT_NAMES = DEFAULT_NAMES;
 
-  // ---- Spinner templates: saved sets of names + look, for wheels and name pickers ----
   const TPL_KEYS = ['entries', 'title', 'resultText', 'colors', 'spinSeconds', 'removeAfterPick', 'sound', 'confetti', 'reducedMotion', 'segColors', 'winSounds'];
   const tpls = () => (S.library.wheelTemplates = S.library.wheelTemplates || []);
   Plugins.applyTemplate = (el, t) => { for (const k of TPL_KEYS) if (t[k] !== undefined) el[k] = JSON.parse(JSON.stringify(t[k])); el.removed = []; delete el.pending; };
@@ -42,10 +38,8 @@
       paint();
     });
   }
-  // ---- Templates for every plugin: a whole slide (Background layer and all) saved under a name ----
   const ptpls = () => (S.library.pluginTemplates = S.library.pluginTemplates || []);
   const KIND_NAME = { wheel: 'Wheel spinner', picker: 'Name picker', clock: 'Clock', stopwatch: 'Stopwatch', countdown: 'Countdown', ticker: 'Ticker', slideshow: 'Slideshow' };
-  // Which plugin made this item (null for ordinary slides)
   Plugins.pluginIdOf = d => {
     if (!d || d.type !== 'presentation') return null;
     if (d.subtype === 'game') { const g = (d.slides || []).flatMap(s => s.elements || []).find(e => e.kind === 'game'); return g ? g.game : null; }
@@ -65,7 +59,6 @@
   };
   Plugins.docFromTemplate = t => { const o = freshIds(t.doc); const d = M.newPresentation(t.name, { subtype: o.subtype }); Object.assign(d, o, { id: d.id, name: t.name }); return d; };
   Plugins.templatesFor = pid => ptpls().filter(t => t.plugin === pid);
-  // Blank, or one of your templates for this plugin (no question when there are none)
   Plugins.chooseStart = (o, pid, makeBlank, extra) => {
     const mine = Plugins.templatesFor(pid), old = extra || [];
     const add = d => S.insertDocs([d], o.where);
@@ -94,14 +87,10 @@
   };
   const newWheelDoc = t => { const d = M.newWheel(t ? t.name : 'Wheel', DEFAULT_NAMES.slice()); const el = d.slides[0].elements.find(e => e.kind === 'wheel'); el.title = ''; if (t) Plugins.applyTemplate(el, t); return d; };
   const newPickerDoc = t => { const el = els.picker(); if (t) Plugins.applyTemplate(el, t); return oneSlide(t ? t.name : 'Name picker', 'picker', el); };
-  // Choose blank or one of your templates (skips the question when there are none).
   const chooseThen = (o, make, pid) => {
     const done = t => { const d = make(t); S.insertDocs([d], o.where); if (!t) Editor.open(d.id); };
     Plugins.chooseStart(o, pid, () => done(null), tpls().filter(t => (t.kind || 'wheel') === pid).map(t => ({ label: t.name, icon: 'wheel', hint: (t.entries || []).length + ' names', onClick: () => done(t) })));
   };
-  // One full-screen plugin slide. Its usual look goes in a Background layer underneath (with the
-  // moving glow for games), so it can be deleted to show a photo, video or colour instead.
-  // Overlays (the ticker) have no background at all.
   const oneSlide = (name, subtype, el, bg, extra, glow) => {
     const d = M.newPresentation(name, Object.assign({ subtype }, extra || {}));
     const over = extra && extra.overlay;
@@ -117,7 +106,6 @@
   };
   Plugins.makeElement = kind => els[kind] ? els[kind]() : (window.BPGames && BPGames.TYPES[kind] ? BPGames.newElement(kind, M.uid('e')) : null);
 
-  // Photo slideshow: every picture in a folder becomes a slide that moves on by itself (looping is optional).
   async function photoSlideshow(o = {}) {
     const folder = await bp.call('dialog:folder'); if (!folder) return;
     let files = [];
@@ -150,7 +138,6 @@
     });
   }
 
-  // ---- The catalogue ----
   const CATALOG = [
     { id: 'wheel', cat: 'Games', name: 'Wheel spinner', icon: 'wheel', by: 'ClearStage', version: '2.0',
       desc: 'Spin a wheel of names, groups or prizes and reveal the result. Each pick can be removed so nothing comes up twice. Save your favourite sets as templates.',
@@ -178,7 +165,6 @@
       desc: 'Choose a folder of photos and get a slideshow with gentle dissolves (plays once, or loops if you choose). Ideal for walk-in, open days and celebrations.',
       add: o => photoSlideshow(o) },
   ];
-  // Game & classroom plugins (drawn by shared/games.js)
   for (const [type, T] of Object.entries((window.BPGames && BPGames.TYPES) || {})) {
     CATALOG.push({ id: type, cat: T.cat || 'Games', name: T.name, icon: T.icon, by: 'ClearStage', version: '2.0', desc: T.desc, game: true,
       add: o => { const blank = () => { const d = oneSlide(T.name, 'game', BPGames.newElement(type, M.uid('e')), T.bg || '#0b1f3a', null, T.accent || ['#3d7bfd', '#e0457b', '#20b2aa']); S.insertDocs([d], o.where); if (T.setupFirst && !o.remote) Editor.open(d.id); }; if (o.remote) return blank(); Plugins.chooseStart(o, type, blank); } });
@@ -187,11 +173,9 @@
   Plugins.CATALOG = CATALOG;
   Plugins.addById = (id, o = {}) => { const p = CATALOG.find(x => x.id === id); if (!p) return; if (!Plugins.isEnabled(id)) return toast(p.name + ' is turned off — turn it on in Plugins', 'warn'); p.add(o); };
 
-  // ---- Installed / turned on ----
   const conf = () => {
     const p = S.library.plugins = S.library.plugins || { installed: ['wheel'], disabled: [] };
     p.installed = p.installed || []; p.disabled = p.disabled || [];
-    // New built-in plugins arrive installed once (turn them off or uninstall as you like)
     p.offered = p.offered || [];
     for (const id of ['music']) if (!p.offered.includes(id)) { p.offered.push(id); if (!p.installed.includes(id)) p.installed.push(id); }
     return p;
@@ -204,7 +188,6 @@
   Plugins.uninstall = id => { const c = conf(); c.installed = c.installed.filter(x => x !== id); c.disabled = c.disabled.filter(x => x !== id); changed(); };
   Plugins.setEnabled = (id, on) => { const c = conf(); c.disabled = c.disabled.filter(x => x !== id); if (!on) c.disabled.push(id); changed(); };
 
-  // ---- Menus ----
   Plugins.menuItems = () => {
     const on = Plugins.enabled();
     return [
@@ -224,7 +207,6 @@
   }
   Plugins.paintButton = paintButton;
 
-  // ---- Plugin manager window ----
   Plugins.open = (tab) => {
     let cur = tab === 'installed' ? 'installed' : 'browse', q = '', cat = 'All';
     UI.modal('Plugins', body => {
@@ -269,7 +251,6 @@
     }, { wide: true });
   };
 
-  // Settings tab: what's on, what's installed but off, and what you can add, grouped by kind, each with a line about what it does
   Plugins.settingsSection = (p, repaint) => {
     const row = pl => {
       const installed = Plugins.isInstalled(pl.id), on = Plugins.isEnabled(pl.id);
@@ -288,7 +269,6 @@
       else list.forEach(x => box.appendChild(row(x)));
       p.appendChild(box);
     };
-    // A quick filter: 30-odd plugins is a lot to scroll
     const q = h('input.input.plug-filter', { type: 'search', placeholder: 'Find a plugin…', value: Plugins.setFilter || '' });
     q.addEventListener('input', () => { Plugins.setFilter = q.value; const t = q.value.trim().toLowerCase(); p.querySelectorAll('.plug-set-row').forEach(r => { r.hidden = !!t && !r.textContent.toLowerCase().includes(t); }); p.querySelectorAll('.plug-set-cat').forEach(c => { let n = c.nextElementSibling, any = false; while (n && n.classList.contains('plug-set-row')) { if (!n.hidden) any = true; n = n.nextElementSibling; } c.hidden = !any; }); });
     p.appendChild(q);
@@ -299,7 +279,6 @@
     if (!on.length && !off.length && !avail.length) p.appendChild(h('p.muted', null, 'No plugins available.'));
   };
 
-  // ---- Plugins tab in the left drawer: click to add, or drag into the playlist / slide area ----
   Plugins.renderList = () => {
     const box = $('#pluginList'); if (!box) return;
     box.innerHTML = '';

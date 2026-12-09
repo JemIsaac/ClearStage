@@ -8,7 +8,7 @@
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; cursor: none; }
   *, *::before, *::after { cursor: none !important; }
   #root { position: absolute; inset: 0; background: #000; }
-  .layer { position: absolute; inset: 0; transition-property: opacity; transition-timing-function: ease; pointer-events: none; } /* only game keys opt back in to touch */
+  .layer { position: absolute; inset: 0; transition-property: opacity; transition-timing-function: ease; pointer-events: none; }
   html, body { touch-action: manipulation; user-select: none; -webkit-user-select: none; }
   .buf { position: absolute; inset: 0; transition-property: opacity; transition-timing-function: linear; }
   #logo { display: flex; align-items: center; justify-content: center; background: #000; }
@@ -24,7 +24,6 @@
   #banner .res-name { font-size: 8.5vh; font-weight: 800; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   #banner .res-sub { font-size: 3.4vh; font-weight: 600; color: #36415a; margin-top: 1vh; }
   #fx { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-  /* Faint close button in the corner: shows only while the mouse is moving over the output */
   #closeX { position: fixed; top: 10px; right: 10px; width: 34px; height: 34px; border-radius: 50%; border: 0; z-index: 99; display: flex; align-items: center; justify-content: center;
     background: rgba(255,255,255,.08); color: rgba(255,255,255,.35); font: 18px/1 "Segoe UI", system-ui, sans-serif; opacity: 0; pointer-events: none; transition: opacity .3s, background .2s, color .2s; cursor: pointer !important; }
   #closeX.show { opacity: 1; pointer-events: auto; }

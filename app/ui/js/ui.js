@@ -1,4 +1,3 @@
-// Small UI helpers: element builder, modals, toasts, context menus, inline prompts.
 (function () {
   function h(tag, attrs, ...kids) {
     const [t0, ...cls] = tag.split('.');
@@ -28,13 +27,10 @@
     let t = $('#toast');
     if (!t) { t = h('div#toast'); document.body.appendChild(t); }
     t.textContent = msg; t.className = 'show ' + (kind || '');
-    // Optional action button, e.g. toast('Removed 3 items', '', { label: 'Undo', fn: History.doUndo })
     if (action && action.label) { const b = h('button.toast-act', { onclick: () => { t.className = ''; action.fn(); } }, action.label); t.append(' ', b); }
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, kind === 'error' ? 6000 : action ? 5000 : 2600);
   }
 
-  // Smoothness helpers.
-  // coalesce(fn): many calls in one moment -> one call (the list/grid redraws listen to several events).
   function coalesce(fn) {
     let queued = false;
     const run = () => { queued = false; fn(); };
@@ -43,11 +39,13 @@
     wrapped.cancel = () => { queued = false; };
     return wrapped;
   }
-  // keepScroll(el, fn): redraw a list without it jumping back to the top.
-  function keepScroll(el, fn) { const t = el ? el.scrollTop : 0, l = el ? el.scrollLeft : 0; fn(); if (el) { el.scrollTop = t; el.scrollLeft = l; } }
+  function keepScroll(el, fn) {
+    if (!el) return fn();
+    if (!el.__sw) { el.__sw = [el.scrollTop, el.scrollLeft]; el.addEventListener('scroll', () => { el.__sw = [el.scrollTop, el.scrollLeft]; }, { passive: true }); }
+    const [t, l] = el.__sw; fn();
+    if (t) el.scrollTop = t; if (l) el.scrollLeft = l;
+  }
 
-  // Progress bar shown for as long as a job runs (imports). Several jobs stack.
-  //   const p = progress('Importing'); p.set(0.4, '3 of 7', 'Sermon.pptx · Slide 4 of 20'); p.done('Added 7 items');
   function progress(title) {
     let wrap = $('#progressStack'); if (!wrap) { wrap = h('div#progressStack'); document.body.appendChild(wrap); }
     const pct = h('span.pg-pct', null, ''), count = h('span.pg-count', null, ''), sub = h('div.pg-sub', null, '\u00a0'), fill = h('div.pg-fill');
@@ -57,12 +55,11 @@
     const api = {
       set(frac, countText, subText) {
         if (finished) return;
-        frac = Math.max(cur, Math.min(1, +frac || 0)); cur = frac;     // never goes backwards
+        frac = Math.max(cur, Math.min(1, +frac || 0)); cur = frac;
         fill.style.width = (frac * 100).toFixed(1) + '%'; pct.textContent = Math.floor(frac * 100) + '%';
         el.setAttribute('aria-valuenow', Math.round(frac * 100));
         if (countText !== undefined) count.textContent = countText;
         if (subText !== undefined) sub.textContent = subText || '\u00a0';
-        // No news for a while (e.g. PowerPoint opening a big file): show it's still working
         el.classList.remove('busy'); clearTimeout(stall); stall = setTimeout(() => el.classList.add('busy'), 1500);
       },
       done(msg, kind) {
@@ -77,10 +74,7 @@
     return api;
   }
 
-  // Modal: returns { el, close }. content may be a Node or function(body, close).
   const stack = [];
-  // While a phone/iPad command runs, nothing may pop up on the PC (students may be using it).
-  // Dialogs are skipped: questions answer themselves (the phone already confirmed), windows don't open.
   let quiet = 0;
   async function quietly(fn) { quiet++; try { return await fn(); } finally { quiet--; } }
   function modal(title, content, opts = {}) {
@@ -126,14 +120,10 @@
     });
   }
 
-  // Context menu: items [{label, onClick, danger, sub:[...], disabled, sep}]
   let menuEl = null;
   function closeMenu() { if (menuEl) { menuEl.remove(); menuEl = null; } }
-  // Menus look the same everywhere: every row has an icon column (so labels line up), and common actions
-  // get their usual icon even when the code that built the menu didn't name one.
   const AUTO_ICON = [
     [/^clear$/i, 'x'], [/^next( preview size)?$/i, 'skipNext'], [/^notes/i, 'note'], [/^playing$/i, 'play'], [/^live tools/i, 'wheel'], [/preview size|text size|size$/i, 'type'],
-    // What a "New…" item makes
     [/^files?\b|^import files|powerpoint|\bpdf\b/i, 'file'], [/songselect|^song\b|lyrics/i, 'music'], [/^background/i, 'images'], [/bible/i, 'book'],
     [/^blank slides?|^new slides?|presentation/i, 'slides'], [/^section header|heading/i, 'heading'], [/^separator|line break/i, 'separator'],
     [/countdown/i, 'timer'], [/^website|web page/i, 'globe'], [/^app or window|window \(live\)/i, 'window'], [/camera|capture card/i, 'camera'],
@@ -152,8 +142,6 @@
     [/^(auto-?advance|timer)/i, 'timer'], [/^group|^layers?\b|^bring|^send (to )?back|^to (front|back)/i, 'layers'], [/^(select all|pick all)/i, 'check'], [/^unlink/i, 'link']
   ];
   const autoIcon = label => { for (const [re, ic] of AUTO_ICON) if (re.test(String(label || ''))) return ic; return null; };
-  // Long menus are put in the same order everywhere so things are easy to find:
-  // do it (go live, edit, add) · clipboard · organise · how it looks/plays · other · remove
   const GROUPS = [
     [/^(go live|play\b(?!back)|show\b(?! in)|open|edit|rename|add to playlist|spin|pick)/i],
     [/^(cut|copy|paste|duplicate)/i],
@@ -162,7 +150,7 @@
     [/^(transition|colour|color|playback|media options|note|loop|stop looping|auto-?advance|volume|fit|size|theme|style)/i],
     [/./],
   ];
-  const noDots = l => typeof l === 'string' ? l.replace(/\s*(…|\.\.\.)\s*$/, '') : l;   // menus never trail “…”
+  const noDots = l => typeof l === 'string' ? l.replace(/\s*(…|\.\.\.)\s*$/, '') : l;
   const groupOf = it => it.danger ? 9 : (it.group != null ? it.group : GROUPS.findIndex(([re]) => re.test(String(it.label || ''))));
   function tidy(items) {
     const list = items.filter(Boolean);
@@ -183,12 +171,10 @@
       for (const it of list) {
         if (!it) continue;
         if (it.sep) { parent.appendChild(h('div.ctx-sep')); continue; }
-        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick && !it.sub ? null : it.checked !== undefined ? autoIcon(it.label) : (autoIcon(it.label) || 'dot')));   // pick-one / tick lists stay plain
+        const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick && !it.sub ? null : it.checked !== undefined ? autoIcon(it.label) : (autoIcon(it.label) || 'dot')));
         const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : '') + (it.disabled && !it.onClick && !it.sub ? '.heading' : ''), null, (it.swatch || it.swatchBg) ? h('span.ctx-ico', null, h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || ''))) : h('span.ctx-ico', null, ic && UI.icon ? UI.icon(ic, 14) : null), h('span.ctx-label', null, noDots(it.label)), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
         if (it.sub) {
           const sub = h('div.ctx.sub'); build(it.sub, sub); row.appendChild(sub);
-          // Open to the left / move up when there's no room (menus near the screen edge)
-          // Stays open for a moment when the mouse cuts across other items on its way into it
           let shut;
           row.addEventListener('mouseenter', () => { clearTimeout(shut); parent.querySelectorAll(':scope > .ctx-item.open').forEach(x => x !== row && x.classList.remove('open')); row.classList.add('open'); });
           row.addEventListener('mouseleave', () => { shut = setTimeout(() => row.classList.remove('open'), 350); });
@@ -204,7 +190,6 @@
       }
     };
     build(items, menuEl);
-    // Type to find: start typing while a menu is open to narrow it down (searches inside sub-menus too)
     const all = []; (function walk(list, path) { for (const it of list) { if (!it || it.sep) continue; if (it.sub) walk(it.sub, path.concat(it.label)); else if (it.onClick && !it.disabled) all.push({ it, path }); } })(items, []);
     if (all.length >= 6) {
       const find = h('div.ctx-find', null, UI.icon ? UI.icon('search', 13) : null, h('span', null, 'Type to find…'));
@@ -257,22 +242,19 @@
   }
   function fmtTime(s) { if (!isFinite(s)) return '0:00'; s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }
 
-  // Colour picker menu: swatches with friendly names (no hex codes), plus a custom colour.
   const NAMED = [['#4c7dff', 'Blue'], ['#1d8a4f', 'Green'], ['#20b2aa', 'Teal'], ['#9b5de5', 'Purple'], ['#e0457b', 'Pink'], ['#c4322b', 'Red'], ['#f5a623', 'Orange'], ['#6c7a89', 'Grey']];
   function colourItems(current, apply, opts = {}) {
     const items = NAMED.map(([c, n]) => ({ label: n, swatch: opts.logo ? '' : c, swatchImg: opts.logo, swatchBg: c, swatchText: opts.logo ? '' : (opts.letter || ''), swatchRound: !!opts.round, checked: (current || '').toLowerCase() === c, onClick: () => apply(c) }));
     items.push({ sep: true }, { label: 'Custom colour…', onClick: () => { const inp = h('input', { type: 'color', value: current || '#4c7dff' }); inp.style.cssText = 'position:fixed;opacity:0;pointer-events:none'; document.body.appendChild(inp); inp.addEventListener('change', () => { apply(inp.value); inp.remove(); }); inp.addEventListener('blur', () => setTimeout(() => inp.remove(), 300)); inp.click(); } });
     return items;
   }
-  // Auto-correct a short name (headings): fixes clear typos using the spell checker's first suggestion.
-  // Leaves alone words in CAPITALS, words with numbers, and anything where the fix would change it a lot (names like Beecroft).
   function lev(a, b) { const m = a.length, n = b.length, d = Array.from({ length: m + 1 }, (_, i) => [i]); for (let j = 1; j <= n; j++) d[0][j] = j; for (let i = 1; i <= m; i++) for (let j = 1; j <= n; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1) - (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? 1 : 0)); return d[m][n]; }
   function autocorrect(text) {
     const sp = window.bp && bp.spell; if (!sp || !text) return { text, changes: [] };
     const changes = [];
     const out = String(text).replace(/[A-Za-z][A-Za-z’']*/g, (w, at, all) => {
       if (w.length < 3 || w === w.toUpperCase() || !sp.wrong(w)) return w;
-      if (/\b(mr|mrs|ms|miss|dr|rev|fr|pastor|bishop|canon|sr|br)\.?\s+$/i.test(all.slice(0, at))) return w;   // a person's name
+      if (/\b(mr|mrs|ms|miss|dr|rev|fr|pastor|bishop|canon|sr|br)\.?\s+$/i.test(all.slice(0, at))) return w;
       const s = (sp.suggest(w) || [])[0]; if (!s || /\s/.test(s)) return w;
       if (s[0].toLowerCase() !== w[0].toLowerCase() || lev(w.toLowerCase(), s.toLowerCase()) > (w.length > 6 ? 2 : 1)) return w;
       const fixed = w[0] === w[0].toUpperCase() ? s[0].toUpperCase() + s.slice(1) : s;
@@ -281,7 +263,6 @@
     });
     return { text: out, changes };
   }
-  // Correct, then say what changed with an Undo that also teaches the spell checker the original word
   function corrected(text, apply) {
     const r = autocorrect(text);
     apply(r.text);

@@ -1,22 +1,17 @@
-// Settings: one window, a tab list on the left, cards on the right, and a forgiving search box.
-// Everything saves as soon as it changes - there is no Save button.
 (function () {
   const { h, $, toast, field, select, seg } = UI;
   const Set = window.Settings = {};
-  // Tabs in groups, each group about one job. [key, label, icon, group heading shown above it]
   const TABS = [
     ['general', 'Slides & media', 'slides', 'Presenting'], ['screens', 'Screens & output', 'monitor'], ['themes', 'Themes', 'palette'], ['bible', 'Bible & songs', 'book'],
     ['workspaces', 'Workspaces & logos', 'home', 'Workspaces & Library'], ['library', 'Library', 'folder'], ['sync', 'Sharing between PCs', 'sync'],
     ['plugins', 'Plugins', 'puzzle', 'Connections'], ['remote', 'Phone remote', 'phone'], ['uo', 'Universal output', 'split'],
     ['display', 'Appearance', 'sliders', 'This PC'], ['keys', 'Keyboard shortcuts', 'keyboard'], ['backups', 'Backups & data', 'save'], ['bin', 'Recycle bin', 'trash'], ['about', 'About & help', 'info']
   ];
-  // Cards that live on a different tab from the code that draws them ('tab:key' → tab, or null to leave out)
   const MOVE = {
     'backups:librarybackup': 'library', 'backups:libraryfolder': 'library', 'backups:stockbg': 'library', 'workspaces:libeverywhere': 'library',
     'sync:library': 'library', 'general:setup': 'about', 'sync:updates': null
   };
   const homeOf = (tab, key) => { const m = MOVE[tab + ':' + key]; return m === undefined ? tab : m; };
-  // Search index: [tab, card key, title, extra words people might type]
   const INDEX = [
     ['general', 'pptx', 'PowerPoint import', 'ppt pptx slides exact editable powerpoint import fonts keynote ask each time remember'],
     ['display', 'accent', 'Highlight colour', 'accent colour color highlight theme blue green buttons selection appearance'],
@@ -84,17 +79,14 @@
         nav.innerHTML = '';
         for (const [k, l, ic, grp] of TABS) { if (grp) nav.appendChild(h('div.set-group', null, grp)); nav.appendChild(h('button' + (k === state.cur ? '.on' : ''), { onclick: () => go(k) }, h('span.set-ic', null, UI.icon(ic)), l)); }
       };
-      // Each paint builds a fresh page and only shows it if no newer paint started meanwhile
-      // (two quick paints used to both add their cards, showing things twice).
       let paintNo = 0;
       const paint = async () => {
         paintNav();
         const my = ++paintNo, cur = state.cur, page = h('div.set-page');
         const title = TABS.find(t => t[0] === cur);
         page.appendChild(h('h2.set-title', null, title[1]));
-        const shownSoon = setTimeout(() => { if (my === paintNo) pane.replaceChildren(page); }, 120);   // a slow page shows as it fills
+        const shownSoon = setTimeout(() => { if (my === paintNo) pane.replaceChildren(page); }, 120);
         if (SECTIONS[cur]) await SECTIONS[cur](page, paint);
-        // Leave out cards that belong on another tab, and bring in the ones that belong here
         for (const c of [...page.querySelectorAll(':scope > .set-card[data-key]')]) if (homeOf(cur, c.dataset.key) !== cur) c.remove();
         for (const src of new globalThis.Set(Object.keys(MOVE).filter(k => MOVE[k] === cur).map(k => k.split(':')[0]))) {
           const tmp = h('div'); try { await SECTIONS[src](tmp, paint); } catch (e) { console.warn(e); }
@@ -134,7 +126,6 @@
     }, { wide: true });
   };
 
-  // ---- Forgiving search: always returns the closest matches, even with typos ----
   const norm = s => s.toLowerCase().replace(/colour/g, 'color').replace(/[^a-z0-9 ]+/g, ' ').trim();
   function lev(a, b) {
     if (a === b) return 0; if (!a.length) return b.length; if (!b.length) return a.length;
@@ -173,10 +164,8 @@
     return scored.filter((s, i) => i < 3 || s.score >= top * 0.75).slice(0, 7).map(s => s.entry);
   };
 
-  // ---- Helpers ----
   const save = patch => S.saveSettings(patch).catch(e => toast(e.message, 'error'));
   const card = (key, title, desc, ...children) => h('section.set-card', { 'data-key': key }, h('div.set-card-head', null, h('h3', null, title), desc ? h('p.set-desc', null, desc) : null), ...children);
-  // On/off settings are switches: the label on the left, the switch on the right
   const chk = (label, value, onChange, hint) => { const c = h('input.switch', { type: 'checkbox', checked: !!value, role: 'switch' }); c.addEventListener('change', () => onChange(c.checked)); return h('label.set-toggle', null, h('span.t-text', null, h('span.t-label', null, label), hint ? h('span.t-hint', null, hint) : null), c); };
   const num = (value, onChange, attrs) => { const i = h('input.input.num', Object.assign({ type: 'number', value }, attrs || {})); i.addEventListener('change', () => onChange(+i.value)); return i; };
   const imp = () => S.settings.importDefaults || {};
@@ -207,7 +196,6 @@
     },
 
     display(p, repaint) {
-      // Control panel (the right-hand side): what it shows, in what order, and how big
       if (window.RightPanel) {
         const R = RightPanel, cfg = R.get();
         const rows = h('div.rp-set-list');
@@ -234,7 +222,6 @@
         h('div.acc-row', null, ...ACC.map(([c, n]) => h('button.acc-sw' + (c === acc ? '.on' : ''), { style: { '--sw': c }, title: n, 'aria-label': n, onclick: () => pick(c) })),
           h('label.acc-custom', null, custom, h('span', null, ACC.some(x => x[0] === acc) ? 'Custom…' : 'Custom'))),
         h('div.row-flex', null, h('button.btn.small.primary', null, 'Example button'), h('span.hint', null, ACC.find(x => x[0] === acc) ? ACC.find(x => x[0] === acc)[1] : acc.toUpperCase()))));
-      // Clock and date on the home screen
       const ck = Object.assign({ show: true, h24: 'auto', seconds: false, date: 'auto' }, S.settings.clock);
       const setCk = async patch => { await save({ clock: Object.assign({}, ck, patch) }); if (window.Home && !$('#home').hidden) Home.tick(true); if (window.Home) Home.topTick(true); repaint(); };
       const seg = (opts, val, on) => h('div.seg', null, ...opts.map(([v, l]) => h('button' + (v === val ? '.on' : ''), { type: 'button', onclick: () => on(v) }, l)));
@@ -368,10 +355,8 @@
         h('div.row-flex.wrap', null, h('span', null, 'KJV: ' + (kjv && kjv.ready ? 'downloaded ✓' : 'not downloaded yet')),
           h('button.btn.small', { onclick: async () => { toast('Downloading KJV…'); try { await bp.call('bible:download'); toast('KJV ready'); repaint(); } catch (e) { toast(e.message, 'error'); } } }, kjv && kjv.ready ? 'Re-download' : 'Download KJV (free)'),
           h('button.btn.small', { onclick: async () => { const [f] = await bp.call('dialog:open', { properties: ['openFile'], filters: [{ name: 'Bible JSON', extensions: ['json'] }] }); if (!f) return; try { await bp.call('bible:importFile', f); toast('Bible imported'); repaint(); } catch (e) { toast(e.message, 'error'); } } }, 'Import file…'))));
-      // ---- NIV and other translations through API.Bible (free for non-commercial use, like a school) ----
       const ids = Object.assign({}, b.apiBibleIds);
       const nivReady = !!(b.apiBibleKey && ids.NIV);
-      // Keys show as dots; the eye button shows them while you check one
       const secret = inp => {
         inp.type = 'password'; inp.autocomplete = 'off'; inp.spellcheck = false;
         const eye = h('button.icon-btn.secret-eye', { type: 'button', title: 'Show key', onclick: () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; eye.title = show ? 'Hide key' : 'Show key'; eye.classList.toggle('on', show); } }, UI.icon('eye', 16));
@@ -387,7 +372,6 @@
         found.innerHTML = '';
         if (!Array.isArray(r)) { found.append(h('p.hint.warn-text', null, (r && r.__error) || 'Couldn’t check that key')); return; }
         const nb = Object.assign({}, S.settings.bible.apiBibleIds);
-        // NIV (and NKJV) are connected automatically when the key allows them
         let auto = [];
         for (const want of ['NIV', 'NIVUK', 'NKJV', 'NLT', 'NIRV', 'CSB', 'NASB', 'MSG', 'AMP']) { const m = r.find(x => x.abbr === want); const keyName = want === 'NIVUK' ? 'NIV' : want; if (m && !nb[keyName]) { nb[keyName] = m.id; auto.push(keyName); } }
         await setB({ apiBibleKey: key, apiBibleIds: nb });
@@ -416,7 +400,6 @@
         found,
         h('p.hint', null, 'Passages are saved after first use, so they work offline.'));
       p.appendChild(nivCard);
-      // ---- Free translations: no key, nothing to sign up for ----
       const freeBox = h('div.bib-found');
       const showFree = async () => {
         freeBox.innerHTML = ''; freeBox.append(h('div.sh-loading', null, h('span.spin'), 'Getting the list…'));
@@ -463,7 +446,6 @@
         const urlRow = (n, main) => h('div.remote-url' + (main ? '.main' : ''), null, h('code', null, withPin(n.url)), n.name ? h('span.hint', null, n.name) : null, h('button.btn.small', { onclick: () => { navigator.clipboard.writeText(withPin(n.url)); toast('Copied'); } }, 'Copy'));
         c.appendChild(h('p', null, 'Open this on a phone or tablet:'));
         c.appendChild(urlRow(nets[0], true));
-        // No IP needed: the PC answers to a name, and the phone remote lists every ClearStage PC it can find
         if (info.localNames && info.localNames.length) {
           c.appendChild(h('p.hint', null, 'Or on the same Wi-Fi:'));
           c.appendChild(urlRow({ url: 'http://' + info.localNames[1] + ':' + info.port + '/', name: 'this PC' }));
@@ -472,7 +454,6 @@
           c.appendChild(h('p.hint', null, h('b', null, 'One link for every PC: '), 'in the remote, tap the PC name, then “Save my one link”. Works even if the network blocks the names above.'));
         }
         if (nets.length > 1) { const more = h('details.remote-more', null, h('summary', null, 'Other addresses on this PC (' + (nets.length - 1) + ')')); nets.slice(1).forEach(n => more.appendChild(urlRow(n))); c.appendChild(more); }
-        // Live status: has any phone actually reached this PC?
         const status = h('div.remote-status');
         const paintStatus = i => {
           status.innerHTML = '';
@@ -482,7 +463,6 @@
         };
         paintStatus(info); c.appendChild(status);
         const poll = setInterval(async () => { if (!status.isConnected) return clearInterval(poll); try { paintStatus(await bp.call('remote:info')); } catch (e) {} }, 2500);
-        // Windows Firewall
         const fw = h('div.remote-fw', null, h('span.hint', null, 'Checking Windows Firewall…'));
         c.appendChild(fw);
         const fixBtn = (label, plain) => h('button.btn.small' + (plain ? '' : '.primary'), { onclick: async e => { e.target.disabled = true; e.target.textContent = 'Waiting for Windows…'; const res = await bp.call('remote:firewallFix').catch(() => null); if (res && res.result === 'cancelled') toast('Windows didn’t allow the change. An administrator needs to approve it.', 'error'); else if (res) toast('Phones are now allowed through the firewall'); paintFw(res); } }, label || 'Allow phones through the firewall');
@@ -559,7 +539,6 @@
           h('span.bin-date', null, when(it.deletedAt)),
           h('button.btn', { onclick: async e => { e.preventDefault(); await restore(it.id); toast('Restored'); repaint(); } }, 'Restore'));
         box.addEventListener('change', () => { if (box.checked) picked.add(it.id); else picked.delete(it.id); el.classList.toggle('on', box.checked); lastIdx = items.indexOf(it); paintBar(); });
-        // Shift-click ticks (or unticks) everything between the last one and this one
         el.addEventListener('click', e => {
           if (!e.shiftKey || lastIdx < 0 || e.target.closest('button')) return;
           e.preventDefault();
@@ -575,7 +554,6 @@
     },
 
     async backups(p, repaint) {
-      // ---- Automatic backups (kept outside the data folder) ----
       let info = { dir: '', list: [] };
       try { info = await bp.call('ub:list'); } catch (e) {}
       const bc = card('backups', 'Backups', 'Automatic every 30 minutes. Last 20 kept.');
@@ -596,7 +574,6 @@
         h('button.icon-btn.small', { title: 'Delete this backup', onclick: async () => { if (!(await UI.confirmBox('Delete this backup?', fmt(b.created) + ' — this cannot be undone.', 'Delete', true))) return; await bp.call('ub:delete', b.name); repaint(); } }, UI.icon('trash', 13)))));
       p.appendChild(bc);
 
-      // ---- Library backup off this PC ----
       let lb = { list: [] };
       try { lb = (await bp.call('libbackup:list')) || lb; } catch (e) {}
       if (!Array.isArray(lb.list)) lb.list = [];
@@ -621,14 +598,12 @@
       }
       p.appendChild(lc);
 
-      // ---- The Library as folders in File Explorer ----
       const on = S.settings.libraryFolder !== false;
       const fc = card('libraryfolder', 'Library folder in File Explorer', 'Stays in sync both ways.');
       fc.appendChild(chk('Show the Library as folders', on, v => save({ libraryFolder: v ? true : false })));
       if (on) fc.appendChild(h('div.row-flex.wrap', null, h('code.path', null, S.dataDir + (S.dataDir.includes('/') ? '/' : '\\') + 'Library'), h('button.btn.small', { onclick: () => ContextMenus.openLibraryFolder() }, 'Open folder')));
       p.appendChild(fc);
 
-      // ---- Share setup ----
       const PARTS = [['themes', 'Themes'], ['workspaces', 'Workspaces & logos'], ['plugins', 'Plugins'], ['folders', 'Library folder names'], ['templates', 'Playlist templates'], ['preferences', 'Shortcuts & preferences']];
       const picks = {}; PARTS.forEach(([k]) => picks[k] = true);
       const sc = card('share', 'Share your setup', 'Themes, workspaces and preferences, for another PC.');
@@ -681,7 +656,6 @@
     },
   };
 
-  // ---- Import someone's shared setup ----
   Set.importSetup = async (repaint) => {
     let d; try { d = await bp.call('setup:open'); } catch (e) { return toast(e.message, 'error'); }
     if (!d) return;
@@ -719,7 +693,6 @@
     });
   };
 
-  // ---- Restore from the Recycle bin ----
   async function restore(id) {
     const it = await bp.call('bin:take', id);
     if (!it || !it.data) { toast('That item could not be restored', 'error'); return; }
@@ -732,7 +705,6 @@
           if (!f) { f = S.library.folders.find(x => x.name === 'RESTORED') || { id: BPModel.uid('f'), name: 'RESTORED' }; if (!S.library.folders.includes(f)) S.library.folders.push(f); d.folderId = f.id; S.saveLibrary(); }
           d.scope = 'library';
         } else if (!Object.values(S.playlists).some(pl => pl.entries.some(e => e.docId === d.id))) {
-          // It belonged to a playlist; put it back at the end of the open playlist.
           const pl = S.playlist();
           if (pl) { pl.entries.push(S.newEntry('doc', { docId: d.id })); S.savePlaylist(pl); } else { d.scope = 'library'; }
         }
