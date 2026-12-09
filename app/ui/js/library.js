@@ -75,13 +75,25 @@
     // Items outside any folder can sit between folders: d.libAfter names the top-level row they follow ('^' = the top)
     const looseAll = libDocs.filter(d => !folders.some(f => f.id === d.folderId) && matches(d)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     const placed = new Set();
-    const putLoose = after => { if (L.text) return; for (const d of looseAll) if (!placed.has(d.id) && d.libAfter === after) { placed.add(d.id); const r = itemRow(d); placeDrop(r, { group: after }); box.appendChild(r); } };
+    // A heading with text works like a folder: everything under it (until the next heading or divider) folds away. Dividers just divide.
+    let shutUnder = null, headRow = null, headCount = 0;
+    const closeHead = () => { if (headRow) { const c = headRow.querySelector('.count'); if (c) c.textContent = headCount ? String(headCount) : ''; } headRow = null; headCount = 0; shutUnder = null; };
+    const putLoose = after => { if (L.text) return; for (const d of looseAll) if (!placed.has(d.id) && d.libAfter === after) { placed.add(d.id); if (headRow) headCount++; if (shutUnder) continue; const r = itemRow(d); if (headRow) r.classList.add('in-head'); placeDrop(r, { group: after }); box.appendChild(r); } };
     let prev = '^'; putLoose('^');
     for (const f of S.library.folders) {
       // Headings and dividers organise the list (hidden while searching)
-      if (f.type) { if (!L.text && S.inWs(f.workspaces)) { const r = f.type === 'divider' || !String(f.name || '').trim() ? dividerRow(f) : headingRow(f); placeDrop(r, { before: prev, after: f.id }); box.appendChild(r); prev = f.id; putLoose(f.id); } continue; }
-      if (isTop(f) && drawFolder(f, 0, seen, { before: prev, after: f.id })) { prev = f.id; putLoose(f.id); }
+      if (f.type) { if (!L.text && S.inWs(f.workspaces)) {
+        closeHead();
+        const isHead = !(f.type === 'divider' || !String(f.name || '').trim());
+        const r = isHead ? headingRow(f) : dividerRow(f);
+        if (isHead) { headRow = r; if (!L.headOpen.has(f.id)) shutUnder = f.id; }
+        placeDrop(r, { before: prev, after: f.id }); box.appendChild(r); prev = f.id; putLoose(f.id); } continue; }
+      if (!isTop(f)) continue;
+      if (shutUnder && !L.text && S.folderVisible(f)) { headCount++; prev = f.id; putLoose(f.id); continue; }
+      const before = box.children.length;
+      if (drawFolder(f, 0, seen, { before: prev, after: f.id })) { if (headRow) { headCount++; for (let k = before; k < box.children.length; k++) box.children[k].classList.add('in-head'); } prev = f.id; putLoose(f.id); }
     }
+    closeHead();
     // Folders kept for other workspaces are still in the Library folder in File Explorer: list them here too
     // (folded away), so what you see matches what's on disk.
     const elsewhere = real.filter(f => !S.folderVisible(f) && isTop(f) && !L.text);
@@ -111,10 +123,17 @@
   // One kind of marker: with text it's a heading, without text it's a divider line
   const setMark = (f, v, raw) => { v = String(v || '').trim(); if (v && !raw) return UI.corrected(v, t => setMark(f, t, true)); f.type = v ? 'heading' : 'divider'; f.name = v; S.saveLibrary(); L.render(); };
   const editMark = row => { const f = S.library.folders.find(x => x.id === row.dataset.fid); if (f) inlineEdit(row, f.name || '', v => setMark(f, v), { blank: true }); };
+  // Which headings are open (kept on this PC)
+  L.headOpen = new Set((() => { try { return JSON.parse(localStorage.getItem('cs-lib-heads') || '[]'); } catch (e) { return []; } })());
+  L.toggleHead = id => { if (L.headOpen.has(id)) L.headOpen.delete(id); else L.headOpen.add(id); try { localStorage.setItem('cs-lib-heads', JSON.stringify([...L.headOpen])); } catch (e) {} L.render(true); };
   function headingRow(f) {
-    const row = h('div.row.lib-heading', { 'data-fid': f.id, style: { '--hc': f.color || '#5b6b8c' }, title: 'Heading · double-click to change (clear the text to make it a divider) · right-click for more' }, h('span.name', null, f.name));
-    let last = 0;
-    row.addEventListener('click', () => { const now = Date.now(); if (now - last < 420) { last = 0; editMark(row); } else last = now; });
+    const open = L.headOpen.has(f.id);
+    const row = h('div.row.lib-heading' + (open ? '.open' : ''), { 'data-fid': f.id, style: { '--hc': f.color || '#5b6b8c' }, title: 'Click to open or close · double-click to rename · right-click for more' },
+      h('span.caret' + (open ? '' : '.shut'), null, UI.icon('chev', 12)), h('span.name', null, f.name), h('span.count'));
+    row.addEventListener('click', e => {
+      if (e.detail === 2) { L.toggleHead(f.id); editMark(row); return; }   // double-click renames (and undoes the first click's toggle)
+      L.toggleHead(f.id);
+    });
     row.addEventListener('contextmenu', e => { e.preventDefault(); menu(e.clientX, e.clientY, [
       { label: 'Rename', icon: 'pencil', onClick: () => editMark(row) },
       { label: 'Make divider', icon: 'minus', onClick: () => setMark(f, '') },

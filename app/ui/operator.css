@@ -1706,3 +1706,10 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .rp-sec[data-sec="live"] > .rp-head { display: none; }
 /* Panel settings stays pinned to the bottom of the panel; nothing is hidden under it once you scroll down */
 .rp-foot { position: sticky; bottom: 0; z-index: 4; margin: auto -18px 0; padding: 12px 18px 14px; background: var(--panel); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
+/* Library headings fold like folders */
+#library .row.lib-heading { cursor: pointer; }
+#library .row.lib-heading .caret { order: -1; display: inline-flex; color: var(--dim); transition: transform .15s; }
+#library .row.lib-heading .caret.shut { transform: rotate(-90deg); }
+#library .row.lib-heading .count { order: 2; font-size: 12px; color: var(--dim); min-width: 14px; text-align: right; }
+#library .row.lib-heading:hover .name { color: color-mix(in srgb, var(--hc) 55%, var(--fg)); }
+#library .row.in-head { margin-left: 14px; }
