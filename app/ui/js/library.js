@@ -22,7 +22,7 @@
   document.addEventListener('dragleave', e => { if (!e.relatedTarget) clearDropMarks(); }, true);   // left the window
   // Redraw only when something shown has actually changed. Redrawing the same list under the mouse made the
   // hovered row flash every few seconds (each sync or Library-folder check asked for a redraw).
-  const sigOf = () => { try { return JSON.stringify([S.campus, L.text, L.filter, L.open, [...L.picked], L.sel, S.library.folders, Object.values(S.docs).filter(d => d.scope === 'library').map(d => [d.id, d.name, d.folderId, d.workspaces, d.type, d.kind, d.isSong, d.thumb, d.locked])]); } catch (e) { return Math.random(); } };
+  const sigOf = () => { try { return JSON.stringify([S.campus, L.text, L.filter, L.open, [...L.picked], [...L.pickedF], L.sel, S.library.folders, Object.values(S.docs).filter(d => d.scope === 'library').map(d => [d.id, d.name, d.folderId, d.workspaces, d.type, d.kind, d.isSong, d.thumb, d.locked])]); } catch (e) { return Math.random(); } };
   L.render = (force) => {
     L.schedule.cancel();
     if (L.editing && L.editInput && L.editInput.isConnected) { L.renderLater = true; return; }
@@ -46,23 +46,37 @@
       if (!S.folderVisible(f) || seen.has(f.id)) return false; seen.add(f.id);
       const items = itemsIn(f), kids = childrenOf(f.id).filter(S.folderVisible), total = deepCount(f);
       const open = L.open[f.id] || (L.text && total);
-      const isSel = L.sel && L.sel.kind === 'folder' && L.sel.id === f.id;
+      const isSel = (L.sel && L.sel.kind === 'folder' && L.sel.id === f.id && !L.picked.size) || L.pickedF.has(f.id);
       const fixed = f.locked;
       const row = h('div.row.folder' + (open ? '.open' : '') + (isSel ? '.sel' : '') + (f.builtin ? '.builtin' : '') + (f.locked ? '.locked' : ''), { 'data-fid': f.id, draggable: f.builtin || f.locked ? 'false' : 'true', style: { '--depth': depth }, title: f.locked ? 'Locked: you can add to it, but it and its items can’t be renamed or removed · right-click to unlock' : f.builtin ? 'Always here · drag another folder in to tidy up' : 'Click to open · drag onto another folder to put it inside' },
         h('span.caret' + (open ? '' : '.shut'), null, UI.icon('chev', 12)), h('span.fico', { style: { color: f.color || '' } }, UI.icon(open ? 'folderOpen' : 'folder', 15)), h('span.name', null, f.name),
         fixed ? h('span.lib-lock', { title: 'Locked — click to unlock', onclick: ev => { ev.stopPropagation(); L.setLock(f, false); } }, UI.icon('lock', 12)) : shareBadge(f.workspaces),
         h('span.count', null, total || ''));
       // One click opens/closes it; a quick second click (double-click) renames it right there
-      row.addEventListener('click', () => {
+      row.addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });
+      row.addEventListener('click', e => {
+        // Ctrl- or Shift-click picks the folder along with other folders and items (it doesn't open)
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+          if (L.sel && L.sel.kind === 'folder' && !L.pickedF.size && !L.picked.size) L.pickedF.add(L.sel.id);
+          if (L.pickedF.has(f.id)) L.pickedF.delete(f.id); else L.pickedF.add(f.id);
+          L.sel = { kind: 'folder', id: f.id }; L.paintPicked(); return;
+        }
         const now = Date.now(), lc = L._lastClick;
-        L.sel = { kind: 'folder', id: f.id }; L.picked.clear();
+        L.sel = { kind: 'folder', id: f.id }; L.picked.clear(); L.pickedF.clear();
         if (lc && lc.id === f.id && now - lc.t < 420) { L._lastClick = null; L.open[f.id] = !L.open[f.id]; L.render(); L.renameFolder(freshF(f)); return; }
         L._lastClick = { id: f.id, t: now };
         L.open[f.id] = !L.open[f.id]; L.render();
         Grid.previewFolder(f.id);      // all its items in the slide area
       });
-      row.addEventListener('dragstart', e => { e.stopPropagation(); e.dataTransfer.setData('application/x-bp-folder', f.id); e.dataTransfer.effectAllowed = 'move'; });
-      row.addEventListener('contextmenu', e => { e.preventDefault(); folderMenu(freshF(f), e.clientX, e.clientY); });
+      row.addEventListener('dragstart', e => {
+        e.stopPropagation(); e.dataTransfer.setData('application/x-bp-folder', f.id); e.dataTransfer.effectAllowed = 'move';
+        if (L.pickedF.has(f.id) && pickCount() > 1) e.dataTransfer.setData('application/x-bp-sel', JSON.stringify(pickSel()));
+      });
+      row.addEventListener('contextmenu', e => {
+        e.preventDefault();
+        if (L.pickedF.has(f.id) && pickCount() > 1) return manyMenu(e.clientX, e.clientY);
+        L.pickedF.clear(); L.picked.clear(); L.paintPicked(); folderMenu(freshF(f), e.clientX, e.clientY);
+      });
       folderDrop(row, f, null, depth === 0 ? Object.assign({ open: !!open }, slot) : null);
       box.appendChild(row);
       if (!open) return true;
@@ -164,13 +178,18 @@
 
   // ---- Selecting Library items: click one, Shift-click for everything in between, Ctrl-click to add or remove one ----
   L.picked = new window.Set();
+  L.pickedF = new window.Set();   // folders picked along with items (Ctrl- or Shift-click)
   const pickedDocs = () => [...L.picked].map(id => S.docs[id]).filter(Boolean);
-  L.paintPicked = () => { for (const r of $$('#grid .lib-row[data-doc]')) r.classList.toggle('sel', L.picked.has(r.dataset.doc)); for (const t of $$('#grid .lib-tile[data-doc]')) t.classList.toggle('msel', L.picked.size > 1 && L.picked.has(t.dataset.doc)); for (const r of $$('#library .row.lib-item[data-did]')) r.classList.toggle('sel', L.picked.has(r.dataset.did)); for (const r of $$('#library .row.folder.sel')) r.classList.remove('sel'); };
+  const pickedFolders = () => [...L.pickedF].map(id => S.library.folders.find(f => f.id === id)).filter(Boolean);
+  const pickCount = () => pickedDocs().length + pickedFolders().length;
+  const pickSel = () => ({ docs: pickedDocs().map(d => d.id), folders: pickedFolders().map(f => f.id) });
+  const readSel = e => { try { const v = JSON.parse(e.dataTransfer.getData('application/x-bp-sel') || 'null'); return v && { docs: (v.docs || []).map(id => S.docs[id]).filter(Boolean), folders: (v.folders || []).map(id => S.library.folders.find(f => f.id === id)).filter(Boolean) }; } catch (er) { return null; } };
+  L.paintPicked = () => { for (const r of $$('#grid .lib-row[data-doc]')) r.classList.toggle('sel', L.picked.has(r.dataset.doc)); for (const t of $$('#grid .lib-tile[data-doc]')) t.classList.toggle('msel', L.picked.size > 1 && L.picked.has(t.dataset.doc)); for (const r of $$('#library .row.lib-item[data-did]')) r.classList.toggle('sel', L.picked.has(r.dataset.did)); for (const r of $$('#library .row.folder[data-fid]')) r.classList.toggle('sel', L.pickedF.has(r.dataset.fid)); };
   function pickItem(d, ev) {
     const rows = $$('#library .row.lib-item[data-did]').map(r => r.dataset.did);
     if (ev.ctrlKey || ev.metaKey) { if (L.picked.has(d.id)) L.picked.delete(d.id); else L.picked.add(d.id); L.anchor = d.id; }
     else if (ev.shiftKey && L.anchor && rows.includes(L.anchor)) { const a = rows.indexOf(L.anchor), b = rows.indexOf(d.id); L.picked = new window.Set(rows.slice(Math.min(a, b), Math.max(a, b) + 1)); }
-    else { L.picked = new window.Set([d.id]); L.anchor = d.id; }
+    else { L.picked = new window.Set([d.id]); L.anchor = d.id; L.pickedF.clear(); }
     L.sel = L.picked.size ? { kind: 'item', id: d.id } : null;
     L.paintPicked();
   }
@@ -179,7 +198,8 @@
     row.addEventListener('dragstart', e => {
       const ids = L.picked.has(d.id) && L.picked.size > 1 ? pickedDocs().map(x => x.id) : [d.id];
       e.dataTransfer.setData('application/x-bp-doc', ids[0]); if (ids.length > 1) e.dataTransfer.setData('application/x-bp-docs', ids.join(','));
-      e.dataTransfer.effectAllowed = 'copy'; Importer.drag = { kind: 'doc', docIds: ids };
+      e.dataTransfer.effectAllowed = 'copyMove'; Importer.drag = { kind: 'doc', docIds: ids };
+      if (L.picked.has(d.id) && L.pickedF.size) e.dataTransfer.setData('application/x-bp-sel', JSON.stringify(pickSel()));
     });
     row.addEventListener('dblclick', e => { if (e.ctrlKey || e.metaKey || e.shiftKey) return; S.insertDocs([S.docs[d.id] || d]); });
     row.addEventListener('mousedown', e => { if (e.shiftKey) e.preventDefault(); });   // no text highlighting on Shift-click
@@ -188,7 +208,7 @@
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       if (d.folderId && S.library.folders.some(f => f.id === d.folderId)) Grid.previewFolder(d.folderId, d.id); else Grid.preview(d);
     });
-    row.addEventListener('contextmenu', e => { e.preventDefault(); d = S.docs[d.id] || d; if (!L.picked.has(d.id)) { L.picked = new window.Set([d.id]); L.anchor = d.id; L.paintPicked(); } L.picked.size > 1 ? manyMenu(e.clientX, e.clientY) : itemMenu(d, e.clientX, e.clientY); });
+    row.addEventListener('contextmenu', e => { e.preventDefault(); d = S.docs[d.id] || d; if (!L.picked.has(d.id)) { L.picked = new window.Set([d.id]); L.anchor = d.id; L.pickedF.clear(); L.paintPicked(); } pickCount() > 1 ? manyMenu(e.clientX, e.clientY) : itemMenu(d, e.clientX, e.clientY); });
     return row;
   }
 
@@ -208,6 +228,8 @@
       if (slot && edgeDrop(row, e, slot)) return;
       const f = freshF(f0);
       e.preventDefault(); e.stopPropagation(); unmark(); L.lastFolder = f.id;
+      const sel = readSel(e);
+      if (sel) { L.moveSel(sel, f.id); return; }
       const fid = e.dataTransfer.getData('application/x-bp-folder');
       if (fid) { L.moveFolderInto(fid, f.id); return; }
       const entryId = e.dataTransfer.getData('application/x-bp-entry');
@@ -255,6 +277,8 @@
     if (entryId) { const en = S.entry(entryId); if (en && S.docs[en.docId]) docs = [S.docs[en.docId]]; }
     else if (many.length > 1) docs = many.map(id => S.docs[id]);
     else if (one && S.docs[one]) docs = [S.docs[one]];
+    const sel = readSel(e);
+    if (sel) for (const f of sel.folders) L.moveFolderInto(f.id, null);
     for (const d of docs) {
       if (d.folderId && L.lockedMsg(d)) return true;
       if (entryId && d.scope !== 'library' && d.workspaces === undefined) d.workspaces = [S.campus];
@@ -287,10 +311,28 @@
     const box = $('#library');
     const target = () => { const fs = S.realFolders(); return fs.find(f => f.id === L.lastFolder) || fs.find(f => L.open[f.id]) || fs[0]; };
     // The whole-Library outline is only for things coming in (files, playlist items), not for moving Library items around
-    box.addEventListener('dragover', e => { e.preventDefault(); $$('#library .drop-into, #library .drop-in, #library .drop-before, #library .drop-after').forEach(x => x.classList.remove('drop-into', 'drop-in', 'drop-before', 'drop-after')); const t = [...e.dataTransfer.types]; if (Importer.isFileDrag(t) || t.includes('application/x-bp-entry')) box.classList.add('drop-zone'); });
-    box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop-zone'); });
+    const inner = t => t.includes('application/x-bp-sel') || t.includes('application/x-bp-folder') || (t.includes('application/x-bp-doc') && !t.includes('application/x-bp-entry'));
+    box.addEventListener('dragover', e => {
+      e.preventDefault(); $$('#library .drop-into, #library .drop-in, #library .drop-before, #library .drop-after').forEach(x => x.classList.remove('drop-into', 'drop-in', 'drop-before', 'drop-after'));
+      const t = [...e.dataTransfer.types];
+      box.classList.toggle('drop-out', inner(t) && !e.target.closest('.row'));   // Library items let go on empty space come out of their folder
+      if (Importer.isFileDrag(t) || t.includes('application/x-bp-entry')) box.classList.add('drop-zone');
+    });
+    box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop-zone', 'drop-out'); });
     box.addEventListener('drop', async e => {
-      box.classList.remove('drop-zone');
+      box.classList.remove('drop-zone', 'drop-out');
+      const t = [...e.dataTransfer.types];
+      if (inner(t)) {   // moving Library things: out of their folder, to the top level
+        e.preventDefault();
+        const sel = readSel(e);
+        if (sel) return L.moveSel(sel, null);
+        const fid0 = e.dataTransfer.getData('application/x-bp-folder');
+        if (fid0) return L.moveFolderInto(fid0, null);
+        const many = (e.dataTransfer.getData('application/x-bp-docs') || '').split(',').filter(id => S.docs[id]);
+        const one = e.dataTransfer.getData('application/x-bp-doc');
+        const docs = many.length > 1 ? many.map(id => S.docs[id]) : S.docs[one] ? [S.docs[one]] : [];
+        return L.moveSel({ docs, folders: [] }, null);
+      }
       const f = target() || null; // no folders yet: items sit loose in the library
       e.preventDefault();
       const entryId = e.dataTransfer.getData('application/x-bp-entry');
@@ -527,6 +569,7 @@
       lk ? { label: 'In a locked folder', icon: 'lock', disabled: true } : null,
       lk ? null : { label: 'Rename', icon: 'pencil', hint: 'F2', onClick: () => L.renameDoc(d) },
       lk ? null : { label: 'Move to folder', sub: [...S.library.folders.filter(S.folderVisible).map(f => ({ label: L.pathName(f), checked: d.folderId === f.id, onClick: () => { d.folderId = f.id; delete d.workspaces; S.saveDoc(d); L.open[f.id] = true; L.render(); } })), { sep: true }, { label: 'Not in a folder', checked: !d.folderId, onClick: () => { d.folderId = null; if (S.campus && d.workspaces === undefined) d.workspaces = [S.campus]; S.saveDoc(d); L.render(); } }] },
+      lk ? null : { label: 'New folder with this', icon: 'folder', onClick: () => L.folderFromSel({ docs: [d], folders: [] }) },
       { label: 'Show in folder', icon: 'folder', onClick: () => L.reveal('item', d.id) },
       lk ? null : { label: 'Cut', hint: 'Ctrl X', onClick: () => Select.copyDocs([d], true) },
       { label: 'Copy', hint: 'Ctrl C', onClick: () => Select.copyDocs([d]) },
@@ -541,9 +584,18 @@
 
   // Right-click with several Library items picked
   function manyMenu(x, y) {
-    const docs = pickedDocs(), n = docs.length;
+    const docs = pickedDocs(), n = docs.length, fs = pickedFolders(), all = n + fs.length;
     const locked = docs.filter(d => L.folderOf(d) && L.folderOf(d).locked);
-    menu(x, y, [
+    const sel = { docs, folders: fs };
+    const outOf = docs.some(d => d.folderId) || fs.some(f => f.parentId);
+    const head = [
+      { label: 'New folder with ' + all + ' item' + (all === 1 ? '' : 's'), icon: 'folder', onClick: () => L.folderFromSel(sel) },
+      outOf ? { label: 'Take out of folder', icon: 'folderOpen', onClick: () => L.moveSel(sel, null) } : null,
+      { sep: true }];
+    if (fs.length) return menu(x, y, [...head,
+      { label: 'Move ' + all + ' into', sub: S.library.folders.filter(f => !f.type && S.folderVisible(f) && !fs.some(p => p.id === f.id || L.descendants(p).some(dd => dd.id === f.id))).map(f => ({ label: L.pathName(f), onClick: () => L.moveSel(sel, f.id) })) },
+      { sep: true }, { label: 'Clear selection', onClick: () => { L.picked.clear(); L.pickedF.clear(); L.paintPicked(); } }].filter(Boolean));
+    menu(x, y, [...head,
       { label: 'Add ' + n + ' to the playlist', onClick: () => S.insertDocs(docs) },
       { label: 'Move ' + n + ' to folder', sub: [...S.library.folders.filter(S.folderVisible).map(f => ({ label: L.pathName(f), onClick: () => L.moveDocs(docs, f.id) })), { sep: true }, { label: 'No folder', onClick: () => L.moveDocs(docs, null) }] },
       locked.length ? null : { label: 'Cut ' + n, hint: 'Ctrl X', onClick: () => Select.copyDocs(docs, true) },
@@ -551,7 +603,7 @@
       { label: 'Copy ' + n + ' linked', icon: 'link', onClick: () => Select.copyDocs(docs, false, true) },
       { sep: true },
       { label: 'Delete ' + n + ' from Library…', icon: 'trash', danger: true, hint: 'Del', disabled: locked.length === n, onClick: () => L.deleteDocs(docs) },
-      { label: 'Clear selection', onClick: () => { L.picked.clear(); L.paintPicked(); } }
+      { label: 'Clear selection', onClick: () => { L.picked.clear(); L.pickedF.clear(); L.paintPicked(); } }
     ].filter(Boolean));
   }
   L.moveDocs = (docs, folderId) => {
@@ -559,6 +611,31 @@
     for (const d of docs) { if (L.folderOf(d) && L.folderOf(d).locked) continue; d.folderId = folderId; delete d.workspaces; S.saveDoc(d); moved++; }
     if (folderId) L.open[folderId] = true;
     L.render(); toast(moved + ' moved');
+  };
+  // Move picked items and folders into a folder (null = out of any folder, to the top level)
+  L.moveSel = (sel, folderId) => {
+    let n = 0;
+    for (const f of sel.folders) { if (f.id === folderId || f.builtin || f.locked) continue; if (folderId && L.descendants(f).some(x => x.id === folderId)) continue; if ((f.parentId || null) !== (folderId || null)) { if (folderId) f.parentId = folderId; else delete f.parentId; n++; } }
+    for (const d of sel.docs) {
+      if ((d.folderId || null) === (folderId || null)) continue;
+      if (L.folderOf(d) && L.folderOf(d).locked) continue;
+      d.folderId = folderId || null; delete d.libAfter;
+      if (folderId) delete d.workspaces; else if (S.campus && d.workspaces === undefined) d.workspaces = [S.campus];
+      S.saveDoc(d); n++;
+    }
+    if (sel.folders.length) S.saveLibrary();
+    if (folderId) L.open[folderId] = true;
+    L.render(true);
+    if (n) { const p = folderId && S.library.folders.find(x => x.id === folderId); toast(n + ' moved ' + (p ? 'into “' + p.name + '”' : 'out of the folder')); }
+  };
+  // New folder holding everything picked. It goes where they were, if they all shared a folder.
+  L.folderFromSel = sel => {
+    const parents = new window.Set([...sel.docs.map(d => d.folderId || null), ...sel.folders.map(f => f.parentId || null)]);
+    const parent = parents.size === 1 ? [...parents][0] : null;
+    const nf = L.newFolderNamed('NEW FOLDER', parent && S.library.folders.some(x => x.id === parent) ? parent : null);
+    L.moveSel(sel, nf.id);
+    L.picked.clear(); L.pickedF.clear(); L.open[nf.id] = true; L.render(true);
+    L.renameFolder(nf);
   };
   L.deleteDocs = async docs => {
     const ok = docs.filter(d => !(L.folderOf(d) && L.folderOf(d).locked));

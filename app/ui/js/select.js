@@ -379,7 +379,7 @@
   // Click on empty space in the main area: nothing picked any more (slides, items, Library picks)
   Sel.clearAll = () => {
     clearCross(); Sel.entries = new window.Set(); Sel.anchor = null;
-    if (window.Library && Library.picked) { Library.picked.clear(); Library.paintPicked && Library.paintPicked(); }
+    if (window.Library && Library.picked) { Library.picked.clear(); if (Library.pickedF) Library.pickedF.clear(); Library.paintPicked && Library.paintPicked(); }
     if (window.Grid) { Grid.openTiles = new window.Set(); Grid.selDoc = null; }
     document.querySelectorAll('#grid .lib-tile.open').forEach(t => t.classList.remove('open'));
     document.querySelectorAll('#grid .lib-row.sel').forEach(r => r.classList.remove('sel'));
