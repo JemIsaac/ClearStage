@@ -25,17 +25,16 @@ class Updater {
   base() { return 'https://github.com/' + this.repo + '/releases'; }
   // Check GitHub, and download + unpack a newer version if there is one. Never throws.
   check() {
-    if (this.busy) return this.busy;
+    // Already checking (maybe downloading an older version): check again straight after, so the answer is always the newest
+    if (this.busy) { if (!this.again) this.again = this.busy.then(() => { this.again = null; return this.check(); }); return this.again; }
     this.busy = this._check().catch(e => { this.log('update check', e); return this.info = Object.assign({}, this.info, { error: e.message || String(e), checking: false }); })
       .finally(() => { this.busy = null; });
     return this.busy;
   }
   async _check() {
     if (!this.repo || !/^[\w.-]+\/[\w.-]+$/.test(this.repo)) return this.info = { available: false, current: this.current, reason: 'no-repo' };
-    const res = await this.fetch(this.base() + '/latest/download/latest.json', { cache: 'no-store' });
-    if (res.status === 404) return this.info = { available: false, current: this.current, checkedAt: Date.now() };   // no releases yet
-    if (!res.ok) throw new Error('GitHub answered ' + res.status);
-    const meta = await res.json();
+    const meta = await this.latestMeta();
+    if (!meta) return this.info = { available: false, current: this.current, checkedAt: Date.now() };   // no releases yet
     const version = String(meta.version || '').replace(/^v/i, '');
     if (!VERSION.test(version)) throw new Error('The latest release has no version number');
     const info = { available: newer(version, this.current), ready: false, version, current: this.current, notes: String(meta.notes || '').slice(0, 2000), checkedAt: Date.now(), page: this.base() + '/tag/v' + version };
@@ -47,9 +46,30 @@ class Updater {
     const zipName = path.basename(String(meta.zip || ('ClearStage-' + version + '.zip')));
     info.source = await this.download(version, zipName, meta.sha256);
     info.downloading = false; info.ready = true;
+    // A newer release came out while this one downloaded: go straight on to that one
+    try { const again = await this.latestMeta(); const v2 = again && String(again.version || '').replace(/^v/i, ''); if (v2 && VERSION.test(v2) && newer(v2, version)) { this.log('update: newer release appeared during download', v2); this.info = info; return this._check(); } } catch (e) {}
     this.cleanOld(version);
     this.log('update ready', version);
     return this.info = info;
+  }
+  // The newest latest.json. Asks twice (the "latest" link with caching off, and GitHub's list of releases) and keeps the higher version,
+  // because the "latest" link can be cached for a while after a release.
+  async latestMeta() {
+    const got = [];
+    try { const r = await this.fetch(this.base() + '/latest/download/latest.json?t=' + Date.now(), { cache: 'no-store' }); if (r.ok) got.push(await r.json()); else if (r.status !== 404) throw new Error('GitHub answered ' + r.status); } catch (e) { this.log('update: latest link', e.message || e); }
+    try {
+      const r = await this.fetch('https://api.github.com/repos/' + this.repo + '/releases?per_page=5', { cache: 'no-store', headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'ClearStage' } });
+      if (r.ok) for (const rel of await r.json()) {
+        if (rel.draft || rel.prerelease) continue;
+        const asset = (rel.assets || []).find(a => a.name === 'latest.json'); if (!asset) continue;
+        const v = String(rel.tag_name || '').replace(/^v/i, ''); if (got.some(m => String(m.version).replace(/^v/i, '') === v)) continue;
+        if (got.length && !got.some(m => newer(v, String(m.version).replace(/^v/i, '')))) continue;
+        const j = await this.fetch(this.base() + '/download/' + rel.tag_name + '/latest.json', { cache: 'no-store' }); if (j.ok) got.push(await j.json());
+        break;
+      }
+    } catch (e) { this.log('update: release list', e.message || e); }
+    if (!got.length) return null;
+    return got.reduce((a, b) => newer(String(b.version).replace(/^v/i, ''), String(a.version).replace(/^v/i, '')) ? b : a);
   }
   async download(version, zipName, sha256) {
     fs.mkdirSync(this.dir, { recursive: true });
