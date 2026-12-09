@@ -161,6 +161,7 @@
     [/^(transition|colour|color|playback|media options|note|loop|stop looping|auto-?advance|volume|fit|size|theme|style)/i],
     [/./],
   ];
+  const noDots = l => typeof l === 'string' ? l.replace(/\s*(…|\.\.\.)\s*$/, '') : l;   // menus never trail “…”
   const groupOf = it => it.danger ? 9 : (it.group != null ? it.group : GROUPS.findIndex(([re]) => re.test(String(it.label || ''))));
   function tidy(items) {
     const list = items.filter(Boolean);
@@ -182,7 +183,7 @@
         if (!it) continue;
         if (it.sep) { parent.appendChild(h('div.ctx-sep')); continue; }
         const ic = (it.swatch || it.swatchBg) ? null : (it.icon || (it.disabled && !it.onClick && !it.sub ? null : it.checked !== undefined ? null : (autoIcon(it.label) || 'dot')));   // pick-one / tick lists stay plain
-        const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : '') + (it.disabled && !it.onClick && !it.sub ? '.heading' : ''), null, (it.swatch || it.swatchBg) ? h('span.ctx-ico', null, h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || ''))) : h('span.ctx-ico', null, ic && UI.icon ? UI.icon(ic, 14) : null), h('span.ctx-label', null, it.label), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
+        const row = h('div.ctx-item' + (it.danger ? '.danger' : '') + (it.disabled ? '.disabled' : '') + (it.disabled && !it.onClick && !it.sub ? '.heading' : ''), null, (it.swatch || it.swatchBg) ? h('span.ctx-ico', null, h('span.ctx-swatch' + (it.swatchRound ? '.round' : ''), { style: { background: it.swatchBg || it.swatch } }, it.swatchImg ? h('img', { src: it.swatchImg }) : (it.swatchText || ''))) : h('span.ctx-ico', null, ic && UI.icon ? UI.icon(ic, 14) : null), h('span.ctx-label', null, noDots(it.label)), it.checked ? h('span.ctx-check', null, '✓') : null, it.hint ? h('span.ctx-hint', null, it.hint) : null, it.sub ? h('span.ctx-hint', null, '›') : null);
         if (it.sub) {
           const sub = h('div.ctx.sub'); build(it.sub, sub); row.appendChild(sub);
           // Open to the left / move up when there's no room (menus near the screen edge)
@@ -217,7 +218,7 @@
         const hits = all.filter(a => (a.path.join(' ') + ' ' + a.it.label).toLowerCase().includes(t)).slice(0, 12);
         results = h('div.ctx-results');
         if (!hits.length) results.appendChild(h('div.ctx-item.heading', null, h('span.ctx-label', null, 'Nothing matches “' + q + '”')));
-        hits.forEach((a, i) => { const r = h('div.ctx-item' + (i === hi ? '.kb' : '') + (a.it.danger ? '.danger' : ''), null, h('span.ctx-ico', null, (a.it.icon || autoIcon(a.it.label)) && UI.icon ? UI.icon(a.it.icon || autoIcon(a.it.label), 14) : null), h('span.ctx-label', null, (a.path.length ? a.path.join(' › ') + ' › ' : '') + a.it.label)); r.addEventListener('click', e => { e.stopPropagation(); closeMenu(); a.it.onClick(e); }); results.appendChild(r); });
+        hits.forEach((a, i) => { const r = h('div.ctx-item' + (i === hi ? '.kb' : '') + (a.it.danger ? '.danger' : ''), null, h('span.ctx-ico', null, (a.it.icon || autoIcon(a.it.label)) && UI.icon ? UI.icon(a.it.icon || autoIcon(a.it.label), 14) : null), h('span.ctx-label', null, (a.path.length ? a.path.join(' › ') + ' › ' : '') + noDots(a.it.label))); r.addEventListener('click', e => { e.stopPropagation(); closeMenu(); a.it.onClick(e); }); results.appendChild(r); });
         results._hits = hits; menuEl.appendChild(results);
       };
       menuEl._key = e => {
