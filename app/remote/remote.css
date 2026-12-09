@@ -269,3 +269,29 @@ kbd { font: 600 11.5px ui-monospace, Menlo, monospace; background: var(--panel3)
 .sheet-i.danger, .sheet-i.danger .ic { color: #ff8c8c; }
 .sheet-i.cancel { justify-content: center; text-align: center; background: transparent; color: var(--muted); margin-top: 2px; }
 .sheet-i:active { filter: brightness(1.15); }
+.mode-phone { font-size: 13px; }
+.mode-phone .topin { min-height: 38px; padding: 3px 8px; }
+.mode-phone .plsel { padding: 5px 24px 5px 2px; }
+.mode-phone .stage { padding: 6px 8px; gap: 6px; }
+.mode-phone .screens { grid-template-columns: 1.45fr 1fr; gap: 6px; }
+.mode-phone .quick { gap: 4px; }
+.mode-phone .quick .btn { min-height: 34px; font-size: 11.5px; }
+.mode-phone .dock { padding: 5px 8px calc(2px + var(--safe-b)); }
+.mode-phone .navbtns { gap: 6px; }
+.mode-phone .nav { min-height: 42px; font-size: 14px; }
+.mode-phone .tabbar { margin-top: 2px; }
+.mode-phone .tabbar button { padding: 3px 0 1px; font-size: 10px; min-height: 40px; }
+.mode-phone .tabbar .ic svg { width: 18px; height: 18px; }
+.mode-phone .pane { padding: 0 8px 16px; }
+.mode-phone .list { margin: 0 -8px; }
+.mode-phone .row { min-height: 40px; padding: 4px 10px; }
+.mode-phone .row.header { min-height: 32px; }
+.mode-phone .doc-head { margin: 10px 0 6px; }
+.mode-phone .grid-sec { margin: 14px 0 8px; }
+.mode-phone .card { padding: 10px; margin-top: 8px; gap: 6px; }
+.mode-phone .btn { min-height: 36px; font-size: 13px; }
+.mode-phone .gb { min-height: 38px; font-size: 13px; }
+.mode-phone .seg button { padding: 7px 4px; }
+.mode-phone .search { padding: 8px 0 !important; }
+.mode-phone .sheet-i { min-height: 44px; }
+.mode-phone .pcbtn { min-height: 34px; }
