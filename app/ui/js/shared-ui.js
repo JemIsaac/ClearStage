@@ -9,7 +9,7 @@
   SharedUI.refresh = async () => { try { SharedUI.available = await bp.call('shared:available'); } catch (e) { SharedUI.available = []; } return SharedUI.available; };
   const ago = t => { if (!t) return 'never'; const s = Math.round((Date.now() - t) / 1000); return s < 90 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(t).toLocaleDateString(); };
   SharedUI.ago = ago;
-  SharedUI.othersText = id => { const sp = (SharedUI.status.spaces || {})[id]; const pcs = sp && sp.pcs || []; return pcs.length ? 'Also on ' + pcs.slice(0, 3).map(p => p.name + ' (' + ago(p.seen) + ')').join(', ') : 'Not on any other PC yet'; };
+  SharedUI.othersText = id => { const sp = (SharedUI.status.spaces || {})[id]; const pcs = sp && sp.pcs || []; return pcs.length ? 'Also on ' + pcs.slice(0, 3).map(p => p.name).join(', ') : 'Not on any other PC yet'; };
 
   // ---- Share a workspace from this PC ----
   SharedUI.share = async (c, opts = {}) => {
@@ -174,7 +174,7 @@
         box.append(
           h('div.sh-choices', null,
             h('button.sh-choice', { onclick: () => SharedUI.setup().then(r => { if (r) afterChange(r, () => { paint(); opts.onChange && opts.onChange(r); }); }) },
-              h('span.sh-ico', null, UI.icon('share', 18)), h('span.sh-ct', null, h('strong', null, 'Set up sharing'), h('small', null, 'Keep workspaces the same on several PCs through OneDrive, SharePoint or a network drive. It walks you through it.')))));
+              h('span.sh-ico', null, UI.icon('share', 18)), h('span.sh-ct', null, h('strong', null, 'Set up sharing'), h('small', null, 'Takes about a minute.')))));
         return;
       }
       const warn = inf.kind === 'local' || !inf.exists;
@@ -414,9 +414,9 @@
     const st = SharedUI.status || {};
     const name = h('input.input', { value: st.pcName || '', maxlength: 40, placeholder: 'e.g. Studio PC' }); name.addEventListener('change', () => bp.call('shared:setName', name.value));
     p.appendChild(card('pc', 'This PC', 'Other PCs see this name.', field('PC name', name)));
-    p.appendChild(card('folder', 'Sharing between PCs', 'One folder every PC can open: OneDrive, SharePoint or a network drive.', SharedUI.box({ onChange: () => repaint() })));
+    p.appendChild(card('folder', 'Sharing between PCs', 'Use OneDrive, SharePoint or a network drive.', SharedUI.box({ onChange: () => repaint() })));
     // The shared Library: folders set to every workspace (and BACKGROUNDS) are the same on every PC
-    if (st.root || (S.settings.shared || {}).root) p.appendChild(card('library', 'Shared Library', 'Library folders for every workspace, including BACKGROUNDS, stay the same on every PC using this folder.',
+    if (st.root || (S.settings.shared || {}).root) p.appendChild(card('library', 'Shared Library', null,
       chk('Share the Library with other PCs', (S.settings.shared || {}).library !== false, async v => { await S.saveSettings({ shared: Object.assign({}, S.settings.shared, { library: v }) }); bp.call('shared:now'); toast(v ? 'The Library is shared with your other PCs' : 'The Library stays on this PC'); }, 'Folders for one workspace only are shared with that workspace.')));
     // Your workspaces: local or shared
     const rows = h('div.share-list');
@@ -425,12 +425,12 @@
       rows.appendChild(h('div.share-row', { style: { '--c': c.color || '#4c7dff' } },
         h('span.share-dot'), h('span.grow', null, h('b', null, c.name), h('small', null, sh ? SharedUI.othersText(c.id) : 'Only on this PC')),
         h('span.share-tag' + (sh ? '.on' : ''), null, sh ? 'Shared' : 'Local'),
-        sh ? h('button.btn.small', { onclick: () => SharedUI.manage(c) }, 'Manage access…') : null,
+        sh ? h('button.btn.small', { onclick: () => SharedUI.manage(c) }, 'Access') : null,
         sh ? h('button.btn.small', { onclick: async () => { if (await SharedUI.leave(c, false)) repaint(); } }, SharedUI.roleOf(c.id) === 'owner' ? 'Stop sharing here' : 'Leave') : h('button.btn.small.primary', { onclick: async () => { if (await SharedUI.share(c)) repaint(); } }, 'Share…'),
         sh && SharedUI.roleOf(c.id) === 'owner' ? h('button.btn.small.danger', { title: 'Remove the shared copy for every PC', onclick: async () => { if (await SharedUI.leave(c, true)) repaint(); } }, 'Stop everywhere') : null));
     }
     if (!S.library.campuses.length) rows.appendChild(h('p.muted', null, 'No workspaces yet.'));
-    p.appendChild(card('mine', 'Your workspaces', 'Shared workspaces stay the same on every PC that adds them.', rows));
+    p.appendChild(card('mine', 'Your workspaces', null, rows));
     // Shared workspaces this PC hasn't added
     const add = SharedUI.available.filter(a => !a.joined && !S.library.campuses.some(c => c.id === a.id && SharedUI.isShared(c.id)));
     if (add.length) {
@@ -440,9 +440,9 @@
         h('button.btn.small.primary', { onclick: async () => { if (await SharedUI.join(a)) repaint(); } }, 'Add to this PC')));
       p.appendChild(card('add', 'Shared workspaces you can add', null, list));
     }
-    p.appendChild(card('status', 'Keeping up to date', 'Changes sync within seconds. If two PCs edit the same thing, the newest wins and the other goes to the Recycle bin.',
+    p.appendChild(card('status', 'Keeping up to date', 'Newest change wins; the other goes to the Recycle bin.',
       h('div.row-flex', null, h('button.btn', { onclick: async () => { const r = await bp.call('shared:now'); SharedUI.status = r; App.paintSync(); repaint(); } }, 'Sync now'),
-        h('span.muted', null, st.state === 'error' ? 'Problem: ' + st.message : st.state === 'off' ? 'Nothing is shared yet' : st.last ? 'Last checked ' + new Date(st.last).toLocaleTimeString() + ' — ' + (st.message || '') : ''))));
+        h('span.muted', null, st.state === 'error' ? 'Problem: ' + st.message : st.state === 'off' ? 'Nothing is shared yet' : st.last ? 'Checked ' + new Date(st.last).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (st.message ? ' · ' + st.message : '') : ''))));
     // App updates
     p.appendChild(SharedUI.updatesCard(card, chk, repaint));
   };
