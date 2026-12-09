@@ -250,7 +250,9 @@
       toast('ClearStage closed unexpectedly — your show has been restored.', 'warn');
       bp.call('session:clean');
     } else if (S.settings.inWorkspace && S.library.campuses.some(c => c.id === S.settings.campus)) {
-      Home.enter(S.settings.campus);   // closed while in a workspace: open it again
+const cs = (S.settings.campusSettings || {})[S.settings.campus] || {};
+      const on = S.settings.resumeOutput ? (S.settings.outputWindowed ? 'window' : (S.settings.outputDisplayId != null ? S.settings.outputDisplayId : (cs.rememberChoice && cs.rememberChoice !== 'none' ? cs.rememberChoice : 'window'))) : 'none';
+      Home.enter(S.settings.campus, { resume: on });   // closed in a workspace: same workspace, playlist and output as before
     } else {
       Home.show();
     }

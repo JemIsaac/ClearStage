@@ -168,6 +168,7 @@ function createOperator() {
   });
   function finishClose() {
     closeConfirmed = true;
+    try { store.saveSettings({ resumeOutput: outputWin && !outputWin.isDestroyed() }); } catch (e) {}   // reopen with the output on if it was on
     const done = () => { if (operatorWin && !operatorWin.isDestroyed()) operatorWin.close(); };
     Promise.race([operatorWin.webContents.executeJavaScript('window.S && S.flush ? S.flush() : true').catch(() => {}), new Promise(r => setTimeout(r, 1500))])
       .then(() => setTimeout(done, 150));

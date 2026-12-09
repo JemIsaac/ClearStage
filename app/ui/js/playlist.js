@@ -485,3 +485,11 @@
     $('#playlistMenuBtn').addEventListener('click', e => { const r = e.target.getBoundingClientRect(); P.menu(r.left, r.bottom + 4); });
   });
 })();
+
+// Clicking empty space in the playlist clears whatever is selected.
+document.addEventListener('click', e => {
+  const pane = e.target.closest('#playlist, #playlist-pane, .pl-body'); if (!pane) return;
+  if (e.target.closest('.row, button, input, select, textarea, a, .ctx, [contenteditable]')) return;
+  if (e.ctrlKey || e.shiftKey || e.metaKey) return;
+  if (window.Select) Select.clearAll();
+});

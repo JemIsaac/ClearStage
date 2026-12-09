@@ -395,7 +395,8 @@
       let cs = all[id] || {};
       let choice = null;
       const drivingOther = window.Universal && !Universal.state.ended && (Universal.state.connected || Universal.state.problem);
-      if (drivingOther) choice = 'none';   // showing on another PC's screens: don't ask about this PC's
+      if (drivingOther) choice = 'none';
+      else if (opts.resume) choice = opts.resume;   // reopening the app: put things back as they were   // showing on another PC's screens: don't ask about this PC's
       else if (opts.remote && !cs.rememberScreen) choice = S.outputOpen ? null : 'none'; // from the phone: never ask, keep the screens as they are
       else if (!opts.noAsk && S.settings.askOutputScreen !== false && !cs.rememberScreen) {
         const r = await Home.chooseScreen(ws);
