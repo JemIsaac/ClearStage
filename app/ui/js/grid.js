@@ -142,7 +142,7 @@
     const footer = footerFor(doc, slides, i);
     const key = doc.id + '|' + (doc.modified || 0) + '|' + (slide.id || '') + '|' + i + '|' + (footer || '') + '|' + libLook() + '|' + (doc.file || '');
     const hit = stageCache.get(key);
-    if (hit && hit.gen !== renderGen) {
+    if (hit && hit.gen !== renderGen && !hit.stage.isConnected) {
       hit.gen = renderGen; stageCache.delete(key); stageCache.set(key, hit);
       BPRender.adopt(box, hit.stage);
     } else {
@@ -265,7 +265,7 @@
     const footer = slide ? footerFor(doc, slides, i) : '';
     const key = tag + '|' + doc.id + '|' + (doc.modified || 0) + '|' + (slide ? slide.id : '') + '|' + i + '|' + (footer || '') + '|' + libLook() + '|' + (doc.file || '');
     const hit = stageCache.get(key);
-    if (hit && hit.gen !== renderGen) { hit.gen = renderGen; stageCache.delete(key); stageCache.set(key, hit); BPRender.adopt(box, hit.stage); return; }
+    if (hit && hit.gen !== renderGen && !hit.stage.isConnected) { hit.gen = renderGen; stageCache.delete(key); stageCache.set(key, hit); BPRender.adopt(box, hit.stage); return; }
     box.__draw = sz => {
       BPRender.render(box, { slide: doc.type === 'media' ? null : slide, doc: doc.type === 'media' ? doc : null, footer }, { mediaUrl: S.mediaUrl, thumbUrl: S.thumbUrl, box: sz });
       if (box.__stage) { stageCache.set(key, { stage: box.__stage, gen: renderGen }); if (stageCache.size > 400) stageCache.delete(stageCache.keys().next().value); }
@@ -476,7 +476,7 @@
     const pf = G.previewFolderId && S.library.folders.find(f => f.id === G.previewFolderId);
     if (G.previewFolderId && (!pf || G.previewKey !== selKey())) G.previewFolderId = null;
     if (G.previewFolderId) {
-      grid.innerHTML = '';
+      grid.innerHTML = ''; blockCache.clear();
       const items = Object.values(S.docs).filter(d => d.scope === 'library' && d.folderId === pf.id && S.docVisible(d)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
       const subs = S.library.folders.filter(f => !f.type && f.parentId === pf.id && S.folderVisible(f));
       title.innerHTML = '';
@@ -530,7 +530,7 @@
       return;
     }
     if (G.previewDoc) {
-      grid.innerHTML = '';
+      grid.innerHTML = ''; blockCache.clear();
       const d = S.docs[G.previewDoc.id] || G.previewDoc;
       title.innerHTML = '';
       const back = (G.backFolderId && S.library.folders.find(f => f.id === G.backFolderId)) || (d.folderId && S.library.folders.find(f => f.id === d.folderId));
@@ -540,7 +540,7 @@
     }
     const pl = S.playlist();
     if (!pl || !pl.entries.length) {
-      grid.innerHTML = '';
+      grid.innerHTML = ''; blockCache.clear();
       title.innerHTML = '';
       if (pl) { const t = h('span.title-name', { title: 'Double-click to rename this playlist' }, pl.name); t.addEventListener('dblclick', () => G.renameTitle(t, null)); title.append(t); }
       grid.appendChild(h('div.grid-empty', null, h('div.empty-big', null, 'Drop PowerPoints, PDFs, photos, videos or songs here'), h('div.muted', null, 'They\'re copied into ClearStage — no missing media. Ctrl F searches everything, including Bible references.')));
