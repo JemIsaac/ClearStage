@@ -514,7 +514,12 @@ class Shared {
       if (lo && !ro) push = true;
       else if (ro && !lo) push = false;
       else if (lChanged && !rChanged) push = true;
-      else if (rChanged && !lChanged) push = false;
+      else if (rChanged && !lChanged) {
+        // OneDrive / SharePoint sometimes put back an older copy of a file. Never let an older copy replace newer work here.
+        const older = lo && (kind === 'playlists' || kind === 'docs') && (ro.modified || 0) < (lo.modified || 0);
+        if (older) this.log('sync: shared copy is older than this PC’s, keeping mine', wsId, key, lo.name, 'theirs', ro.modified, 'mine', lo.modified);
+        push = !!older;
+      }
       else {                                                               // both changed: newer wins, the other goes to the bin
         push = (lo.modified || 0) >= (ro.modified || 0);
         this.log('sync: both PCs changed', wsId, key, push ? 'keeping mine' : 'keeping theirs');
