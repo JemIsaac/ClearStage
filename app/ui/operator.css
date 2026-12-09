@@ -1704,3 +1704,5 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 .right { overflow-x: hidden; }
 .rp-foot { position: static; background: none; margin: 0; padding: 4px 0 16px; border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); padding-top: 14px; }
 .rp-sec[data-sec="live"] > .rp-head { display: none; }
+/* Panel settings stays pinned to the bottom of the panel; nothing is hidden under it once you scroll down */
+.rp-foot { position: sticky; bottom: 0; z-index: 4; margin: auto -18px 0; padding: 12px 18px 14px; background: var(--panel); border-top: 1px solid color-mix(in srgb, var(--line) 70%, transparent); }
