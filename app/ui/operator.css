@@ -1713,3 +1713,7 @@ aside.right:not(.rp-has-tools) .rp-tools-idle { display: flex; }
 #library .row.lib-heading .count { order: 2; font-size: 12px; color: var(--dim); min-width: 14px; text-align: right; }
 #library .row.lib-heading:hover .name { color: color-mix(in srgb, var(--hc) 55%, var(--fg)); }
 #library .row.in-head { margin-left: 14px; }
+/* Playlist and Library share one text size */
+#playlist .row .name, #library .row .name { font-size: 13.25px; }
+#library .row.folder .name { font-weight: 500; }
+#playlist .row.header .hname, #library .row.lib-heading .name { font-size: 14px; }
