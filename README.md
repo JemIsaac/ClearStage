@@ -6,9 +6,11 @@ ClearStage puts slides, songs, Bible readings, photos, videos and music on a sec
 
 It's free and always will be.
 
-![ClearStage running a service: playlist on the left, slides in the middle, live preview and clear buttons on the right](docs/screenshots/main.png)
+![ClearStage running a service: clicking slides puts them live, then Black, Logo and Clear all](docs/screenshots/demo.gif)
 
 ## Screenshots
+
+![The main screen: playlist on the left, slides in the middle, live preview and clear buttons on the right](docs/screenshots/main.png)
 
 | Slide editor | Library |
 |---|---|
@@ -16,7 +18,7 @@ It's free and always will be.
 
 **Phone remote**
 
-<img src="docs/screenshots/remote.png" alt="Phone remote showing the live slide, next slide and slide grid" width="280"> <img src="docs/screenshots/remote-playlist.png" alt="Phone remote showing the playlist" width="280">
+<img src="docs/screenshots/remote-demo.gif" alt="Running the show from a phone: Next, tapping a slide, the playlist and Black" width="250"> <img src="docs/screenshots/remote.png" alt="Phone remote showing the live slide, next slide and slide grid" width="250"> <img src="docs/screenshots/remote-playlist.png" alt="Phone remote showing the playlist" width="250">
 
 ## Features
 
