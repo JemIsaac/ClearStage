@@ -6,6 +6,18 @@ ClearStage puts slides, songs, Bible readings, photos, videos and music on a sec
 
 It's free and always will be.
 
+![ClearStage running a service: playlist on the left, slides in the middle, live preview and clear buttons on the right](docs/screenshots/main.png)
+
+## Screenshots
+
+| Slide editor | Library |
+|---|---|
+| ![Editing a song in the slide editor](docs/screenshots/editor.png) | ![A Library folder shown as a grid of items](docs/screenshots/library.png) |
+
+**Phone remote**
+
+<img src="docs/screenshots/remote.png" alt="Phone remote showing the live slide, next slide and slide grid" width="280"> <img src="docs/screenshots/remote-playlist.png" alt="Phone remote showing the playlist" width="280">
+
 ## Features
 
 - **Drag and drop:** PowerPoint, PDF, Word, photos, videos, music and SongSelect lyric files

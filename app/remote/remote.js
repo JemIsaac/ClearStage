@@ -311,7 +311,7 @@
     let insec = false;
     for (const e of pl.entries) {
       if (e.type === 'separator') { list.append(h('div.row.sep', null, h('span.sepline'))); continue; }
-      if (e.type === 'header') { insec = true; list.append(h('div.row.header', { style: { '--hc': e.color || '#5b6b8c' } }, h('span.hname', null, e.name || 'Section')), e.note ? h('div.secnote', null, e.note) : null); continue; }
+      if (e.type === 'header') { insec = true; list.append(h('div.row.header', { style: { '--hc': e.color || '#5b6b8c' } }, h('span.hname', null, e.name || 'Section'))); if (e.note) list.append(h('div.secnote', null, e.note)); continue; }
       const d = state.docs[e.docId]; if (!d) continue;
       const isLive = ref && ref.entryId === e.id, n = slidesOf(d).length;
       const show = i => cmd('goto', { entryId: e.id, docId: d.id, index: i });
