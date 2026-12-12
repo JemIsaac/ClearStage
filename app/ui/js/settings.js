@@ -53,7 +53,7 @@
     ['bin', 'bin', 'Recycle bin', 'recycle bin trash deleted restore undo undelete recover bin rubbish'],
     ['backups', 'backups', 'Backups', 'backup restore copy safe daily automatic undo lost recover onedrive'],
     ['backups', 'librarybackup', 'Library backup (off this PC)', 'library backup onedrive other pc broken lost restore missing items snapshot'],
-    ['backups', 'libraryfolder', 'Library folder in File Explorer', 'library folder file explorer windows folders files drag sync mirror disk'],
+    ['backups', 'libraryfolder', 'Library folder', 'library folder file explorer finder windows folders files drag sync mirror disk'],
     ['backups', 'share', 'Share your setup', 'share export import setup settings themes workspaces send another pc colleague copy configuration'],
     ['backups', 'data', 'Where everything is stored', 'data folder location appdata storage path disk move update customisation customization'],
     ['backups', 'reset', 'Reset to factory settings', 'reset factory default fresh install start again clear wipe restore undo personalisation personalization'],
@@ -177,7 +177,8 @@
         h('div.row-flex.wrap', null, h('button.btn' + (S.settings.setupNeeded ? '.primary' : ''), { onclick: () => { const x = [...document.querySelectorAll('.modal-head .icon-btn')].pop(); if (x) x.click(); Setup.open(); } }, S.settings.setupNeeded ? 'Finish setting up' : 'Run setup again'),
           S.settings.setupNeeded ? h('span.hint', null, 'Not finished yet') : null),
         chk('Ask before closing ClearStage', S.settings.confirmClose !== false, v => save({ confirmClose: v }))));
-      p.appendChild(card('pptx', 'PowerPoint import', null,
+      if (window.IS_MAC) p.appendChild(card('pptx', 'PowerPoint import', null, h('p.hint', null, 'On a Mac, PowerPoints come in as editable slides. Exact import needs Windows with PowerPoint.')));
+      else p.appendChild(card('pptx', 'PowerPoint import', null,
         chk('Ask each time', imp().pptxAsk !== false, v => { setImp({ pptxAsk: v }); repaint(); }, 'Choose Exact or Editable whenever you add a PowerPoint.'),
         imp().pptxAsk === false ? h('div', null, h('p.hint', null, 'Always use:'), seg([['exact', 'Exact (looks identical)'], ['editable', 'Editable (change the text)']], imp().pptxMode || 'exact', v => setImp({ pptxMode: v }))) : null,
         h('p.hint', null, 'Exact needs PowerPoint installed on this PC.')));
@@ -226,13 +227,13 @@
       const setCk = async patch => { await save({ clock: Object.assign({}, ck, patch) }); if (window.Home && !$('#home').hidden) Home.tick(true); if (window.Home) Home.topTick(true); repaint(); };
       const seg = (opts, val, on) => h('div.seg', null, ...opts.map(([v, l]) => h('button' + (v === val ? '.on' : ''), { type: 'button', onclick: () => on(v) }, l)));
       const prev = window.Home && Home.clockText ? Home.clockText(new Date(), ck) : { time: '', date: '' };
-      p.appendChild(card('clock', 'Clock and date', 'Automatic follows Windows region settings.',
+      p.appendChild(card('clock', 'Clock and date', 'Automatic follows this computer’s region settings.',
         h('div.ck-preview', null, h('div.ck-time', null, prev.time || '—'), prev.date ? h('div.ck-date', null, prev.date) : null),
         chk('Show the clock on the home screen', ck.show, v => setCk({ show: v })),
         chk('Show a small clock at the top of a workspace', ck.top !== false, v => setCk({ top: v })),
-        h('div.ck-row', null, h('span.t-label', null, 'Time'), seg([['auto', 'Automatic (Windows)'], [false, '12-hour'], [true, '24-hour']], ck.h24, v => setCk({ h24: v }))),
+        h('div.ck-row', null, h('span.t-label', null, 'Time'), seg([['auto', 'Automatic'], [false, '12-hour'], [true, '24-hour']], ck.h24, v => setCk({ h24: v }))),
         chk('Show seconds', ck.seconds, v => setCk({ seconds: v })),
-        h('div.ck-row', null, h('span.t-label', null, 'Date'), seg([['auto', 'Automatic (Windows)'], ['long', 'Thursday 3 December'], ['short', 'Thu 3 Dec'], ['numeric', '03/12/2026'], ['none', 'Hide']], ck.date, v => setCk({ date: v })))));
+        h('div.ck-row', null, h('span.t-label', null, 'Date'), seg([['auto', 'Automatic'], ['long', 'Thursday 3 December'], ['short', 'Thu 3 Dec'], ['numeric', '03/12/2026'], ['none', 'Hide']], ck.date, v => setCk({ date: v })))));
       const cur = Math.round((S.settings.uiScale || 1) * 100);
       const label = h('span.scale-val', null, cur + '%');
       const range = h('input.scale-range', { type: 'range', min: 60, max: 160, step: 5, value: cur });
@@ -478,7 +479,7 @@
         c.appendChild(h('details.remote-help', null, h('summary', null, 'Still loading forever on the phone?'),
           h('ol', null,
             h('li', null, 'Use the same Wi-Fi as this PC (not guest Wi-Fi or mobile data).'),
-            h('li', null, 'Press “Allow phones through the firewall” above (it asks for an administrator).'),
+            window.IS_MAC ? h('li', null, 'If the Mac asks whether ClearStage may accept incoming connections, choose Allow.') : h('li', null, 'Press “Allow phones through the firewall” above (it asks for an administrator).'),
             h('li', null, 'If it still spins, allow incoming connections on TCP port ' + (r.port || 8765) + ' to this PC (your network admin can help).'))));
         c.appendChild(h('p.hint', null, 'Tip: add it to your home screen.'));
       } else if (r.enabled) c.appendChild(h('p.err', null, info.error || 'The remote is not running.'));
@@ -599,7 +600,7 @@
       p.appendChild(lc);
 
       const on = S.settings.libraryFolder !== false;
-      const fc = card('libraryfolder', 'Library folder in File Explorer', 'Stays in sync both ways.');
+      const fc = card('libraryfolder', 'Library folder', 'Stays in sync both ways.');
       fc.appendChild(chk('Show the Library as folders', on, v => save({ libraryFolder: v ? true : false })));
       if (on) fc.appendChild(h('div.row-flex.wrap', null, h('code.path', null, S.dataDir + (S.dataDir.includes('/') ? '/' : '\\') + 'Library'), h('button.btn.small', { onclick: () => ContextMenus.openLibraryFolder() }, 'Open folder')));
       p.appendChild(fc);

@@ -113,8 +113,8 @@
       chip('phone', 'Phone remote', off ? 'Off' : url ? String(url).replace(/^https?:\/\//, '') : 'Not running', off || !url ? '' : 'ok', () => Settings.open('remote'));
       const st = (window.SharedUI && SharedUI.status) || {}, root = (S.settings.shared || {}).root;
       chip('sync', 'Sharing', !root ? 'Not set up' : st.transfer ? (st.transfer.dir === 'up' ? 'Sending…' : 'Downloading…') : st.state === 'error' ? 'Needs attention' : App.syncVisible ? 'Syncing…' : (st.team ? st.team + ' · ' : '') + 'Up to date', !root ? '' : st.state === 'error' ? 'warn' : App.syncVisible || st.transfer ? 'accent' : 'ok', () => Settings.open('sync'));
-      const up = window.SharedUI && SharedUI.update, ready = up && up.available && up.ready;
-      chip('download', 'Version ' + (S.version || ''), ready ? 'Update ready: install now' : up && up.downloading ? 'Downloading ' + up.version + '…' : 'Up to date', ready ? 'accent' : '', () => ready ? SharedUI.updateNow() : Settings.open('about'));
+      const up = window.SharedUI && SharedUI.update, ready = up && up.available && (up.ready || up.manual);
+      chip('download', 'Version ' + (S.version || ''), ready ? (up.manual ? 'New version: download' : 'Update ready: install now') : up && up.downloading ? 'Downloading ' + up.version + '…' : 'Up to date', ready ? 'accent' : '', () => ready ? SharedUI.updateNow() : Settings.open('about'));
     },
     paintSide() { Home.paintStatus(); Home.paintStates(); },
     paintStates() { for (const el of document.querySelectorAll('#home [data-state]')) { const c = S.library.campuses.find(x => x.id === el.dataset.state); if (c) { el.innerHTML = ''; el.append(Home.stateOf(c)); } } },

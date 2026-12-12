@@ -15,6 +15,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      created: ${{ steps.check.outputs.exists == 'false' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -40,8 +43,39 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           V="${{ steps.v.outputs.version }}"
-          gh release create "v$V" "dist/ClearStage-$V.zip" dist/latest.json \
+          cp "dist/ClearStage-$V.zip" dist/ClearStage-Windows.zip
+          gh release create "v$V" "dist/ClearStage-$V.zip" dist/ClearStage-Windows.zip dist/latest.json \
             --title "ClearStage $V" \
             --notes "$(git log -1 --pretty=%s)
 
-          **To install:** download \`ClearStage-$V.zip\`, unzip it, open the \`ClearStage\` folder and double-click **Install ClearStage**. After that, ClearStage updates itself from this page."
+          **Windows:** download \`ClearStage-Windows.zip\`, unzip it and double-click **Install ClearStage**. After that, ClearStage updates itself.
+
+          **Mac (beta):** download \`ClearStage-Mac.dmg\`, open it and drag ClearStage into Applications. The first time, open it from System Settings → Privacy & Security → Open Anyway."
+
+  mac:
+    needs: release
+    if: needs.release.outputs.created == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build the Mac app
+        working-directory: app
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm install --no-audit --no-fund
+          npx electron-builder --mac dir --universal --publish never
+      - name: Sign for this Mac only and make the disk image
+        run: |
+          APP="$(ls -d app/dist/mac-universal/*.app | head -1)"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep "$APP"
+          mkdir dmg && cp -R "$APP" dmg/ && ln -s /Applications dmg/Applications
+          hdiutil create -volname ClearStage -srcfolder dmg -ov -format UDZO ClearStage-Mac.dmg
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "v${{ needs.release.outputs.version }}" ClearStage-Mac.dmg --clobber

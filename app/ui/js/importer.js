@@ -313,6 +313,7 @@
   Importer.askPptx = names => new Promise(resolve => {
     const { h } = UI;
     const d = S.settings.importDefaults || {};
+    if (window.IS_MAC) return resolve('editable');
     if (d.pptxAsk === false || UI.isQuiet()) return resolve(d.pptxMode || 'exact');
     const remember = h('input', { type: 'checkbox' });
     let done = false;

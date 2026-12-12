@@ -7,8 +7,8 @@ const newer = (a, b) => { const x = String(a).split('.').map(Number), y = String
 const VERSION = /^\d+\.\d+\.\d+$/;
 
 class Updater {
-  constructor({ repo, current, dir, fetch, log }) {
-    this.repo = repo; this.current = current; this.dir = dir; this.fetch = fetch; this.log = log || (() => {});
+  constructor({ repo, manual, current, dir, fetch, log }) {
+    this.repo = repo; this.manual = !!manual; this.current = current; this.dir = dir; this.fetch = fetch; this.log = log || (() => {});
     this.info = { available: false, current };
     this.busy = null;
   }
@@ -27,6 +27,7 @@ class Updater {
     if (!VERSION.test(version)) throw new Error('The latest release has no version number');
     const info = { available: newer(version, this.current), ready: false, version, current: this.current, notes: String(meta.notes || '').slice(0, 2000), checkedAt: Date.now(), page: this.base() + '/tag/v' + version };
     if (!info.available) return this.info = info;
+    if (this.manual) return this.info = Object.assign(info, { manual: true, page: this.base() + '/latest' });
     if (this.info.ready && this.info.version === version && this.info.source && fs.existsSync(path.join(this.info.source, 'app', 'setup', 'install.ps1'))) return this.info;
     this.info = Object.assign(info, { downloading: true });
     const zipName = path.basename(String(meta.zip || ('ClearStage-' + version + '.zip')));

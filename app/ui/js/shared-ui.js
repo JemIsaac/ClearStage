@@ -103,10 +103,10 @@
   SharedUI.onUpdate = info => {
     SharedUI.update = info;
     let b = document.getElementById('updateBtn');
-    if (!info || !info.available || !info.ready) { if (b) b.remove(); return; }
+    if (!info || !info.available || !(info.ready || info.manual)) { if (b) b.remove(); return; }
     if (!b) { b = h('button#updateBtn.update-btn', { onclick: SharedUI.updateMenu }); const dot = document.getElementById('syncDot'); dot.parentNode.insertBefore(b, dot); }
     b.textContent = 'Update ' + info.version;
-    b.title = 'ClearStage ' + info.version + ' is ready. It installs when you close ClearStage, or click to update now.';
+    b.title = info.manual ? 'ClearStage ' + info.version + ' is out. Click to download it.' : 'ClearStage ' + info.version + ' is ready. It installs when you close ClearStage, or click to update now.';
     const home = document.getElementById('home'); if (home && !home.hidden && window.Home) Home.paintSide();
     SharedUI.askToUpdate(info);
   };
@@ -115,6 +115,10 @@
     if ((window.Home && Home.showing()) || UI.modalOpen()) { setTimeout(() => SharedUI.update === info && SharedUI.askToUpdate(info), 60000); return; }
     SharedUI.asked = info.version;
     const auto = S.settings.autoUpdate !== false;
+    if (info.manual) return UI.modal('ClearStage ' + info.version + ' is out', h('div.upd-ask', null,
+      h('p', null, 'You have version ' + (info.current || S.version) + '. Download the new one and drag it into Applications to replace this one. Your playlists and settings are kept.'),
+      info.notes ? h('div.upd-notes', null, h('div.upd-notes-label', null, 'What’s new'), h('p', null, info.notes)) : null), {
+      width: 480, buttons: [{ label: 'Later', onClick: c => c() }, { label: 'Download', primary: true, onClick: c => { c(); SharedUI.updateNow(); } }] });
     UI.modal('ClearStage ' + info.version + ' is ready', h('div.upd-ask', null,
       h('p', null, 'You have version ' + (info.current || S.version) + '. Installing takes about half a minute, then ClearStage opens again by itself. Your playlists and settings are kept.'),
       info.notes ? h('div.upd-notes', null, h('div.upd-notes-label', null, 'What’s new'), h('p', null, info.notes)) : null,
@@ -125,7 +129,7 @@
   };
   SharedUI.updateMenu = e => {
     const r = e.currentTarget.getBoundingClientRect(), info = SharedUI.update;
-    UI.menu(r.left, r.bottom + 4, [
+    UI.menu(r.left, r.bottom + 4, info.manual ? [{ label: 'Download ' + info.version, onClick: () => SharedUI.updateNow() }, { label: 'Check for updates', onClick: () => SharedUI.checkUpdates() }] : [
       { label: 'Update to ' + info.version + ' now', onClick: () => SharedUI.updateNow() },
       { label: 'Check for updates', onClick: () => SharedUI.checkUpdates() },
       { label: S.settings.autoUpdate === false ? 'Turn on: install when I close ClearStage' : 'Installs automatically when you close ClearStage', disabled: S.settings.autoUpdate !== false, onClick: () => S.saveSettings({ autoUpdate: true }) }
@@ -341,9 +345,10 @@
 
   SharedUI.updateNow = async () => {
     const info = SharedUI.update || {};
-    if (window.Home && Home.showing() && !(await confirmBox('Update now?', 'Something is showing on the screens. Updating closes ClearStage for about half a minute, then it opens again by itself.', 'Update now', true))) return false;
+    if (!info.manual && window.Home && Home.showing() && !(await confirmBox('Update now?', 'Something is showing on the screens. Updating closes ClearStage for about half a minute, then it opens again by itself.', 'Update now', true))) return false;
     await S.flush();
     const r = await bp.call('update:now');
+    if (r && r.manual) { toast('Download page opened. Install version ' + r.version + ' over this one.'); return true; }
     if (!r || r.__error || r.ok === false) { toast((r && (r.message || r.__error)) || 'Couldn’t start the update', 'error'); return false; }
     toast('Updating to ' + r.version + ' — a small window shows the progress, and ClearStage opens again by itself.');
     return true;
@@ -352,7 +357,8 @@
     const r = await bp.call('update:check').catch(() => null);
     SharedUI.onUpdate(r);
     if (!r || r.__error) { toast('Couldn’t check for updates', 'error'); return r; }
-    if (r.available && r.ready) toast('Version ' + r.version + ' is ready (you have ' + r.current + '). Use the green Update button, or it installs when you close ClearStage.');
+    if (r.available && r.manual) toast('Version ' + r.version + ' is out (you have ' + r.current + '). Use the Update button to download it.');
+    else if (r.available && r.ready) toast('Version ' + r.version + ' is ready (you have ' + r.current + '). Use the green Update button, or it installs when you close ClearStage.');
     else if (r.downloading) toast('Version ' + r.version + ' is downloading. It’ll be ready to install shortly.');
     else if (r.reason === 'no-repo') toast('Updates aren’t set up for this copy.', 'warn');
     else if (r.error) toast('Couldn’t check for updates: ' + r.error, 'warn');
@@ -360,12 +366,12 @@
     return r;
   };
   SharedUI.updatesCard = (card, chk, repaint) => {
-    const text = up => up && up.available && up.ready ? 'Version ' + up.version + ' is ready (you have ' + up.current + ').' : up && up.downloading ? 'Downloading version ' + up.version + '…' : up && up.error ? 'Couldn’t check for updates: ' + up.error : up && up.reason === 'no-repo' ? 'Updates aren’t set up for this copy.' : up && up.checkedAt ? 'You have the newest version (' + ((up && up.current) || S.version || '') + ').' : 'Checking for updates…';
+    const text = up => up && up.available && up.manual ? 'Version ' + up.version + ' is out (you have ' + up.current + ').' : up && up.available && up.ready ? 'Version ' + up.version + ' is ready (you have ' + up.current + ').' : up && up.downloading ? 'Downloading version ' + up.version + '…' : up && up.error ? 'Couldn’t check for updates: ' + up.error : up && up.reason === 'no-repo' ? 'Updates aren’t set up for this copy.' : up && up.checkedAt ? 'You have the newest version (' + ((up && up.current) || S.version || '') + ').' : 'Checking for updates…';
     const status = h('p.hint', null, text(SharedUI.update));
     const btns = h('div.row-flex.wrap');
     const paintBtns = up => {
       btns.replaceChildren(...[
-        up && up.available && up.ready ? h('button.btn.primary', { onclick: () => SharedUI.updateNow() }, 'Update now') : null,
+        up && up.available && (up.ready || up.manual) ? h('button.btn.primary', { onclick: () => SharedUI.updateNow() }, up.manual ? 'Download' : 'Update now') : null,
         h('button.btn', { onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Checking…'; await SharedUI.checkUpdates(); repaint && repaint(); } }, 'Check for updates')].filter(Boolean));
     };
     paintBtns(SharedUI.update);
@@ -374,7 +380,7 @@
       if (!up || !up.checkedAt || Date.now() - up.checkedAt > 5 * 60 * 1000) bp.call('update:check').then(u => { if (!u) return; SharedUI.onUpdate(u); if (status.isConnected) { status.textContent = text(u); paintBtns(u); } }).catch(() => {});
     });
     return card('updates', 'App updates', 'Checks GitHub for new versions.',
-      chk('Install updates automatically when ClearStage closes', S.settings.autoUpdate !== false, v => S.saveSettings({ autoUpdate: v })),
+      window.IS_MAC ? null : chk('Install updates automatically when ClearStage closes', S.settings.autoUpdate !== false, v => S.saveSettings({ autoUpdate: v })),
       status, btns);
   };
 

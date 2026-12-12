@@ -16,6 +16,7 @@ const { Updater } = require('./updater');
 const T = require('./importers');
 
 const APP_DIR = path.join(__dirname, '..');
+const IS_MAC = process.platform === 'darwin';
 const INSTANCE = (() => { try { const j = JSON.parse(fs.readFileSync(path.join(path.dirname(process.execPath), 'instance.json'), 'utf8')); return j && j.id && j.name ? j : null; } catch (e) { return null; } })();
 const APP_NAME = INSTANCE ? INSTANCE.name.replace(/BetterPresenter/g, 'ClearStage') : 'ClearStage';
 app.setName(APP_NAME);
@@ -178,13 +179,17 @@ function createOutput() {
     webPreferences: { preload: path.join(APP_DIR, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: false, webviewTag: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' }
   };
   if (windowed) Object.assign(opts, { width: 960, height: 540 + 30, useContentSize: true });
-  else Object.assign(opts, { x: target.bounds.x, y: target.bounds.y, width: target.bounds.width, height: target.bounds.height, fullscreen: true, skipTaskbar: true, alwaysOnTop: true });
+  else Object.assign(opts, { x: target.bounds.x, y: target.bounds.y, width: target.bounds.width, height: target.bounds.height, fullscreen: !IS_MAC, skipTaskbar: true, alwaysOnTop: true });
   outputWin = new BrowserWindow(opts);
   if (!store.settings.resumeOutput) try { store.saveSettings({ resumeOutput: true }); } catch (e) {}
   const thisOut = outputWin;
   outputWin.removeMenu();
   outputWin.loadFile(path.join(APP_DIR, 'ui', 'output.html'));
-  outputWin.once('ready-to-show', () => { if (!windowed) outputWin.setFullScreen(true); outputWin.showInactive(); });
+  outputWin.once('ready-to-show', () => {
+    if (!windowed && IS_MAC) { outputWin.setBounds(target.bounds); outputWin.setAlwaysOnTop(true, 'screen-saver'); outputWin.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true }); outputWin.setSimpleFullScreen(true); }
+    else if (!windowed) outputWin.setFullScreen(true);
+    outputWin.showInactive();
+  });
   outputWin.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && (input.key === 'Escape' || (input.control && input.key.toLowerCase() === 'o'))) { e.preventDefault(); outputOff(); sendOp('output:state', { open: false }); }
   });
@@ -380,12 +385,21 @@ New-NetFirewallRule -DisplayName 'ClearStage Remote (finding PCs)' -Direction In
   return Object.assign({ result: out === 'ok' ? 'ok' : 'cancelled' }, after);
 }
 
+function macMenu() {
+  const edit = (label, action, accelerator) => ({ label, accelerator, click: (item, win) => { const wc = (win && win.webContents) || (operatorWin && operatorWin.webContents); if (wc) wc.send('menu:edit', action); } });
+  return Menu.buildFromTemplate([
+    { label: APP_NAME, submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] },
+    { label: 'Edit', submenu: [edit('Undo', 'undo', 'Cmd+Z'), edit('Redo', 'redo', 'Shift+Cmd+Z'), { type: 'separator' }, edit('Cut', 'cut', 'Cmd+X'), edit('Copy', 'copy', 'Cmd+C'), edit('Paste', 'paste', 'Cmd+V'), edit('Select All', 'selectAll', 'Cmd+A')] },
+    { role: 'windowMenu' }
+  ]);
+}
+
 let updater = null;
 function getUpdater() {
   if (!updater) {
     let repo = ''; try { repo = JSON.parse(fs.readFileSync(path.join(APP_DIR, 'package.json'), 'utf8')).updateRepo || ''; } catch (e) {}
     const { net } = require('electron');
-    updater = new Updater({ repo, current: app.getVersion(), dir: path.join(process.env.LOCALAPPDATA || app.getPath('temp'), 'ClearStage', 'updates', INSTANCE ? INSTANCE.id : 'main'), fetch: (u, o) => net.fetch(u, o), log });
+    updater = new Updater({ repo, manual: process.platform !== 'win32', current: app.getVersion(), dir: path.join(process.env.LOCALAPPDATA || app.getPath('temp'), 'ClearStage', 'updates', INSTANCE ? INSTANCE.id : 'main'), fetch: (u, o) => net.fetch(u, o), log });
   }
   return updater;
 }
@@ -393,7 +407,8 @@ async function checkUpdate() {
   const was = updateInfo || {};
   const info = await getUpdater().check();
   updateInfo = Object.assign({}, info, { started: was.started });
-  if (updateInfo.available && updateInfo.ready && !(was.ready && was.version === updateInfo.version)) sendOp('update:available', updateInfo);
+  const go = updateInfo.ready || updateInfo.manual;
+  if (updateInfo.available && go && !((was.ready || was.manual) && was.version === updateInfo.version)) sendOp('update:available', updateInfo);
   return updateInfo;
 }
 function runInstaller(quiet) {
@@ -598,9 +613,11 @@ function ipc() {
   h('libbackup:setDir', p => { store.saveSettings({ libraryBackupDir: p || null }); if (p) { fs.mkdirSync(p, { recursive: true }); libBackup.run(true); } return libBackup.root(); });
   h('update:check', () => checkUpdate());
   h('update:info', () => updateInfo || null);
+  h('edit:native', a => { const wc = BrowserWindow.getFocusedWindow(); if (wc && ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(a)) wc.webContents[a](); return true; });
   h('update:now', async () => {
     await checkUpdate();
     if (!updateInfo || !updateInfo.available) return { ok: false, message: updateInfo && updateInfo.error ? 'Couldn’t check for updates: ' + updateInfo.error : 'You already have the newest version.' };
+    if (updateInfo.manual) { shell.openExternal(updateInfo.page || 'https://github.com/' + getUpdater().repo + '/releases/latest'); return { ok: true, manual: true, version: updateInfo.version }; }
     if (!updateInfo.ready) return { ok: false, message: 'Version ' + updateInfo.version + ' is still downloading. Try again in a minute.' };
     if (!runInstaller(false)) return { ok: false, message: 'Couldn’t start the installer. Download ClearStage again from GitHub and run Install ClearStage.' };
     setTimeout(quitForUpdate, 600);
@@ -945,7 +962,7 @@ async function seedBackgrounds() {
 
 app.whenReady().then(async () => {
   try { if (app.isPackaged || /Programs[\\/]ClearStage/i.test(process.cwd())) process.chdir(app.getPath('userData')); } catch (e) {}
-  Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(IS_MAC ? macMenu() : null);
   handlePendingReset();
   store = new Store(app.getPath('userData'));
   ub = new UserBackups(store, app.getPath('userData'), log);

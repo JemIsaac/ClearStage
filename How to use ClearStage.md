@@ -4,7 +4,9 @@ Free, simple presentation software for schools, churches and events.
 
 ## Installing
 
-1. Download `ClearStage-<version>.zip` from the Releases page on GitHub and unzip it.
+### Windows
+
+1. Download `ClearStage-Windows.zip` from the Releases page on GitHub and unzip it.
 2. **Double-click `Install ClearStage`.** That's it.
 
 - It installs just for you, so it doesn't need admin rights or any other software.
@@ -18,6 +20,18 @@ Free, simple presentation software for schools, churches and events.
 The first time, Windows may say "Windows protected your PC" because the installer isn't signed yet. Choose **More info**, then **Run anyway**.
 
 If the install stops with an error, the message says why, and a log is saved in `%LOCALAPPDATA%\ClearStage\logs`.
+
+### Mac (beta)
+
+1. Download `ClearStage-Mac.dmg` from the Releases page on GitHub and open it.
+2. Drag **ClearStage** into **Applications**, then open it from there.
+3. The first time, the Mac says it can't check the app because it isn't signed by Apple yet. Click **Done**, go to **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+
+- Shortcuts use **⌘** where Windows uses Ctrl: ⌘F to search, ⌘C and ⌘V to copy and paste, and so on.
+- If the Mac asks whether ClearStage can find devices on your network or accept incoming connections, choose **Allow**. The phone remote and sharing between computers need it.
+- When a new version is out, ClearStage tells you and opens the download page. Drag the new copy into Applications to replace the old one. Everything you've made is kept.
+- PowerPoints come in as editable slides. Exact PowerPoint import needs Windows with PowerPoint installed.
+- To uninstall, drag ClearStage from Applications to the Bin. Your data stays in `~/Library/Application Support/ClearStage` until you delete that folder.
 
 ## Everyday use
 

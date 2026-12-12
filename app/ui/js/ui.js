@@ -14,9 +14,9 @@
       else if (k === 'html') el.innerHTML = v;
       else if (k === 'dataset') Object.assign(el.dataset, v);
       else if (k in el && typeof v !== 'string') el[k] = v;
-      else el.setAttribute(k, v === true ? '' : v);
+      else el.setAttribute(k, v === true ? '' : k === 'title' ? keyLabel(v) : v);
     }
-    for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.appendChild(k instanceof Node ? k : document.createTextNode(String(k)));
+    for (const k of kids.flat(Infinity)) if (k !== null && k !== undefined && k !== false) el.appendChild(k instanceof Node ? k : document.createTextNode(keyLabel(String(k))));
     return el;
   }
   const $ = (s, r) => (r || document).querySelector(s);
@@ -26,7 +26,7 @@
   function toast(msg, kind, action) {
     let t = $('#toast');
     if (!t) { t = h('div#toast'); document.body.appendChild(t); }
-    t.textContent = msg; t.className = 'show ' + (kind || '');
+    t.textContent = keyLabel(msg); t.className = 'show ' + (kind || '');
     if (action && action.label) { const b = h('button.toast-act', { onclick: () => { t.className = ''; action.fn(); } }, action.label); t.append(' ', b); }
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.className = ''; }, kind === 'error' ? 6000 : action ? 5000 : 2600);
   }

@@ -193,7 +193,7 @@
       if (el.title) ctx.drawImage(L.bg, 0, 0);
       ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
       ctx.lineWidth = r * 0.02; ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = `600 ${Math.round(r * 0.11)}px "Segoe UI", sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = `600 ${Math.round(r * 0.11)}px "Segoe UI", -apple-system, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
       ctx.fillText(el.entries && el.entries.length ? 'Everyone has been picked' : 'Add names to the wheel', cx, cy); return;
     }
     ctx.drawImage(L.bg, 0, 0);
@@ -207,7 +207,7 @@
 
   function applyTextStyle(div, st, scaleSize) {
     css(div, {
-      fontFamily: `"${st.font || 'Segoe UI'}", "Segoe UI", Arial, sans-serif`, fontSize: (st.size || 72) * (scaleSize || 1) + 'px', color: st.color || '#fff',
+      fontFamily: `"${st.font || 'Segoe UI'}", "Segoe UI", -apple-system, "Helvetica Neue", Arial, sans-serif`, fontSize: (st.size || 72) * (scaleSize || 1) + 'px', color: st.color || '#fff',
       fontWeight: st.bold ? '700' : '400', fontStyle: st.italic ? 'italic' : 'normal', textAlign: st.align || 'center', lineHeight: st.lineHeight || 1.2,
       textShadow: st.shadow ? '0 4px 14px rgba(0,0,0,.55), 0 1px 3px rgba(0,0,0,.6)' : 'none',
       WebkitTextStroke: st.outline ? `${st.outline.width || 2}px ${st.outline.color || '#000'}` : '',
@@ -231,7 +231,7 @@
           if (r.b !== undefined) sp.style.fontWeight = r.b ? '700' : '400';
           if (r.i) sp.style.fontStyle = 'italic';
           if (r.u) sp.style.textDecoration = 'underline';
-          if (r.font) sp.style.fontFamily = `"${r.font}", "Segoe UI", sans-serif`;
+          if (r.font) sp.style.fontFamily = `"${r.font}", "Segoe UI", -apple-system, "Helvetica Neue", sans-serif`;
         }
         if (!any) pd.innerHTML = '&nbsp;';
       }
@@ -318,7 +318,7 @@
           const img = mk('img', 'bp-snap', box); img.src = (opts.mediaUrl || (f => f))(el.snapshot); img.draggable = false; img.dataset.source = el.sourceId || '';
           css(img, { width: '100%', height: '100%', objectFit: fitMap[el.fit] || 'contain', display: 'block', background: '#000' });
           const tag = mk('div', null, box); tag.textContent = '● LIVE  ' + (el.sourceName || 'Window');
-          css(tag, { position: 'absolute', left: '24px', top: '24px', padding: '10px 22px', borderRadius: '40px', background: 'rgba(0,0,0,.65)', color: '#fff', font: '700 34px "Segoe UI", sans-serif', maxWidth: '70%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
+          css(tag, { position: 'absolute', left: '24px', top: '24px', padding: '10px 22px', borderRadius: '40px', background: 'rgba(0,0,0,.65)', color: '#fff', font: '700 34px "Segoe UI", -apple-system, sans-serif', maxWidth: '70%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' });
         } else placeholder(box, el.kind === 'camera' ? '◉' : '▭', el.sourceName || (el.kind === 'camera' ? 'Camera' : 'App / window'));
         break;
       }
