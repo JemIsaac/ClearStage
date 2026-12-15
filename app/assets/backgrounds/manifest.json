@@ -116,6 +116,255 @@
    "loop": true
   },
   {
+   "id": "soft-clouds",
+   "kind": "video",
+   "title": "Soft clouds",
+   "tags": [
+    "clouds",
+    "blue",
+    "calm",
+    "worship"
+   ],
+   "file": "videos/soft-clouds.mp4",
+   "thumb": "thumbs/soft-clouds.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "evening-clouds",
+   "kind": "video",
+   "title": "Evening clouds",
+   "tags": [
+    "clouds",
+    "warm",
+    "calm",
+    "worship"
+   ],
+   "file": "videos/evening-clouds.mp4",
+   "thumb": "thumbs/evening-clouds.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "purple-haze",
+   "kind": "video",
+   "title": "Purple haze",
+   "tags": [
+    "gradient",
+    "purple",
+    "calm",
+    "worship"
+   ],
+   "file": "videos/purple-haze.mp4",
+   "thumb": "thumbs/purple-haze.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "teal-flow",
+   "kind": "video",
+   "title": "Teal flow",
+   "tags": [
+    "gradient",
+    "teal",
+    "calm"
+   ],
+   "file": "videos/teal-flow.mp4",
+   "thumb": "thumbs/teal-flow.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "blue-flow",
+   "kind": "video",
+   "title": "Blue flow",
+   "tags": [
+    "gradient",
+    "blue",
+    "calm",
+    "worship"
+   ],
+   "file": "videos/blue-flow.mp4",
+   "thumb": "thumbs/blue-flow.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "warm-glow",
+   "kind": "video",
+   "title": "Warm glow",
+   "tags": [
+    "light",
+    "warm",
+    "calm",
+    "worship"
+   ],
+   "file": "videos/warm-glow.mp4",
+   "thumb": "thumbs/warm-glow.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "quiet-blue",
+   "kind": "video",
+   "title": "Quiet blue",
+   "tags": [
+    "plain",
+    "blue",
+    "calm",
+    "text"
+   ],
+   "file": "videos/quiet-blue.mp4",
+   "thumb": "thumbs/quiet-blue.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "gentle-waves",
+   "kind": "video",
+   "title": "Gentle waves",
+   "tags": [
+    "waves",
+    "blue",
+    "calm",
+    "worship"
+   ],
+   "file": "videos/gentle-waves.mp4",
+   "thumb": "thumbs/gentle-waves.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "calm-water",
+   "kind": "video",
+   "title": "Calm water",
+   "tags": [
+    "water",
+    "blue",
+    "calm"
+   ],
+   "file": "videos/calm-water.mp4",
+   "thumb": "thumbs/calm-water.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "floating-dust",
+   "kind": "video",
+   "title": "Floating light",
+   "tags": [
+    "particles",
+    "gold",
+    "calm",
+    "worship"
+   ],
+   "file": "videos/floating-dust.mp4",
+   "thumb": "thumbs/floating-dust.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "forest-mist",
+   "kind": "video",
+   "title": "Forest mist",
+   "tags": [
+    "green",
+    "nature",
+    "calm"
+   ],
+   "file": "videos/forest-mist.mp4",
+   "thumb": "thumbs/forest-mist.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "crimson-silk",
+   "kind": "video",
+   "title": "Crimson silk",
+   "tags": [
+    "silk",
+    "red",
+    "easter"
+   ],
+   "file": "videos/crimson-silk.mp4",
+   "thumb": "thumbs/crimson-silk.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "golden-silk",
+   "kind": "video",
+   "title": "Golden silk",
+   "tags": [
+    "silk",
+    "gold",
+    "warm"
+   ],
+   "file": "videos/golden-silk.mp4",
+   "thumb": "thumbs/golden-silk.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "nebula",
+   "kind": "video",
+   "title": "Nebula",
+   "tags": [
+    "stars",
+    "night",
+    "space",
+    "calm"
+   ],
+   "file": "videos/nebula.mp4",
+   "thumb": "thumbs/nebula.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "dawn-horizon",
+   "kind": "video",
+   "title": "Dawn horizon",
+   "tags": [
+    "sunrise",
+    "warm",
+    "hills",
+    "easter"
+   ],
+   "file": "videos/dawn-horizon.mp4",
+   "thumb": "thumbs/dawn-horizon.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "cross-at-dawn",
+   "kind": "video",
+   "title": "Cross at dawn",
+   "tags": [
+    "cross",
+    "sunrise",
+    "easter",
+    "worship"
+   ],
+   "file": "videos/cross-at-dawn.mp4",
+   "thumb": "thumbs/cross-at-dawn.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
+   "id": "christmas-star",
+   "kind": "video",
+   "title": "Christmas star",
+   "tags": [
+    "christmas",
+    "star",
+    "night"
+   ],
+   "file": "videos/christmas-star.mp4",
+   "thumb": "thumbs/christmas-star.jpg",
+   "seconds": 20,
+   "loop": true
+  },
+  {
    "id": "midnight-bokeh",
    "kind": "image",
    "title": "Midnight bokeh",
@@ -274,6 +523,443 @@
    ],
    "file": "photos/navy.jpg",
    "thumb": "thumbs/navy.jpg"
+  },
+  {
+   "id": "bokeh-drift-still",
+   "kind": "image",
+   "title": "Bokeh drift",
+   "tags": [
+    "bokeh",
+    "blue",
+    "calm",
+    "still"
+   ],
+   "file": "photos/bokeh-drift-still.jpg",
+   "thumb": "thumbs/bokeh-drift-still.jpg",
+   "stillOf": "bokeh-drift"
+  },
+  {
+   "id": "golden-drift-still",
+   "kind": "image",
+   "title": "Golden drift",
+   "tags": [
+    "bokeh",
+    "gold",
+    "warm",
+    "still"
+   ],
+   "file": "photos/golden-drift-still.jpg",
+   "thumb": "thumbs/golden-drift-still.jpg",
+   "stillOf": "golden-drift"
+  },
+  {
+   "id": "aurora-flow-still",
+   "kind": "image",
+   "title": "Aurora flow",
+   "tags": [
+    "aurora",
+    "green",
+    "night",
+    "still"
+   ],
+   "file": "photos/aurora-flow-still.jpg",
+   "thumb": "thumbs/aurora-flow-still.jpg",
+   "stillOf": "aurora-flow"
+  },
+  {
+   "id": "light-rays-still",
+   "kind": "image",
+   "title": "Light rays",
+   "tags": [
+    "light",
+    "warm",
+    "rays",
+    "worship",
+    "still"
+   ],
+   "file": "photos/light-rays-still.jpg",
+   "thumb": "thumbs/light-rays-still.jpg",
+   "stillOf": "light-rays"
+  },
+  {
+   "id": "colour-flow-still",
+   "kind": "image",
+   "title": "Colour flow",
+   "tags": [
+    "gradient",
+    "purple",
+    "colourful",
+    "still"
+   ],
+   "file": "photos/colour-flow-still.jpg",
+   "thumb": "thumbs/colour-flow-still.jpg",
+   "stillOf": "colour-flow"
+  },
+  {
+   "id": "gentle-snow-still",
+   "kind": "image",
+   "title": "Gentle snow",
+   "tags": [
+    "snow",
+    "christmas",
+    "winter",
+    "still"
+   ],
+   "file": "photos/gentle-snow-still.jpg",
+   "thumb": "thumbs/gentle-snow-still.jpg",
+   "stillOf": "gentle-snow"
+  },
+  {
+   "id": "rising-embers-still",
+   "kind": "image",
+   "title": "Rising embers",
+   "tags": [
+    "warm",
+    "fire",
+    "particles",
+    "still"
+   ],
+   "file": "photos/rising-embers-still.jpg",
+   "thumb": "thumbs/rising-embers-still.jpg",
+   "stillOf": "rising-embers"
+  },
+  {
+   "id": "twinkling-stars-still",
+   "kind": "image",
+   "title": "Twinkling stars",
+   "tags": [
+    "stars",
+    "night",
+    "calm",
+    "still"
+   ],
+   "file": "photos/twinkling-stars-still.jpg",
+   "thumb": "thumbs/twinkling-stars-still.jpg",
+   "stillOf": "twinkling-stars"
+  },
+  {
+   "id": "soft-clouds-still",
+   "kind": "image",
+   "title": "Soft clouds",
+   "tags": [
+    "clouds",
+    "blue",
+    "calm",
+    "worship",
+    "still"
+   ],
+   "file": "photos/soft-clouds-still.jpg",
+   "thumb": "thumbs/soft-clouds-still.jpg",
+   "stillOf": "soft-clouds"
+  },
+  {
+   "id": "evening-clouds-still",
+   "kind": "image",
+   "title": "Evening clouds",
+   "tags": [
+    "clouds",
+    "warm",
+    "calm",
+    "worship",
+    "still"
+   ],
+   "file": "photos/evening-clouds-still.jpg",
+   "thumb": "thumbs/evening-clouds-still.jpg",
+   "stillOf": "evening-clouds"
+  },
+  {
+   "id": "purple-haze-still",
+   "kind": "image",
+   "title": "Purple haze",
+   "tags": [
+    "gradient",
+    "purple",
+    "calm",
+    "worship",
+    "still"
+   ],
+   "file": "photos/purple-haze-still.jpg",
+   "thumb": "thumbs/purple-haze-still.jpg",
+   "stillOf": "purple-haze"
+  },
+  {
+   "id": "teal-flow-still",
+   "kind": "image",
+   "title": "Teal flow",
+   "tags": [
+    "gradient",
+    "teal",
+    "calm",
+    "still"
+   ],
+   "file": "photos/teal-flow-still.jpg",
+   "thumb": "thumbs/teal-flow-still.jpg",
+   "stillOf": "teal-flow"
+  },
+  {
+   "id": "blue-flow-still",
+   "kind": "image",
+   "title": "Blue flow",
+   "tags": [
+    "gradient",
+    "blue",
+    "calm",
+    "worship",
+    "still"
+   ],
+   "file": "photos/blue-flow-still.jpg",
+   "thumb": "thumbs/blue-flow-still.jpg",
+   "stillOf": "blue-flow"
+  },
+  {
+   "id": "warm-glow-still",
+   "kind": "image",
+   "title": "Warm glow",
+   "tags": [
+    "light",
+    "warm",
+    "calm",
+    "worship",
+    "still"
+   ],
+   "file": "photos/warm-glow-still.jpg",
+   "thumb": "thumbs/warm-glow-still.jpg",
+   "stillOf": "warm-glow"
+  },
+  {
+   "id": "quiet-blue-still",
+   "kind": "image",
+   "title": "Quiet blue",
+   "tags": [
+    "plain",
+    "blue",
+    "calm",
+    "text",
+    "still"
+   ],
+   "file": "photos/quiet-blue-still.jpg",
+   "thumb": "thumbs/quiet-blue-still.jpg",
+   "stillOf": "quiet-blue"
+  },
+  {
+   "id": "gentle-waves-still",
+   "kind": "image",
+   "title": "Gentle waves",
+   "tags": [
+    "waves",
+    "blue",
+    "calm",
+    "worship",
+    "still"
+   ],
+   "file": "photos/gentle-waves-still.jpg",
+   "thumb": "thumbs/gentle-waves-still.jpg",
+   "stillOf": "gentle-waves"
+  },
+  {
+   "id": "calm-water-still",
+   "kind": "image",
+   "title": "Calm water",
+   "tags": [
+    "water",
+    "blue",
+    "calm",
+    "still"
+   ],
+   "file": "photos/calm-water-still.jpg",
+   "thumb": "thumbs/calm-water-still.jpg",
+   "stillOf": "calm-water"
+  },
+  {
+   "id": "floating-dust-still",
+   "kind": "image",
+   "title": "Floating light",
+   "tags": [
+    "particles",
+    "gold",
+    "calm",
+    "worship",
+    "still"
+   ],
+   "file": "photos/floating-dust-still.jpg",
+   "thumb": "thumbs/floating-dust-still.jpg",
+   "stillOf": "floating-dust"
+  },
+  {
+   "id": "forest-mist-still",
+   "kind": "image",
+   "title": "Forest mist",
+   "tags": [
+    "green",
+    "nature",
+    "calm",
+    "still"
+   ],
+   "file": "photos/forest-mist-still.jpg",
+   "thumb": "thumbs/forest-mist-still.jpg",
+   "stillOf": "forest-mist"
+  },
+  {
+   "id": "crimson-silk-still",
+   "kind": "image",
+   "title": "Crimson silk",
+   "tags": [
+    "silk",
+    "red",
+    "easter",
+    "still"
+   ],
+   "file": "photos/crimson-silk-still.jpg",
+   "thumb": "thumbs/crimson-silk-still.jpg",
+   "stillOf": "crimson-silk"
+  },
+  {
+   "id": "golden-silk-still",
+   "kind": "image",
+   "title": "Golden silk",
+   "tags": [
+    "silk",
+    "gold",
+    "warm",
+    "still"
+   ],
+   "file": "photos/golden-silk-still.jpg",
+   "thumb": "thumbs/golden-silk-still.jpg",
+   "stillOf": "golden-silk"
+  },
+  {
+   "id": "nebula-still",
+   "kind": "image",
+   "title": "Nebula",
+   "tags": [
+    "stars",
+    "night",
+    "space",
+    "calm",
+    "still"
+   ],
+   "file": "photos/nebula-still.jpg",
+   "thumb": "thumbs/nebula-still.jpg",
+   "stillOf": "nebula"
+  },
+  {
+   "id": "dawn-horizon-still",
+   "kind": "image",
+   "title": "Dawn horizon",
+   "tags": [
+    "sunrise",
+    "warm",
+    "hills",
+    "easter",
+    "still"
+   ],
+   "file": "photos/dawn-horizon-still.jpg",
+   "thumb": "thumbs/dawn-horizon-still.jpg",
+   "stillOf": "dawn-horizon"
+  },
+  {
+   "id": "cross-at-dawn-still",
+   "kind": "image",
+   "title": "Cross at dawn",
+   "tags": [
+    "cross",
+    "sunrise",
+    "easter",
+    "worship",
+    "still"
+   ],
+   "file": "photos/cross-at-dawn-still.jpg",
+   "thumb": "thumbs/cross-at-dawn-still.jpg",
+   "stillOf": "cross-at-dawn"
+  },
+  {
+   "id": "christmas-star-still",
+   "kind": "image",
+   "title": "Christmas star",
+   "tags": [
+    "christmas",
+    "star",
+    "night",
+    "still"
+   ],
+   "file": "photos/christmas-star-still.jpg",
+   "thumb": "thumbs/christmas-star-still.jpg",
+   "stillOf": "christmas-star"
+  },
+  {
+   "id": "charcoal",
+   "kind": "image",
+   "title": "Charcoal",
+   "tags": [
+    "plain",
+    "grey",
+    "dark",
+    "text"
+   ],
+   "file": "photos/charcoal.jpg",
+   "thumb": "thumbs/charcoal.jpg"
+  },
+  {
+   "id": "plum",
+   "kind": "image",
+   "title": "Plum",
+   "tags": [
+    "plain",
+    "purple",
+    "advent",
+    "text"
+   ],
+   "file": "photos/plum.jpg",
+   "thumb": "thumbs/plum.jpg"
+  },
+  {
+   "id": "forest-green",
+   "kind": "image",
+   "title": "Forest green",
+   "tags": [
+    "plain",
+    "green",
+    "text"
+   ],
+   "file": "photos/forest-green.jpg",
+   "thumb": "thumbs/forest-green.jpg"
+  },
+  {
+   "id": "deep-teal",
+   "kind": "image",
+   "title": "Deep teal",
+   "tags": [
+    "plain",
+    "teal",
+    "text"
+   ],
+   "file": "photos/deep-teal.jpg",
+   "thumb": "thumbs/deep-teal.jpg"
+  },
+  {
+   "id": "wine",
+   "kind": "image",
+   "title": "Wine",
+   "tags": [
+    "plain",
+    "red",
+    "text"
+   ],
+   "file": "photos/wine.jpg",
+   "thumb": "thumbs/wine.jpg"
+  },
+  {
+   "id": "linen",
+   "kind": "image",
+   "title": "Linen",
+   "tags": [
+    "plain",
+    "light",
+    "cream",
+    "dark text"
+   ],
+   "file": "photos/linen.jpg",
+   "thumb": "thumbs/linen.jpg"
   }
  ]
 }

@@ -40,7 +40,7 @@ See [Install](#install) for details, or [all releases](../../releases).
 - **Phone remote:** run the show from any phone on the same Wi-Fi
 - **Workspaces:** separate playlists, logo and output screen for each room or campus
 - **Shared workspaces:** two or more PCs share playlists and the Library through OneDrive or a network drive
-- **Built-in backgrounds** (photos and looping videos), themes, and classroom games such as a spinning wheel
+- **Built-in backgrounds:** 25 calm looping videos, each with a matching still, plus plain colours for song lyrics, themes, and classroom games such as a spinning wheel
 - **Automatic updates** from this GitHub page
 
 ## Install
